@@ -654,4 +654,328 @@ theorem query_agree {extra : Array (Array UInt64)} {roots : Array UInt64} {fam :
 
 end Check
 
+/-! ### Numbering the slots of a pair -/
+
+section Numbering
+variable {y : Syms}
+
+private theorem mem_foldl_dfsVars' (args : List (D y))
+    (ih : ∀ d ∈ args, ∀ acc x, x ∈ dfsVars acc d ↔ x ∈ acc ∨ x ∈ d.vars) :
+    ∀ acc x, x ∈ args.foldl dfsVars acc ↔ x ∈ acc ∨ x ∈ args.flatMap Dag.vars := by
+  induction args with
+  | nil => simp
+  | cons d ds ihs =>
+    intro acc x
+    rw [List.foldl_cons, ihs (fun d' hd' => ih d' (List.mem_cons_of_mem _ hd')), ih d List.mem_cons_self]
+    simp [or_assoc]
+
+private theorem mem_dfsVars' (d : D y) : ∀ (acc : Array Nat) (x : Nat), x ∈ dfsVars acc d ↔ x ∈ acc ∨ x ∈ d.vars := by
+  induction d using Dag.induct' with
+  | var i =>
+    intro acc x
+    simp only [dfsVars, Dag.vars, List.mem_singleton]
+    split
+    · next h =>
+      have := Array.contains_iff_mem.mp h
+      constructor
+      · exact Or.inl
+      · rintro (h' | rfl)
+        · exact h'
+        · exact this
+    · simp [Array.mem_push]
+  | atom a => simp [dfsVars, Dag.vars]
+  | free f args ih =>
+    intro acc x
+    simp only [dfsVars, List.foldl_attach, Dag.vars_free]
+    exact mem_foldl_dfsVars' args ih acc x
+  | comm f a b ia ib =>
+    intro acc x
+    simp only [dfsVars, Dag.vars, List.mem_append]
+    rw [ib, ia, or_assoc]
+  | ac f args ih =>
+    intro acc x
+    simp only [dfsVars, List.foldl_attach, Dag.vars_ac]
+    exact mem_foldl_dfsVars' args ih acc x
+
+private theorem hashFold_keep' (k : Nat) : ∀ (L : List (Nat × Nat)) (m : Std.HashMap Nat Nat),
+    k ∉ L.map Prod.fst → (L.foldl (fun m (x : Nat × Nat) => m.insert x.1 x.2) m).getD k 0 = m.getD k 0
+  | [], _, _ => rfl
+  | (v, j) :: L, m, h => by
+    simp only [List.map_cons, List.mem_cons, not_or] at h
+    rw [List.foldl_cons, hashFold_keep' k L _ h.2, Std.HashMap.getD_insert]
+    have : (v == k) = false := by simpa using Ne.symm h.1
+    simp [this]
+
+private theorem hashFold_mem' : ∀ (L : List (Nat × Nat)) (m : Std.HashMap Nat Nat) (k : Nat),
+    k ∈ L.map Prod.fst → (k, (L.foldl (fun m (x : Nat × Nat) => m.insert x.1 x.2) m).getD k 0) ∈ L
+  | [], _, _, h => by simp at h
+  | (v, j) :: L, m, k, h => by
+    rw [List.foldl_cons]
+    by_cases hk : k ∈ L.map Prod.fst
+    · exact List.mem_cons_of_mem _ (hashFold_mem' L _ k hk)
+    · have hv : k = v ∨ k ∈ L.map Prod.fst := by simpa using h
+      have hv : k = v := hv.resolve_right hk
+      subst hv
+      rw [hashFold_keep' k L _ hk]
+      simp
+
+private theorem setFold_keep' (k : Nat) : ∀ (L : List (Nat × Nat)) (a : Array Nat),
+    k ∉ L.map Prod.fst → (L.foldl (fun a (x : Nat × Nat) => a.setIfInBounds x.1 x.2) a).getD k 0 = a.getD k 0
+  | [], _, _ => rfl
+  | (v, j) :: L, a, h => by
+    simp only [List.map_cons, List.mem_cons, not_or] at h
+    rw [List.foldl_cons, setFold_keep' k L _ h.2]
+    simp only [Array.getD_eq_getD_getElem?, Array.getElem?_setIfInBounds, Ne.symm h.1, ite_false]
+
+private theorem setFold_mem' : ∀ (L : List (Nat × Nat)) (a : Array Nat) (k : Nat), k < a.size →
+    k ∈ L.map Prod.fst → (k, (L.foldl (fun a (x : Nat × Nat) => a.setIfInBounds x.1 x.2) a).getD k 0) ∈ L
+  | [], _, _, _, h => by simp at h
+  | (v, j) :: L, a, k, ha, h => by
+    rw [List.foldl_cons]
+    by_cases hk : k ∈ L.map Prod.fst
+    · exact List.mem_cons_of_mem _ (setFold_mem' L _ k (by simpa using ha) hk)
+    · have hv : k = v ∨ k ∈ L.map Prod.fst := by simpa using h
+      have hv : k = v := hv.resolve_right hk
+      subst hv
+      rw [setFold_keep' k L _ hk]
+      simp [Array.getD_eq_getD_getElem?, ha]
+
+/-- Where `slotOf` of an order sends an index that the order lists. -/
+private theorem slotOf_spec (order : Array Nat) (n k : Nat) (hk : k < n) (mem : k ∈ order) :
+    ∃ h : (order.zipIdx.foldl (fun a (v, j) => a.setIfInBounds v j) (Array.replicate n 0)).getD k 0 < order.size,
+      order[(order.zipIdx.foldl (fun a (v, j) => a.setIfInBounds v j) (Array.replicate n 0)).getD k 0] = k := by
+  have hin : k ∈ order.zipIdx.toList.map Prod.fst := by
+    obtain ⟨p, hp, e⟩ := Array.mem_iff_getElem.mp mem
+    exact List.mem_map.mpr ⟨(k, p), by
+      rw [Array.toList_zipIdx]; exact List.mem_zipIdx_iff_getElem?.mpr (by simp; rw [Array.getElem?_eq_getElem hp, e]),
+      rfl⟩
+  have m := setFold_mem' order.zipIdx.toList (Array.replicate n 0) k (by simpa using hk) hin
+  rw [Array.foldl_toList] at m
+  obtain ⟨lt, eq⟩ := Array.mem_zipIdx' (Array.mem_def.mpr m)
+  exact ⟨lt, eq.symm⟩
+
+/-- `mkEqn` renumbers the slots `0 … n-1` along an order that lists each of them. -/
+theorem mkEqn_spec (rt : RankTable) (idx : Nat) (sorts : Array SortId) (names : Array Nat) (lhs rhs : D y) :
+    ∃ jOf : Nat → Nat,
+      (∀ μ, EquivB (Dag.eval μ (mkEqn rt idx sorts names lhs rhs).lhs) (Dag.eval (fun k => μ (jOf k)) lhs)) ∧
+      (∀ μ, EquivB (Dag.eval μ (mkEqn rt idx sorts names lhs rhs).rhs) (Dag.eval (fun k => μ (jOf k)) rhs)) ∧
+      ∀ k < sorts.size, (mkEqn rt idx sorts names lhs rhs).sorts.getD (jOf k) .msg = sorts.getD k .msg ∧
+        (mkEqn rt idx sorts names lhs rhs).names.getD (jOf k) 0 = names.getD k 0 := by
+  have key : ∃ order : Array Nat, (∀ k < sorts.size, k ∈ order) ∧
+      (mkEqn rt idx sorts names lhs rhs).sorts = order.map (fun v => sorts.getD v .msg) ∧
+      (mkEqn rt idx sorts names lhs rhs).names = order.map (fun v => names.getD v 0) ∧
+      (∃ r1 so1, (mkEqn rt idx sorts names lhs rhs).lhs = norm r1 so1 (rename (fun k =>
+        (order.zipIdx.foldl (fun a (v, j) => a.setIfInBounds v j) (Array.replicate sorts.size 0)).getD k 0) lhs)) ∧
+      (∃ r1 so1, (mkEqn rt idx sorts names lhs rhs).rhs = norm r1 so1 (rename (fun k =>
+        (order.zipIdx.foldl (fun a (v, j) => a.setIfInBounds v j) (Array.replicate sorts.size 0)).getD k 0) rhs)) := by
+    refine ⟨_, ?_, rfl, rfl, ⟨_, _, rfl⟩, ⟨_, _, rfl⟩⟩
+    intro k hk
+    simp only [Array.mem_append, Array.mem_filter, Array.mem_range]
+    refine (Classical.em _).elim Or.inl (fun h => Or.inr ⟨hk, ?_⟩)
+    simpa [Array.contains_iff_mem] using h
+  obtain ⟨order, hall, hs, hn, ⟨r1, so1, hl⟩, ⟨r2, so2, hr⟩⟩ := key
+  refine ⟨fun k => (order.zipIdx.foldl (fun a (v, j) => a.setIfInBounds v j) (Array.replicate sorts.size 0)).getD k 0,
+    fun μ => ?_, fun μ => ?_, fun k hk => ?_⟩
+  · rw [hl]
+    exact (eval_norm _ _ _ _).trans (by rw [eval_rename]; exact .refl _)
+  · rw [hr]
+    exact (eval_norm _ _ _ _).trans (by rw [eval_rename]; exact .refl _)
+  · obtain ⟨lt, e⟩ := slotOf_spec order sorts.size k hk (hall k hk)
+    dsimp only
+    generalize (order.zipIdx.foldl (fun a (v, j) => a.setIfInBounds v j) (Array.replicate sorts.size 0)).getD k 0 = j
+      at lt e ⊢
+    rw [hs, hn]
+    simp only [Array.getD_eq_getD_getElem?, Array.getElem?_map, Array.getElem?_eq_getElem lt, Option.map_some,
+      Option.getD_some, e]
+    exact ⟨trivial, trivial⟩
+
+/-- `numbered` on a pair: a renaming of the slots into the raw slots it lists. -/
+theorem numbered_pair (lay : Layout) (l r : D lay.syms) :
+    ∃ (sl : Nat → Nat) (vs : Array Nat),
+      numbered lay [l, r] = ([rename sl l, rename sl r], vs.map (fun v => (sortOfCode (v % 8)).getD .msg),
+        vs.map (· / 8)) ∧
+      ∀ s, s ∈ l.vars ∨ s ∈ r.vars → ∃ h : sl s < vs.size, vs[sl s] = s := by
+  refine ⟨_, _, rfl, fun s hs => ?_⟩
+  simp only [List.foldl_cons, List.foldl_nil]
+  have hv : s ∈ dfsVars (dfsVars #[] l) r := by
+    rw [mem_dfsVars', mem_dfsVars']
+    rcases hs with hs | hs
+    · exact .inl (.inr hs)
+    · exact .inr hs
+  obtain ⟨p, hp, rfl⟩ := Array.mem_iff_getElem.mp hv
+  have hin : (dfsVars (dfsVars #[] l) r)[p] ∈ (dfsVars (dfsVars #[] l) r).zipIdx.toList.map Prod.fst :=
+    List.mem_map.mpr ⟨((dfsVars (dfsVars #[] l) r)[p], p), by
+      rw [Array.toList_zipIdx]; exact List.mem_zipIdx_iff_getElem?.mpr (by simp), rfl⟩
+  have mem := hashFold_mem' (dfsVars (dfsVars #[] l) r).zipIdx.toList {} _ hin
+  rw [Array.foldl_toList] at mem
+  obtain ⟨lt, eq⟩ := Array.mem_zipIdx' (Array.mem_def.mpr mem)
+  exact ⟨lt, eq.symm⟩
+
+/-- The equation `answer` builds from a pair of dags (`ruleTuplesOf`). -/
+def pairEqn (rt : RankTable) (lay : Layout) (l r : D lay.syms) : Eqn lay.syms :=
+  match numbered lay [l, r] with
+  | ([l', r'], sorts, names) => mkEqn rt 0 sorts names l' r'
+  | _ => mkEqn rt 0 #[] #[] l r
+
+/-- The sides of `pairEqn` are the sides of the pair over renamed slots; the
+slot of a raw slot `s` has the sort of code `s % 8` and the name `s / 8`. -/
+theorem pairEqn_spec (rt : RankTable) (lay : Layout) (l r : D lay.syms) :
+    ∃ jOf : Nat → Nat,
+      (∀ μ, EquivB (Dag.eval μ (pairEqn rt lay l r).lhs) (Dag.eval (fun s => μ (jOf s)) l)) ∧
+      (∀ μ, EquivB (Dag.eval μ (pairEqn rt lay l r).rhs) (Dag.eval (fun s => μ (jOf s)) r)) ∧
+      ∀ s, s ∈ l.vars ∨ s ∈ r.vars → (pairEqn rt lay l r).sorts.getD (jOf s) .msg = (sortOfCode (s % 8)).getD .msg ∧
+        (pairEqn rt lay l r).names.getD (jOf s) 0 = s / 8 := by
+  obtain ⟨sl, vs, hnum, hvs⟩ := numbered_pair lay l r
+  unfold pairEqn
+  rw [hnum]
+  dsimp only
+  obtain ⟨jOf, h1, h2, h3⟩ := mkEqn_spec rt 0 (vs.map fun v => (sortOfCode (v % 8)).getD .msg) (vs.map (· / 8))
+    (rename sl l) (rename sl r)
+  refine ⟨fun s => jOf (sl s), fun μ => (h1 μ).trans (by rw [eval_rename]; exact .refl _),
+    fun μ => (h2 μ).trans (by rw [eval_rename]; exact .refl _), fun s hs => ?_⟩
+  obtain ⟨lt, e⟩ := hvs s hs
+  obtain ⟨e1, e2⟩ := h3 (sl s) (by simpa using lt)
+  rw [e1, e2]
+  simp only [Array.getD_eq_getD_getElem?, Array.getElem?_map, Array.getElem?_eq_getElem lt, Option.map_some,
+    Option.getD_some, e]
+  exact ⟨trivial, trivial⟩
+
+end Numbering
+
+/-! ### The rules of the table and the equations of the module -/
+
+section Rules
+variable {d : Dictionary} {lay : Layout}
+
+private theorem occurs_fold {s : Signature} (f : s.ACSym) {v : Variable} :
+    ∀ (t : Term s) (ts : List (Term s)),
+      (ACRepresentation.fold f t ts).Occurs v → t.Occurs v ∨ ∃ u ∈ ts, u.Occurs v
+  | t, [], h => .inl h
+  | t, u :: us, h => by
+    rcases h with h | h
+    · exact .inl h
+    · rcases occurs_fold f u us h with h | ⟨w, hw, h⟩
+      · exact .inr ⟨u, List.mem_cons_self, h⟩
+      · exact .inr ⟨w, List.mem_cons_of_mem _ hw, h⟩
+
+/-- A variable of the value of a well-formed dag is a variable of the value of one of its slots. -/
+theorem occurs_eval {s : Signature} {ρ : Nat → Term s} {v : Variable} (g : Dag s) (hg : g.Wf)
+    (h : (Dag.eval ρ g).Occurs v) : ∃ i ∈ g.vars, (ρ i).Occurs v := by
+  induction g using Dag.induct' with
+  | var i => exact ⟨i, by simp [Dag.vars], by simpa [Dag.eval_var] using h⟩
+  | atom a => rw [Dag.eval_atom] at h; exact h.elim
+  | free f args ih =>
+    unfold Dag.Wf at hg
+    rw [Dag.eval_free] at h
+    obtain ⟨i, hi⟩ := h
+    have lt : i.val < args.length := by rw [hg.1]; exact i.isLt
+    dsimp only at hi
+    rw [Dag.getD_map_eval ρ args i lt] at hi
+    obtain ⟨j, hj, hj'⟩ := ih _ (List.getElem_mem lt) (hg.2 _ (List.getElem_mem lt)) hi
+    exact ⟨j, by rw [Dag.vars_free]; exact List.mem_flatMap.mpr ⟨_, List.getElem_mem lt, hj⟩, hj'⟩
+  | comm f a b ia ib =>
+    unfold Dag.Wf at hg
+    rw [Dag.eval_comm] at h
+    rcases h with h | h
+    · obtain ⟨j, hj, hj'⟩ := ia hg.1 h
+      exact ⟨j, by simp [Dag.vars, hj], hj'⟩
+    · obtain ⟨j, hj, hj'⟩ := ib hg.2 h
+      exact ⟨j, by simp [Dag.vars, hj], hj'⟩
+  | ac f args ih =>
+    unfold Dag.Wf at hg
+    rw [Dag.eval_ac] at h
+    have pick : ∀ u ∈ args.map (Dag.eval ρ), u.Occurs v → ∃ i ∈ (Dag.ac f args).vars, (ρ i).Occurs v := by
+      intro u hu ho
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hu
+      obtain ⟨j, hj, hj'⟩ := ih x hx (hg.2 x hx) ho
+      exact ⟨j, by rw [Dag.vars_ac]; exact List.mem_flatMap.mpr ⟨x, hx, hj⟩, hj'⟩
+    cases hm : args.map (Dag.eval ρ) with
+    | nil =>
+      have : args.length = 0 := by simpa using congrArg List.length hm
+      have := hg.1
+      omega
+    | cons t ts =>
+      rw [hm] at h
+      rcases occurs_fold f t ts h with h | ⟨u, hu, h⟩
+      · exact pick t (by rw [hm]; exact List.mem_cons_self) h
+      · exact pick u (by rw [hm]; exact List.mem_cons_of_mem _ hu) h
+
+private theorem both_left {α β : Type} {R : α → β → Prop} {xs : List α} {ys : List β} (h : Both R xs ys) :
+    ∀ b ∈ ys, ∃ a ∈ xs, R a b := by
+  induction h with
+  | nil => intro b hb; cases hb
+  | cons hab _ ih =>
+    intro b hb
+    rcases List.mem_cons.mp hb with rfl | hb
+    · exact ⟨_, List.mem_cons_self, hab⟩
+    · obtain ⟨a, ha, r⟩ := ih b hb
+      exact ⟨a, List.mem_cons_of_mem _ ha, r⟩
+
+private theorem both_right {α β : Type} {R : α → β → Prop} {xs : List α} {ys : List β} (h : Both R xs ys) :
+    ∀ a ∈ xs, ∃ b ∈ ys, R a b := by
+  induction h with
+  | nil => intro a ha; cases ha
+  | cons hab _ ih =>
+    intro a ha
+    rcases List.mem_cons.mp ha with rfl | ha
+    · exact ⟨_, List.mem_cons_self, hab⟩
+    · obtain ⟨b, hb, r⟩ := ih a ha
+      exact ⟨b, List.mem_cons_of_mem _ hb, r⟩
+
+/-- The rule pairs of the generator and of the check, entry by entry. -/
+theorem pairs_both {tn : Array (D lay.syms)} {ts : Array (Term d.sig)}
+    (hb : BlockAgree d lay TableAmbient.liftTerm tn ts) :
+    ∀ (es : List UInt64) (tr : List (D lay.syms × D lay.syms)) (rs : Problem d.sig),
+      sidePairs tn es = some tr → TotalUnifyWire.equations ts es = some rs →
+      Both (fun (p : D lay.syms × D lay.syms) (e : Equation d.sig) =>
+        RowAgree d lay p.1 (TableAmbient.liftTerm e.lhs) ∧ RowAgree d lay p.2 (TableAmbient.liftTerm e.rhs)) tr rs
+  | [], tr, rs, h1, h2 => by
+    simp only [sidePairs, TotalUnifyWire.equations, Option.some.injEq] at h1 h2
+    subst h1; subst h2; exact .nil
+  | [_], _, _, h1, _ => by simp [sidePairs] at h1
+  | i :: j :: rest, tr, rs, h1, h2 => by
+    simp only [sidePairs, TotalUnifyWire.equations, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.pure_def, Option.some.injEq] at h1 h2
+    obtain ⟨a, ha, b, hb', tr', htr, rfl⟩ := h1
+    obtain ⟨x, hx, z, hz, rs', hrs, rfl⟩ := h2
+    obtain ⟨hi, rfl, ra⟩ := blockAgree_get hb ha
+    obtain ⟨hj, rfl, rb⟩ := blockAgree_get hb hb'
+    rw [Array.getElem?_eq_getElem hi, Option.some.injEq] at hx
+    rw [Array.getElem?_eq_getElem hj, Option.some.injEq] at hz
+    subst hx; subst hz
+    exact .cons ⟨ra, rb⟩ (pairs_both hb rest tr' rs' htr hrs)
+
+/-- An instance of a rule of the table, through `embT`, is the value of the rule's dag. -/
+theorem side_forward (ag : Agree d lay) {l : D lay.syms} {u : Term (TableAmbient.sig d)} (hra : RowAgree d lay l u)
+    (σ : Substitution (TableAmbient.sig d)) {ρ : Nat → Term (Sig lay.syms)}
+    (hρ : ∀ s ∈ l.vars, ρ s = embT d lay (σ.image (rawVarOf s))) :
+    Dag.eval ρ l = embT d lay (σ.apply u) := by
+  rw [Dag.eval_congr (ρ' := fun s => (Term.var (rawVarOf s)).subst fun v => embT d lay (σ.image v)) l hρ,
+    ← Dag.eval_subst _ _ _ hra.2.2.1, hra.1, ← embT_subst ag]
+  rfl
+
+/-- The value of a rule's dag read back is an instance of the rule of the table. -/
+theorem side_backward (ag : Agree d lay) {l : D lay.syms} {u : Term (TableAmbient.sig d)} (hra : RowAgree d lay l u)
+    (μ : Nat → Term (Sig lay.syms)) (θ : Substitution (TableAmbient.sig d))
+    (hθ : ∀ s ∈ l.vars, θ.image (rawVarOf s) = backT d lay (μ s)) :
+    EquivB (backT d lay (Dag.eval μ l)) (θ.apply u) := by
+  let τ : Variable → Term (Sig lay.syms) := fun v => μ (8 * v.id + codeOfSort v.sort)
+  have hτ : ∀ s ∈ l.vars, μ s = (Term.var (rawVarOf s)).subst τ := by
+    intro s hs
+    have h4 := (hra.2.2.2 s hs).1
+    simp only [Term.subst, τ, rawVarOf, codeOfSort_sortOfCode h4]
+    rw [Nat.div_add_mod]
+  rw [Dag.eval_congr l hτ, ← Dag.eval_subst _ _ _ hra.2.2.1, hra.1, backT_subst, backT_embT ag]
+  refine Term.subst_equiv _ _ u fun v hv => ?_
+  have occ : (Dag.eval (fun s => .var (rawVarOf s)) l).Occurs v := by
+    rw [hra.1]; exact (embT_occurs ag u v).mpr hv
+  obtain ⟨s, hs, hv'⟩ := occurs_eval l hra.2.2.1 occ
+  have e : v = rawVarOf s := hv'
+  subst e
+  rw [hθ s hs]
+  simp only [τ, rawVarOf, codeOfSort_sortOfCode (hra.2.2.2 s hs).1, Nat.div_add_mod]
+  exact .refl _
+
+end Rules
+
 end Tamarin.TheoryMaudeVariants
