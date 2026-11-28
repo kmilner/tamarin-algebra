@@ -1096,8 +1096,8 @@ value of the ranks, the fuel and the module. The reply is the give-up word
 `theoryVariantCheck` decodes, on the same table and observations, to the
 members of a complete set of variants. The export gives up when its fuel or
 its work runs out, when the module's equations are not AC-coherent (an
-AC-headed left side does not absorb one more factor), on a kind-level
-observation, when the module's equations and the table's rules are not
+AC-headed left side does not absorb one more factor), on an observation with
+a kind-level product of an operator at the top of a left side, when the module's equations and the table's rules are not
 instances of each other, and when a structural check of the search or of its
 family fails. The reason word `r` says which (`Tamarin.TheoryMaudeVariants`);
 it is advice to the caller, and no statement depends on it. -/

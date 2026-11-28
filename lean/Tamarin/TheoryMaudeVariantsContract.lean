@@ -44,13 +44,14 @@ def checkIn (sig : Theory.Signature) (nodes : Array (Array UInt64)) (rules : Arr
 section
 variable {y : Syms}
 
-/-- Every AC product of the term has the sort of its operator. -/
-def ProductsSorted {s : Signature} : Term s → Prop
+/-- Every AC product of the term whose operator satisfies `P` has the sort of
+its operator. -/
+def ProductsSorted {s : Signature} (P : s.ACSym → Prop) : Term s → Prop
   | .var _ => True
   | .atom _ => True
-  | .free _ args => ∀ i, ProductsSorted (args i)
-  | .comm _ a b => ProductsSorted a ∧ ProductsSorted b
-  | .ac f a b => HasSort (.ac f a b) (s.acSort f) ∧ ProductsSorted a ∧ ProductsSorted b
+  | .free _ args => ∀ i, ProductsSorted P (args i)
+  | .comm _ a b => ProductsSorted P a ∧ ProductsSorted P b
+  | .ac f a b => (P f → HasSort (.ac f a b) (s.acSort f)) ∧ ProductsSorted P a ∧ ProductsSorted P b
 
 /-- A variant fit for narrowing: its term and bindings well formed, and every
 slot of its term in one of its bindings. -/
@@ -67,13 +68,14 @@ def Coherent (th : Theory y) : Prop :=
       (e.sorts.push (y.ac.getD f .msg).toSort))
 
 /-- The children of a variant descend from it: every instance of the variant
-that keeps its bindings normal, has sorted products and is reducible takes a
+that keeps its bindings normal, whose products of an operator at the top of a
+left side (`LhsHead`) are sorted and that is reducible takes a
 rewrite step after which it reduces to an instance of a child with the same
 bindings. -/
 def Descent (th : Theory y) (v : Variant y) (kids : Array (Variant y)) : Prop :=
   ∀ δ : Nat → Term (Sig y), (∀ j, HasSort (δ j) (v.sortFn j)) →
     (∀ d ∈ v.subst, Normal (ruleRoot th.rules) (Dag.eval δ d)) →
-    ProductsSorted (Dag.eval δ v.term) →
+    ProductsSorted (LhsHead th) (Dag.eval δ v.term) →
     ¬ Normal (ruleRoot th.rules) (Dag.eval δ v.term) →
     ∃ k ∈ kids.toList, ∃ u, StepModulo (ruleRoot th.rules) (Dag.eval δ v.term) u ∧
       ∃ η : Nat → Term (Sig y), (∀ j, HasSort (η j) (k.sortFn j)) ∧ k.subst.size = v.subst.size ∧
@@ -99,7 +101,7 @@ theorem narrow_spec [Interrupt] {th : Theory y} (g : th.Good) (coh : Coherent th
   obtain ⟨Ok, h0, h1, h2⟩ := narrow_spec' g coh indexed inj fits fuel
   refine ⟨Ok, h0, h1, fun c v kids c' hc gv h => ?_⟩
   obtain ⟨d, good⟩ := h2 c v kids c' hc ⟨gv.term, gv.subst, gv.slots⟩ h
-  have sorted : ∀ t : Term (Sig y), ProductsSorted t → SortedProducts t := by
+  have sorted : ∀ t : Term (Sig y), ProductsSorted (LhsHead th) t → SortedProducts (LhsHead th) t := by
     intro t
     induction t with
     | var => intro; trivial
@@ -136,7 +138,7 @@ theorem answer_reply [Interrupt] {sig : Theory.Signature} {nodes : Array (Array 
       (CanonicalPresentation (ruleRoot (TableAmbient.liftRules rs)) →
         ∃ rows, VariantReply (ruleRoot (TableAmbient.liftRules rs)) q [] rows ∧ rows.length = members.length ∧
           ∀ pair ∈ members.zip rows, ∀ v, Observed q v → pair.2.subst.image v = pair.1.image v) := by
-  have products {s : Signature} (t : Term s) : SortedProducts t → ProductsSorted t := by
+  have products {s : Signature} {P : s.ACSym → Prop} (t : Term s) : SortedProducts P t → ProductsSorted P t := by
     induction t with
     | var => intro; trivial
     | atom => intro; trivial

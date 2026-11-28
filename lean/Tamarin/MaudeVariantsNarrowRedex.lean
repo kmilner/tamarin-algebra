@@ -128,14 +128,20 @@ theorem rebuild_step {R : Root (Sig y)} {t node : D y} {path : List Nat} (hat : 
 
 /-! ### A redex of a reducible instance -/
 
-/-- `TheoryMaudeVariants.ProductsSorted`: every AC product of the term has the
-sort of its operator. -/
-def SortedProducts {s : Signature} : Term s → Prop
+/-- `TheoryMaudeVariants.ProductsSorted`: every AC product of the term whose
+operator satisfies `P` has the sort of its operator. -/
+def SortedProducts {s : Signature} (P : s.ACSym → Prop) : Term s → Prop
   | .var _ => True
   | .atom _ => True
-  | .free _ args => ∀ i, SortedProducts (args i)
-  | .comm _ a b => SortedProducts a ∧ SortedProducts b
-  | .ac f a b => HasSort (.ac f a b) (s.acSort f) ∧ SortedProducts a ∧ SortedProducts b
+  | .free _ args => ∀ i, SortedProducts P (args i)
+  | .comm _ a b => SortedProducts P a ∧ SortedProducts P b
+  | .ac f a b => (P f → HasSort (.ac f a b) (s.acSort f)) ∧ SortedProducts P a ∧ SortedProducts P b
+
+/-- The AC operator `f` is at the top of the left side of an equation of the
+theory: a product of `f` can be an instance of a left side, or one factor
+more than one. -/
+def LhsHead (th : Theory y) (f : Nat) : Prop :=
+  ∃ e ∈ th.eqs, ∃ ps, e.lhs = .ac f ps
 
 /-- `TheoryMaudeVariants.Coherent`: a product with one factor more than an
 instance of an AC-headed left side is an instance of a left side. -/
@@ -228,9 +234,9 @@ theorem mem_flatten_product [DecidableEq (Sig y).ACSym] (f : (Sig y).ACSym) {ts 
     · exact ⟨t, List.mem_cons_self, h⟩
     · exact ⟨u, List.mem_cons_of_mem _ hu, h⟩
 
-theorem sortedProducts_fold {f : (Sig y).ACSym} :
-    ∀ {t : Term (Sig y)} {ts : List (Term (Sig y))}, SortedProducts (ACRepresentation.fold f t ts) →
-      ∀ u ∈ t :: ts, SortedProducts u
+theorem sortedProducts_fold {P : (Sig y).ACSym → Prop} {f : (Sig y).ACSym} :
+    ∀ {t : Term (Sig y)} {ts : List (Term (Sig y))}, SortedProducts P (ACRepresentation.fold f t ts) →
+      ∀ u ∈ t :: ts, SortedProducts P u
   | t, [], h, u, hu => by simp only [List.mem_singleton] at hu; subst hu; exact h
   | t, v :: vs, h, u, hu => by
     simp only [ACRepresentation.fold, SortedProducts] at h
@@ -271,13 +277,13 @@ theorem not_normal_iff {R : Root (Sig y)} {t : Term (Sig y)} : ¬ Normal R t ↔
   simp [Normal]
 
 /-- A reducible instance of a well-formed term whose variables have normal
-values and whose products are sorted has an instance of the left side of an
+values and whose products of the operators of left sides are sorted has an instance of the left side of an
 equation at a position, the equation among those of the position's top
 symbol: at a part of a product, through coherence. -/
 theorem redex_at {th : Theory y} (g : th.Good) (coh : CoherentTh th)
     (indexed : ∀ e ∈ th.eqs, ∃ k, topKey e.lhs = some k ∧ e ∈ th.at (some k))
     (fits : ∀ e ∈ th.eqs, ∀ j ∈ e.lhs.vars, j < e.sorts.size) {δ : Nat → Term (Sig y)} :
-    ∀ t : D y, t.Wf → SortedProducts (Dag.eval δ t) → (∀ j ∈ t.vars, Normal (ruleRoot th.rules) (δ j)) →
+    ∀ t : D y, t.Wf → SortedProducts (LhsHead th) (Dag.eval δ t) → (∀ j ∈ t.vars, Normal (ruleRoot th.rules) (δ j)) →
       ¬ Normal (ruleRoot th.rules) (Dag.eval δ t) → ∃ path node, At t path node ∧ RootRedex th δ node := by
   intro t
   induction t using Dag.induct' with
@@ -321,8 +327,8 @@ theorem redex_at {th : Theory y} (g : th.Good) (coh : CoherentTh th)
       have child : ¬ Normal (ruleRoot th.rules) (Dag.eval δ args[i.val]) := by
         rw [← Dag.getD_map_eval δ args i hi]
         exact fun h => h v st
-      have psi : SortedProducts (Dag.eval δ args[i.val]) := by
-        have : SortedProducts ((List.map (Dag.eval δ) args).getD i.val Dag.dflt) := ps i
+      have psi : SortedProducts (LhsHead th) (Dag.eval δ args[i.val]) := by
+        have : SortedProducts (LhsHead th) ((List.map (Dag.eval δ) args).getD i.val Dag.dflt) := ps i
         rwa [Dag.getD_map_eval δ args i hi] at this
       obtain ⟨path, node, hat, hr⟩ := ih _ ha (wf'.2 _ ha) psi (fun j hj => hv j (sub _ ha j hj)) child
       exact ⟨i.val :: path, node, .free (List.getElem?_eq_getElem hi) hat, hr⟩
@@ -353,11 +359,11 @@ theorem redex_at {th : Theory y} (g : th.Good) (coh : CoherentTh th)
     have whole_ac : Dag.eval δ (.ac f args) =
         .ac f (Dag.eval δ a0) (Dag.product f (rest0.map (Dag.eval δ))) := by
       rw [Dag.eval_ac, hargs, List.map_cons, Dag.product_cons _ (by simpa using hrest0)]
-    have whole_sort : HasSort (Dag.eval δ (.ac f args)) ((Sig y).acSort f) := by
+    have whole_sort : LhsHead th f → HasSort (Dag.eval δ (.ac f args)) ((Sig y).acSort f) := by
       have := ps; rw [whole_ac] at this ⊢; exact this.1
     rw [Dag.eval_ac] at hn
     rw [Dag.eval_ac] at whole_sort
-    have psl : ∀ d ∈ args, SortedProducts (Dag.eval δ d) := by
+    have psl : ∀ d ∈ args, SortedProducts (LhsHead th) (Dag.eval δ d) := by
       intro d hd
       rw [Dag.eval_ac] at ps
       revert ps
@@ -392,7 +398,7 @@ theorem redex_at {th : Theory y} (g : th.Good) (coh : CoherentTh th)
           simp only [Dag.Wf] at lwf
           obtain ⟨e', he', inst⟩ := coh e he f ps hl
           have rsort : HasSort r ((Sig y).acSort f) :=
-            (FinishProofs.hasSort_ac_inv (FinishProofs.hasSort_equiv whole whole_sort)).2.2
+            (FinishProofs.hasSort_ac_inv (FinishProofs.hasSort_equiv whole (whole_sort ⟨e, he, ps, hl⟩))).2.2
           let n := e.sorts.size
           let ρ : Nat → Term (Sig y) := fun j => if j < n then κ j else if j = n then r else .var ⟨j, .msg⟩
           have hρ : ∀ j, HasSort (ρ j) ((e.sorts.push (y.ac.getD f .msg).toSort).getD j .msg) := by

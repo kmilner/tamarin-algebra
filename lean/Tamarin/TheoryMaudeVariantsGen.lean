@@ -702,32 +702,32 @@ theorem wf_wrapD (w : Nat) (cs : List (D y)) (h : (wrapD w cs).Wf) :
   simp only [wrapD, Dag.Wf, List.mem_singleton, forall_eq] at h
   exact ⟨h.1.symm, wf_spineD w cs h.2⟩
 
-theorem sortedProducts_of_hasSort {s : Signature} {t : Term s} {S : SortId} (h : HasSort t S) :
-    SortedProducts t := by
+theorem sortedProducts_of_hasSort {s : Signature} {P : s.ACSym → Prop} {t : Term s} {S : SortId}
+    (h : HasSort t S) : SortedProducts P t := by
   induction h with
   | var => trivial
   | atom => trivial
   | free f args _ ih => exact ih
   | comm f a b _ _ ia ib => exact ⟨ia, ib⟩
-  | ac f a b ha hb ia ib => exact ⟨.ac f a b ha hb, ia, ib⟩
+  | ac f a b ha hb ia ib => exact ⟨fun _ => .ac f a b ha hb, ia, ib⟩
   | widen _ _ ih => exact ih
 
-theorem sortedProducts_wrapT (w : Nat) (xs : List (Term (Sig y))) (h : ∀ x ∈ xs, SortedProducts x) :
-    SortedProducts (wrapT w xs) := by
-  have dflt : SortedProducts (Dag.dflt : Term (Sig y)) := trivial
-  have spine : ∀ xs : List (Term (Sig y)), (∀ x ∈ xs, SortedProducts x) → SortedProducts (spineT w xs) := by
+theorem sortedProducts_wrapT {P : (Sig y).ACSym → Prop} (w : Nat) (xs : List (Term (Sig y)))
+    (h : ∀ x ∈ xs, SortedProducts P x) : SortedProducts P (wrapT w xs) := by
+  have dflt : SortedProducts P (Dag.dflt : Term (Sig y)) := trivial
+  have spine : ∀ xs : List (Term (Sig y)), (∀ x ∈ xs, SortedProducts P x) → SortedProducts P (spineT w xs) := by
     intro xs
     induction xs with
     | nil => intro _ i; simpa using dflt
     | cons x xs ih =>
       intro h i
-      show SortedProducts ([x, spineT w xs].getD i.val Dag.dflt)
+      show SortedProducts P ([x, spineT w xs].getD i.val Dag.dflt)
       match i.val with
       | 0 => simpa using h x List.mem_cons_self
       | 1 => simpa using ih fun z hz => h z (List.mem_cons_of_mem _ hz)
       | _ + 2 => simpa using dflt
   intro i
-  show SortedProducts ([spineT w xs].getD i.val Dag.dflt)
+  show SortedProducts P ([spineT w xs].getD i.val Dag.dflt)
   match i.val with
   | 0 => simpa using spine xs h
   | _ + 1 => simpa using dflt
@@ -864,7 +864,7 @@ structure Fit [Interrupt] (lay : Layout) (th : Theory lay.syms) (fuel n : Nat) (
   subst_in : ∀ d ∈ v.subst, ∀ k ∈ d.vars, k < v.sorts.size
   covered : ∀ k ∈ v.term.vars, ∃ d ∈ v.subst, k ∈ d.vars
   size : v.subst.size = order.size
-  comps : ∃ cs, components lay.wrap n v.term = some cs ∧ ∀ c ∈ cs, ∃ S, msortW v.sortFn c = MS.ofSort S
+  comps : ∃ cs, components lay.wrap n v.term = some cs ∧ ∀ c ∈ cs, prodsOk th v.sortFn c = true
   reach : nf th v.sortFn fuel (norm th.rt.vranks (fun j => v.sorts[j]?)
     (subst (fun j => v.subst.getD j (.var 0)) qroot)) = some v.term
 
@@ -893,16 +893,67 @@ theorem fits_spec [Interrupt] {lay : Layout} {th : Theory lay.syms} {fuel n : Na
   · simpa using h6
   · split at h8
     · next cs hcs =>
-      refine ⟨cs, hcs, fun c hc => ?_⟩
-      have := (Bool.and_eq_true _ _).mp (List.all_eq_true.mp h8 c hc)
-      revert this
-      split
-      · simp
-      · simp
-      · intro h
-        exact ms_ofSort (by assumption) (by assumption)
+      exact ⟨cs, hcs, fun c hc => ((Bool.and_eq_true _ _).mp (List.all_eq_true.mp h8 c hc)).2⟩
     · cases h8
   · simpa using h9
+
+theorem headsLhs_of {th : Theory y} {f : Nat} (h : LhsHead th f) : headsLhs th f = true := by
+  obtain ⟨e, he, ps, hl⟩ := h
+  exact Array.any_eq_true'.mpr ⟨e, he, by simp [hl]⟩
+
+theorem sortedProducts_fold_of {P : (Sig y).ACSym → Prop} {f : (Sig y).ACSym} (hf : ¬ P f) :
+    ∀ (t : Term (Sig y)) (ts : List (Term (Sig y))), SortedProducts P t → (∀ u ∈ ts, SortedProducts P u) →
+      SortedProducts P (ACRepresentation.fold f t ts)
+  | _, [], ht, _ => ht
+  | _, u :: us, ht, hs =>
+    ⟨fun h => absurd h hf, ht, sortedProducts_fold_of hf u us (hs u List.mem_cons_self)
+      fun z hz => hs z (List.mem_cons_of_mem _ hz)⟩
+
+/-- An instance, by values of their sorts, of a dag that `prodsOk` accepts has
+its products of the operators at the top of left sides sorted. -/
+theorem prodsOk_sound {th : Theory y} (hy : y.Sorted) {vs : Nat → SortId} {ρ : Nat → Term (Sig y)}
+    (hρ : ∀ i, HasSort (ρ i) (vs i)) (d : D y) (h : prodsOk th vs d = true) :
+    SortedProducts (LhsHead th) (Dag.eval ρ d) := by
+  induction d using Dag.induct' with
+  | var i => rw [Dag.eval_var]; exact sortedProducts_of_hasSort (hρ i)
+  | atom a => rw [Dag.eval_atom]; trivial
+  | free f args ih =>
+    rw [prodsOk] at h
+    rw [Dag.eval_free]
+    intro i
+    show SortedProducts _ ((args.map (Dag.eval ρ)).getD i.val Dag.dflt)
+    rw [List.getD_eq_getElem?_getD, List.getElem?_map]
+    cases ha : args[i.val]? with
+    | none => trivial
+    | some a =>
+      have mem := List.mem_of_getElem? ha
+      have := List.all_eq_true.mp h ⟨a, mem⟩ (List.mem_attach _ _)
+      exact ih a mem this
+  | comm f a b ia ib =>
+    rw [prodsOk, Bool.and_eq_true] at h
+    rw [Dag.eval_comm]
+    exact ⟨ia h.1, ib h.2⟩
+  | ac f args ih =>
+    rw [prodsOk, Bool.and_eq_true] at h
+    obtain ⟨top, each⟩ := h
+    have kids : ∀ a ∈ args, SortedProducts (LhsHead th) (Dag.eval ρ a) := fun a mem =>
+      ih a mem (List.all_eq_true.mp each ⟨a, mem⟩ (List.mem_attach _ _))
+    by_cases hf : LhsHead th f
+    · rw [headsLhs_of hf, Bool.not_true, Bool.false_or] at top
+      split at top
+      · cases top
+      · cases top
+      · next m ht hk =>
+        obtain ⟨S, hS⟩ := ms_ofSort ht hk
+        exact sortedProducts_of_hasSort (msortW_sound hy hρ (.ac f args) S hS)
+    · rw [Dag.eval_ac]
+      cases args with
+      | nil => trivial
+      | cons a rest =>
+        rw [List.map_cons]
+        exact sortedProducts_fold_of hf _ _ (kids a List.mem_cons_self) fun u hu => by
+          obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hu
+          exact kids b (List.mem_cons_of_mem _ hb)
 
 /-! ### Unpacking instances and members -/
 
@@ -946,7 +997,7 @@ theorem fit_shape [Interrupt] {lay : Layout} {th : Theory lay.syms} {fuel n : Na
     {qroot : D lay.syms} {v : Variant lay.syms} (F : Fit lay th fuel n order qroot v) :
     ∃ cs, v.term = wrapD lay.wrap cs ∧ cs.length = n ∧ (Sig lay.syms).arity lay.wrap = 1 ∧
       (Sig lay.syms).arity (lay.wrap + 2) = 0 ∧ (0 < n → (Sig lay.syms).arity (lay.wrap + 1) = 2) ∧
-      (∀ c ∈ cs, c.Wf ∧ (∀ k ∈ c.vars, k < v.sorts.size) ∧ ∃ S, msortW v.sortFn c = MS.ofSort S) ∧
+      (∀ c ∈ cs, c.Wf ∧ (∀ k ∈ c.vars, k < v.sorts.size) ∧ prodsOk th v.sortFn c = true) ∧
       List.ofFn (valuesOf lay.wrap n v) = cs.map (Dag.eval (slotTerm v)) := by
   obtain ⟨cs, hcs, sorted⟩ := F.comps
   obtain ⟨e, hl⟩ := components_spec hcs
@@ -1109,13 +1160,12 @@ theorem gen_descends [Interrupt] {lay : Layout} {th : Theory lay.syms} (g : th.G
         (δ.apply (Dag.eval (slotTerm (out[i]'i.2)) (out[i]'i.2).subst[j])) := (agree i j hji).subst _
     rw [apply_eval_slot δ (out[i]'i.2) ((F i).subst_wf _ (Array.getElem_mem hji))] at c1
     exact (normal_equiv _ (c1.trans (eS j hj1 hji).symm)).mp n0
-  have sp : SortedProducts (Dag.eval κ (out[i1]'i1.2).term) := by
+  have sp : SortedProducts (LhsHead th) (Dag.eval κ (out[i1]'i1.2).term) := by
     rw [he1, eval_wrapD]
     apply sortedProducts_wrapT
     intro x hx
     obtain ⟨c, hcm, rfl⟩ := List.mem_map.mp hx
-    obtain ⟨S, hS⟩ := (hc1 c hcm).2.2
-    exact sortedProducts_of_hasSort (msortW_sound g.sorted hκ c S hS)
+    exact prodsOk_sound g.sorted hκ c (hc1 c hcm).2.2
   have nn : ¬ Normal (ruleRoot th.rules) (Dag.eval κ (out[i1]'i1.2).term) := by
     rw [normal_equiv _ eT]
     intro hn'

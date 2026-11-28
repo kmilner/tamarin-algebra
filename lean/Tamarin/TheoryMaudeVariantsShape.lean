@@ -76,9 +76,7 @@ theorem answer_some {sig : Theory.Signature} {p : Theory.Packet} {extra : Array 
       (theoryOf sig w eqs).eqs.all (fun e => match topKey e.lhs with
         | some (0, f) => f < (layout sig).wrap
         | _ => true) = true ∧
-      args.all (fun a => match msortW (fun i => (sortOfCode (i % 8)).getD .msg) a with
-        | .top | .kind => false
-        | _ => true) = true ∧
+      args.all (prodsOk (theoryOf sig w eqs) fun i => (sortOfCode (i % 8)).getD .msg) = true ∧
       numbered (layout sig) [wrapArgs (layout sig) args] = ([q], qsorts, qnames) ∧
       search (theoryOf sig w eqs) fuel fuel qsorts qnames q = some (out, order, st) ∧
       st.folder.all (fun e => e.expanded && e.listed) = true ∧
@@ -154,9 +152,7 @@ theorem answer_checkIn {sig : Theory.Signature} {nodes : Array (Array UInt64)} {
       (theoryOf sig w eqs).eqs.all (fun e => match topKey e.lhs with
         | some (0, f) => f < (layout sig).wrap
         | _ => true) = true ∧
-      args.all (fun a => match msortW (fun i => (sortOfCode (i % 8)).getD .msg) a with
-        | .top | .kind => false
-        | _ => true) = true ∧
+      args.all (prodsOk (theoryOf sig w eqs) fun i => (sortOfCode (i % 8)).getD .msg) = true ∧
       numbered (layout sig) [wrapArgs (layout sig) args] = ([qd], qsorts, qnames) ∧
       search (theoryOf sig w eqs) fuel fuel qsorts qnames qd = some (out, order, st) ∧
       st.folder.all (fun e => e.expanded && e.listed) = true ∧

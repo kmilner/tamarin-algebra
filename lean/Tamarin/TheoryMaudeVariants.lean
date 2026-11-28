@@ -28,8 +28,8 @@ The variable `k` of a variant (Maude's `#(k+1)`) has the identifier
 `2^63 + k`. `#[3, r]` when the export gives up, with a reason word `r`:
 `1` the search gave up because its fuel or its work ran out (`searchGaveUp`;
 the same search with the same bounds gives up again), `2` the module's
-equations are not AC-coherent or an observation is kind-level
-(`notCoherent`), `3` the module's equations and the table's rules are not
+equations are not AC-coherent or an observation has a kind-level product of
+an operator at the top of a left side (`notCoherent`), `3` the module's equations and the table's rules are not
 instances of each other (`notSameRules`), `4` a structural check of the
 module, the search or its family failed (`checkFailed`), `5` anything else
 (`otherReason`). The reason is advice to the caller; no statement depends on
@@ -40,12 +40,14 @@ The search is the proposer's with every yes of its matcher checked
 completeness assumes of the module (`Pre`): the equations are well formed and
 range restricted, an AC-headed left side absorbs one more factor
 (`coherent`), every equation is an instance of a rule of the table and every
-rule of the table an instance of an equation (`sameRules`), and the query
-has a sort. After the search (`Post`): every variant the folder retained was
+rule of the table an instance of an equation (`sameRules`), and every product
+of the query whose operator is at the top of a left side has a sort
+(`prodsOk`; a product of another operator may be kind-level, as a fresh
+factor of a sum of naturals: no step can happen at it). After the search (`Post`): every variant the folder retained was
 narrowed and listed, every variant evicted only for an evicted ancestor is
 an instance of a retained one, and the substitution of every listed variant
 is normal on the observed variables. Finally (`fits`) every listed variant is
-well formed, clean and sorted, and its term is the normal form of the query
+well formed, clean and sorted as the query is, and its term is the normal form of the query
 under its bindings; where that last check fails (equations that are not
 confluent, on which reduction picks one of several normal forms), the family is
 given only when the variant check `VariantCertificate.check` accepts it.
@@ -156,6 +158,27 @@ def rootInput (th : Theory y) (qsorts : Array SortId) (qnames : Array Nat) (quer
   let sorts := order.map fun i => qsorts.getD i .msg
   norm th.rt.vranks (fun j => sorts[j]?) (rename (slotOf.getD · 0) q0)
 
+/-- The AC operator `f` is at the top of the left side of an equation. -/
+def headsLhs (th : Theory y) (f : Nat) : Bool :=
+  th.eqs.any fun e => match e.lhs with
+    | .ac g _ => g == f
+    | _ => false
+
+/-- Every AC product of the dag whose operator is at the top of the left side
+of an equation (`headsLhs`) has a sort, its variables of the sorts `vs`: what
+the proof of completeness needs of a term, because only there can a step at a
+part of a product happen (coherence). A product of another operator may be
+kind-level. -/
+def prodsOk (th : Theory y) (vs : Nat → SortId) : D y → Bool
+  | .var _ => true
+  | .atom _ => true
+  | .free _ args => args.attach.all fun ⟨a, _⟩ => prodsOk th vs a
+  | .comm _ a b => prodsOk th vs a && prodsOk th vs b
+  | .ac f args =>
+    (!headsLhs th f || match msortW vs (.ac f args) with
+      | .top | .kind => false
+      | _ => true) && args.attach.all fun ⟨a, _⟩ => prodsOk th vs a
+
 end
 
 /-- Every symbol of the dag is a symbol of the theory with its arity, every
@@ -176,7 +199,9 @@ slots, every slot of its term in a binding, its bindings and the arguments of
 its term clean, each binding of a sort of its query variable and each
 argument of a sort, and its term the normal form of the query instantiated
 by its bindings (`rootInput` is the query over the root's slots, whose
-binding `j` is for the query variable `order[j]`). -/
+binding `j` is for the query variable `order[j]`). Of the products of an
+argument only those of an operator at the top of a left side need a sort
+(`prodsOk`). -/
 def fits (lay : Layout) (th : Theory lay.syms) (fuel n : Nat) (qsorts : Array SortId) (order : Array Nat)
     (qroot : D lay.syms) (v : Variant lay.syms) : Bool :=
   let inV := fun j => decide (j < v.sorts.size)
@@ -188,9 +213,7 @@ def fits (lay : Layout) (th : Theory lay.syms) (fuel n : Nat) (qsorts : Array So
   v.subst.size == order.size &&
   v.subst.zipIdx.all (fun (d, j) => cleanD lay d && sorted (msortW v.sortFn d) (qsorts.getD (order.getD j 0) .msg)) &&
   (match components lay.wrap n v.term with
-   | some cs => cs.all fun c => cleanD lay c && match msortW v.sortFn c with
-       | .top | .kind => false
-       | _ => true
+   | some cs => cs.all fun c => cleanD lay c && prodsOk th v.sortFn c
    | none => false) &&
   nf th v.sortFn fuel (norm th.rt.vranks (fun j => v.sorts[j]?) (subst (fun j => v.subst.getD j (.var 0)) qroot)) ==
     some v.term
@@ -212,8 +235,9 @@ advice to the caller: no statement depends on them. -/
 again with the same bounds gives up again. -/
 def searchGaveUp : UInt64 := 1
 
-/-- The module's equations are not AC-coherent (`coherent`), or an observation
-is kind-level: the proof of completeness does not cover them. -/
+/-- The module's equations are not AC-coherent (`coherent`), or a product of an
+observation whose operator is at the top of a left side is kind-level
+(`prodsOk`): the proof of completeness does not cover them. -/
 def notCoherent : UInt64 := 2
 
 /-- The module's equations and the table's rules are not instances of each
@@ -279,9 +303,7 @@ def answer (sig : Theory.Signature) (p : Theory.Packet) (extra : Array (Array UI
   need (th.eqs.all fun e => match topKey e.lhs with
     | some (0, f) => f < lay.wrap
     | _ => true) checkFailed
-  need (args.all fun a => match msortW (fun i => (sortOfCode (i % 8)).getD .msg) a with
-    | .top | .kind => false
-    | _ => true) notCoherent
+  need (args.all (prodsOk th fun i => (sortOfCode (i % 8)).getD .msg)) notCoherent
   let (q, qsorts, qnames) ← got (match numbered lay [wrapArgs lay args] with
     | ([q], qsorts, qnames) => some (q, qsorts, qnames)
     | _ => none) otherReason

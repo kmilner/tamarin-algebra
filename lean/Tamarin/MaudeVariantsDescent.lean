@@ -30,7 +30,7 @@ def NarrowCoherent (th : Theory y) : Prop :=
 def NarrowDescent (th : Theory y) (v : Variant y) (kids : Array (Variant y)) : Prop :=
   ∀ δ : Nat → Term (Sig y), (∀ j, HasSort (δ j) (v.sortFn j)) →
     (∀ d ∈ v.subst, Normal (ruleRoot th.rules) (Dag.eval δ d)) →
-    SortedProducts (Dag.eval δ v.term) →
+    SortedProducts (LhsHead th) (Dag.eval δ v.term) →
     ¬ Normal (ruleRoot th.rules) (Dag.eval δ v.term) →
     ∃ k ∈ kids.toList, ∃ u, StepModulo (ruleRoot th.rules) (Dag.eval δ v.term) u ∧
       ∃ η : Nat → Term (Sig y), (∀ j, HasSort (η j) (k.sortFn j)) ∧ k.subst.size = v.subst.size ∧
