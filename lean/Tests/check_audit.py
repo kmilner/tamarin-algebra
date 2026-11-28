@@ -174,6 +174,7 @@ SESSION_REDUCE = "@SessionReductionWire.run i ds ns rules extra root fuel"
 SESSION_CHECK = "@SessionVariantCheckWire.run i ds ns rules extra roots family fuel work"
 NAME_RUN = "UnifierNames.run names heads ranges proposal nat low"
 MAUDE_RUN = "@MaudeUnifyExport.run i decls ranks fuel nodes roots"
+VARIANTS_RUN = "@TheoryMaudeVariants.run i flags free ac nodes rules extra roots ranks fuel module sides"
 EXPORT_MUTATIONS = [
     ("certifies_conflicting_tables", CERTIFY_RUN, "true", "theorem theoryCertify_sound"),
     ("certifies_missing_rules", CERTIFY_RUN, "CertifiedTableWire.run ds ns #[] fuel",
@@ -215,6 +216,19 @@ EXPORT_MUTATIONS = [
      "Interrupt.run poll #[#[4]] fun i => maudeUnifyFor i decls ranks fuel nodes roots",
      "maudeUnifyFor Interrupt.never decls ranks fuel nodes roots",
      "theorem theoryMaudeUnify_interrupted"),
+    ("maude_variants_accepts_foreign", VARIANTS_RUN,
+     f"(if (Theory.Signature.ofWire flags free ac).isNone then #[#[1, 0]] else {VARIANTS_RUN})",
+     "theorem theoryMaudeVariants_quiet"),  # theoryMaudeVariants_foreign
+    ("maude_variants_drops_further_rows", VARIANTS_RUN,
+     "@TheoryMaudeVariants.run i flags free ac nodes rules #[] roots ranks fuel module sides",
+     "theorem theoryMaudeVariants_quiet"),  # theoryMaudeVariants_malformed
+    ("maude_variants_lists_nothing", VARIANTS_RUN, "#[#[1, 0]]",
+     "theorem theoryMaudeVariants_quiet"),  # theoryMaudeVariants_correct
+    ("maude_variants_ignores_its_caller",
+     "Interrupt.run poll #[#[4]] fun i => theoryMaudeVariantsFor i flags free ac nodes rules extra roots ranks fuel\n"
+     "    module sides",
+     "theoryMaudeVariantsFor Interrupt.never flags free ac nodes rules extra roots ranks fuel module sides",
+     "theorem theoryMaudeVariants_interrupted"),
     ("total_exists_stops_unasked", "Interrupt.run poll 4 fun i => totalUnifyExistsFor i decls nodes roots",
      "4", "theorem totalUnifyExists_quiet"),  # theoryUnifyExists_correct
     ("match_ignores_scope", MATCH_RUN, "TotalMatchWire.run decls nodes roots #[]",
