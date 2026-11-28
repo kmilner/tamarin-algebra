@@ -90,6 +90,131 @@ def Tidy : Term (MaudeVariants.Sig lay.syms) → Prop
 
 end Maps
 
+section Atoms
+variable {d : Dictionary}
+
+theorem codeOfSort_lt (s : SortId) : codeOfSort s < 8 := by cases s <;> decide
+
+theorem sortOfCode_codeOfSort (s : SortId) : (sortOfCode (codeOfSort s)).getD .msg = s := by cases s <;> rfl
+
+theorem codeOfSort_sortOfCode {c : Nat} (h : c ≤ 4) : codeOfSort ((sortOfCode c).getD .msg) = c := by
+  match c, h with
+  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ => rfl
+
+theorem atomSort_atomOf (k : Nat) (s : SortId) : MaudeVariants.atomSort (8 * k + codeOfSort s) = s := by
+  have := codeOfSort_lt s
+  have h : (8 * k + codeOfSort s) % 8 = codeOfSort s := by omega
+  simp only [MaudeVariants.atomSort, h, sortOfCode_codeOfSort]
+
+theorem atomOf_div (k : Nat) (s : SortId) : (8 * k + codeOfSort s) / 8 = k := by
+  have := codeOfSort_lt s
+  omega
+
+theorem embAtom_sort {lay : Layout} (a : (TableAmbient.sig d).Atom) :
+    (Sig lay.syms).atomSort (embAtom d a) = (TableAmbient.sig d).atomSort a := by
+  rcases a with ⟨⟨id, s⟩, h⟩ | ⟨n, s⟩
+  · exact atomSort_atomOf _ _
+  · exact atomSort_atomOf _ _
+
+theorem backAtom_sort {lay : Layout} (a : Nat) :
+    (TableAmbient.sig d).atomSort (backAtom d a) = (Sig lay.syms).atomSort a := by
+  unfold backAtom SessionWire.name
+  split
+  · split <;> rfl
+  · split <;> rfl
+
+theorem backAtom_embAtom (a : (TableAmbient.sig d).Atom) : backAtom d (embAtom d a) = a := by
+  rcases a with ⟨⟨id, s⟩, h⟩ | ⟨n, s⟩
+  · have hid := id.toNat_lt_size
+    simp only [embAtom, backAtom, atomOf_div, atomSort_atomOf, ite_eq_left hid, Nat.toUInt64_eq,
+      UInt64.ofNat_toNat, SessionWire.name, dite_eq_left h]
+  · simp only [embAtom, backAtom, atomOf_div, atomSort_atomOf]
+    by_cases hn : n < UInt64.size
+    · by_cases hm : (n.toUInt64, s) ∈ d.atoms
+      · have h1 : ¬ 2 * UInt64.size + 2 * n + 1 < UInt64.size := by omega
+        have h2 : ¬ (2 * UInt64.size + 2 * n + 1) % 2 = 0 := by omega
+        have h3 : (2 * UInt64.size + 2 * n + 1 - 2 * UInt64.size - 1) / 2 = n := by omega
+        simp only [ite_eq_left hn, ite_eq_left hm, ite_eq_right h1, ite_eq_right h2, h3]
+      · simp only [ite_eq_left hn, ite_eq_right hm, SessionWire.name, Nat.toUInt64_eq] at hm ⊢
+        rw [dite_eq_right hm, UInt64.toNat_ofNat_of_lt' hn]
+    · have h1 : ¬ 2 * n < UInt64.size := by omega
+      have h2 : 2 * n % 2 = 0 := by omega
+      have h3 : 2 * n / 2 = n := by omega
+      simp only [ite_eq_right hn, ite_eq_right h1, ite_eq_left h2, h3]
+
+/-- The generator atom of a name as the decoder reads it. -/
+theorem embAtom_name {k : Nat} (hk : k < UInt64.size) (s : SortId) :
+    embAtom d (SessionWire.name d k.toUInt64 s) = 8 * k + codeOfSort s := by
+  unfold SessionWire.name
+  split
+  · next h => simp only [embAtom, Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' hk]
+  · next h => simp only [embAtom, Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' hk, ite_eq_left hk] at h ⊢
+              rw [ite_eq_right h]
+
+end Atoms
+
+section Symbols
+variable {d : Dictionary} {lay : Layout}
+
+theorem decl_info {k : UInt64} (g : Symbol d.decls k) : decl d.decls k g.val = some (info g) := by
+  simp [info]
+
+theorem backSym_val {k : UInt64} (g : Symbol d.decls k) : backSym d k g.val.toNat = some g := by
+  have h : g.val.toNat < UInt64.size ∧ (decl d.decls k g.val.toNat.toUInt64).isSome := by
+    simp only [Nat.toUInt64_eq, UInt64.ofNat_toNat]
+    exact ⟨g.val.toNat_lt_size, g.property⟩
+  simp only [Nat.toUInt64_eq, UInt64.ofNat_toNat] at h
+  simp only [backSym, Nat.toUInt64_eq, UInt64.ofNat_toNat, dite_eq_left h]
+
+theorem backSym_some {k : UInt64} {f : Nat} {g : Symbol d.decls k} (h : backSym d k f = some g) :
+    g.val.toNat = f := by
+  unfold backSym at h
+  split at h
+  · next hf => cases h; simp only [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' hf.1]
+  · cases h
+
+theorem backFree_some {f : Nat} {g} (h : backFree d lay f = some g) : g.val.val.toNat = f := by
+  unfold backFree at h
+  split at h
+  · next g' hg => split at h
+                  · cases h; exact backSym_some hg
+                  · cases h
+  · cases h
+
+theorem backFree_of_backSym {f : Nat} {g : Symbol d.decls 2} (hg : backSym d 2 f = some g)
+    (ar : (Sig lay.syms).arity f = d.sig.arity g) : backFree d lay f = some ⟨g, ar⟩ := by
+  simp only [backFree, hg, dite_eq_left ar]
+
+theorem backT_free_some {f : Nat} {args} {g} (h : backFree d lay f = some g) :
+    backT d lay (.free f args) = .free (.inl g.val) fun i => backT d lay (args (Fin.cast g.property.symm i)) := by
+  simp only [backT, h]
+
+theorem backT_free_none {f : Nat} {args} (h : backFree d lay f = none) :
+    backT d lay (.free f args) = junk d ((Sig lay.syms).outputSort f) := by
+  simp only [backT, h]
+
+theorem backT_comm_some {f : Nat} {a b} {g} (h : backSym d 3 f = some g) :
+    backT d lay (.comm f a b) = .comm (.inl g) (backT d lay a) (backT d lay b) := by
+  simp only [backT, h]
+
+theorem backT_comm_none {f : Nat} {a b} (h : backSym d 3 f = none) :
+    backT d lay (.comm f a b) = junk d ((Sig lay.syms).cSort f) := by
+  simp only [backT, h]
+
+theorem backT_ac_some {f : Nat} {a b} {g} (h : backSym d 4 f = some g) :
+    backT d lay (.ac f a b) = .ac (.inl g) (backT d lay a) (backT d lay b) := by
+  simp only [backT, h]
+
+theorem backT_ac_none {f : Nat} {a b} (h : backSym d 4 f = none) :
+    backT d lay (.ac f a b) = junk d ((Sig lay.syms).acSort f) := by
+  simp only [backT, h]
+
+theorem embT_free {f : Symbol d.decls 2} {args} (h : (Sig lay.syms).arity f.val.toNat = d.sig.arity f) :
+    embT d lay (.free (.inl f) args) = .free f.val.toNat fun i => embT d lay (args (Fin.cast h i)) := by
+  simp only [embT, dite_eq_left h]
+
+end Symbols
+
 /-- The declarations of the dictionary and the layout agree: a symbol of the
 dictionary is a symbol of the layout with the same id, arity and sorts, and
 every symbol of the layout's theory (a free one below the wrappers) is declared
