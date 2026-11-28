@@ -135,6 +135,16 @@ theorem getElem?_foldl_set {β α : Type} (key : β → Nat) (val : β → α) :
       simp [hlt]
     · exact getElem?_foldl_set key val l _ nd.2 b hb (by simpa using hlt)
 
+theorem getElem?_foldl_set_pair {α : Type} (l : List (Nat × α)) (a : Array α) (nd : (l.map Prod.fst).Nodup)
+    (k : Nat) (v : α) (hm : (k, v) ∈ l) (hk : k < a.size) :
+    (l.foldl (fun acc (x : Nat × α) => match x with | (k, v) => acc.setIfInBounds k v) a)[k]? = some v :=
+  getElem?_foldl_set Prod.fst Prod.snd l a nd (k, v) hm hk
+
+theorem getElem?_foldl_set_pair_other {α : Type} (l : List (Nat × α)) (a : Array α) (k : Nat)
+    (hk : k ∉ l.map Prod.fst) :
+    (l.foldl (fun acc (x : Nat × α) => match x with | (k, v) => acc.setIfInBounds k v) a)[k]? = a[k]? :=
+  getElem?_foldl_set_other Prod.fst Prod.snd l a k hk
+
 /-! ### Pigeonholes -/
 
 theorem nodup_of_subset_length {l₁ l₂ : List Nat} (n₁ : l₁.Nodup) (sub : ∀ x ∈ l₁, x ∈ l₂)
@@ -261,5 +271,114 @@ theorem Frame.of_ok {v : Variant y} (hb : v.below = true) : FrameOk (Frame.of v)
   · rcases (mem x).mp hx with h | ⟨d, hd, h⟩
     · exact bnd.1 x h
     · exact bnd.2 d hd x h
+
+/-- What a site keeps of its subterm: the subterm's variables, each once, and
+the subterm over their places. -/
+structure SiteOk (fr : Frame y) (path : List Nat) (node : D y) (site : Site y) : Prop where
+  nodup : site.cs.toList.Nodup
+  mem : ∀ x, x ∈ site.cs.toList ↔ x ∈ node.vars
+  slot : ∃ σ : Nat → Nat, site.node = rename σ node ∧ ∀ x ∈ node.vars, σ x < site.cs.size ∧ site.cs[σ x]? = some x
+  csorts : site.csorts = site.cs.map fr.v.sortFn
+  path : site.path = path
+  em : site.em = Embedding.of fr site.cs
+
+theorem Site.of_ok {fr : Frame y} (fo : FrameOk fr) {path : List Nat} {node : D y}
+    (sub : ∀ x ∈ node.vars, x ∈ fr.v.term.vars) (cov : (Site.of fr path node).covers node = true) :
+    SiteOk fr path node (Site.of fr path node) := by
+  have ev := dfsVars_extends node #[]
+  have vnd : (dfsVars #[] node).toList.Nodup := ev.nodup (by simp)
+  have vmem : ∀ x, x ∈ (dfsVars #[] node).toList ↔ x ∈ node.vars := fun x => by rw [ev.mem]; simp
+  simp only [Site.covers, Bool.and_eq_true, beq_iff_eq, Array.all_eq_true] at cov
+  obtain ⟨len, all⟩ := cov
+  have vsub : ∀ x ∈ (dfsVars #[] node).toList, x ∈ (Site.of fr path node).cs.toList := by
+    intro x hx
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+    have := all i (by simpa using hi)
+    simpa [Array.contains_iff_mem] using this
+  have cnd : (Site.of fr path node).cs.toList.Nodup :=
+    nodup_of_subset_length vnd vsub (by simp [len])
+  have cmem : ∀ x, x ∈ (Site.of fr path node).cs.toList ↔ x ∈ node.vars := by
+    intro x
+    rw [← vmem]
+    refine ⟨fun hx => Classical.byContradiction fun hn => ?_, vsub x⟩
+    have : ∀ z ∈ (dfsVars #[] node).toList, z ∈ ((Site.of fr path node).cs.toList.erase x) := by
+      intro z hz
+      have hzx : z ≠ x := fun h => hn (h ▸ hz)
+      exact (List.mem_erase_of_ne hzx).mpr (vsub z hz)
+    have := length_le_of_subset vnd this
+    rw [List.length_erase_of_mem hx] at this
+    simp only [Array.length_toList] at this
+    have hpos : 0 < (Site.of fr path node).cs.size := by
+      have := List.length_pos_of_mem hx; simpa using this
+    omega
+  have below : ∀ x ∈ (Site.of fr path node).cs.toList, x < fr.v.sorts.size := fun x hx =>
+    fo.below x ((fo.mem x).mpr (.inl (sub x ((cmem x).mp hx))))
+  refine ⟨cnd, cmem, ⟨fun x => ((Site.of fr path node).cs.zipIdx.foldl (fun acc (k, i) => acc.setIfInBounds k i)
+    (Array.replicate fr.v.sorts.size 0)).getD x 0, rfl, fun x hx => ?_⟩, rfl, rfl, rfl⟩
+  have hxc := (cmem x).mpr hx
+  obtain ⟨i, hi, hci⟩ := List.getElem_of_mem hxc
+  have key := getElem?_foldl_set_pair (Site.of fr path node).cs.toList.zipIdx (Array.replicate fr.v.sorts.size 0)
+    (by rw [List.zipIdx_map_fst]; exact cnd) x i
+    (List.mem_zipIdx_iff_getElem?.mpr (by rw [List.getElem?_eq_getElem hi, hci]))
+    (by simpa using below x hxc)
+  dsimp only
+  rw [← Array.foldl_toList, Array.toList_zipIdx, Array.getD_eq_getD_getElem?, key, Option.getD_some]
+  refine ⟨by simpa using hi, ?_⟩
+  rw [← Array.getElem?_toList, List.getElem?_eq_getElem hi, hci]
+
+/-- Where the bindings of a site go in the tuple of the term. -/
+structure EmbOk (fr : Frame y) (cs : Array Nat) (em : Embedding) : Prop where
+  slots_size : em.slots.size = fr.nInt
+  sorts_size : em.sorts.size = fr.nInt
+  slot_in : ∀ p (hp : p < fr.tv.size), p < fr.nInt → ∀ i, cs[i]? = some fr.tv[p] → em.slots[p]? = some (some i)
+  slot_out : ∀ p (hp : p < fr.tv.size), p < fr.nInt → fr.tv[p] ∉ cs.toList → em.slots[p]? = some none
+  sorts_at : ∀ p (hp : p < fr.tv.size), p < fr.nInt → em.sorts[p]? = some (fr.v.sortFn fr.tv[p])
+
+theorem Embedding.of_ok {fr : Frame y} (fo : FrameOk fr) {cs : Array Nat} (nd : cs.toList.Nodup)
+    (below : ∀ x ∈ cs.toList, x < fr.v.sorts.size) : EmbOk fr cs (Embedding.of fr cs) := by
+  have ext : ∀ p (hp : p < fr.tv.size), p < fr.nInt → (fr.tv.extract 0 fr.nInt)[p]? = some fr.tv[p] := by
+    intro p hp hn
+    rw [Array.getElem?_extract]
+    have : p < min fr.nInt fr.tv.size := by omega
+    simp only [Nat.sub_zero, Nat.zero_add, this, ↓reduceIte]
+    exact Array.getElem?_eq_getElem hp
+  have canon_size : (cs.zipIdx.foldl (fun acc (k, j) => acc.setIfInBounds k (some j))
+      (Array.replicate fr.v.sorts.size (none : Option Nat))).size = fr.v.sorts.size := by
+    rw [← Array.foldl_toList]
+    have := size_foldl_set (fun (q : Nat × Nat) => q.1) (fun q => some q.2) cs.toList.zipIdx
+      (Array.replicate fr.v.sorts.size none)
+    simpa using this
+  refine ⟨by simp [Embedding.of]; have := fo.nInt_le; omega, by simp [Embedding.of]; have := fo.nInt_le; omega,
+    fun p hp hn i hi => ?_, fun p hp hn hout => ?_, fun p hp hn => ?_⟩
+  · simp only [Embedding.of, Array.getElem?_map, ext p hp hn, Option.map_some]
+    congr 1
+    rw [← Array.foldl_toList, Array.toList_zipIdx, Array.getD_eq_getD_getElem?]
+    have hil : i < cs.toList.length := by
+      have := (Array.getElem?_eq_some_iff.mp hi).1; simpa using this
+    have key := getElem?_foldl_set_pair ((cs.toList.zipIdx).map fun q => (q.1, some q.2))
+      (Array.replicate fr.v.sorts.size none) (by rw [List.map_map]; simpa [Function.comp_def, List.zipIdx_map_fst] using nd)
+      fr.tv[p] (some i)
+      (List.mem_map.mpr ⟨(fr.tv[p], i), List.mem_zipIdx_iff_getElem?.mpr (by rw [Array.getElem?_toList]; exact hi), rfl⟩)
+      (by simpa using below _ (by rw [Array.mem_toList_iff]; exact Array.mem_of_getElem? hi))
+    rw [List.foldl_map] at key
+    rw [key, Option.getD_some]
+  · simp only [Embedding.of, Array.getElem?_map, ext p hp hn, Option.map_some]
+    congr 1
+    rw [← Array.foldl_toList, Array.toList_zipIdx, Array.getD_eq_getD_getElem?]
+    have key := getElem?_foldl_set_pair_other ((cs.toList.zipIdx).map fun q => (q.1, some q.2))
+      (Array.replicate fr.v.sorts.size none) fr.tv[p]
+      (by rw [List.map_map]; simpa [Function.comp_def, List.zipIdx_map_fst] using hout)
+    rw [List.foldl_map] at key
+    rw [key]
+    have : fr.tv[p] < fr.v.sorts.size := fo.below _ (Array.getElem_mem_toList hp)
+    simp [this]
+  · simp only [Embedding.of, Array.getElem?_map, ext p hp hn, Option.map_some]
+
+theorem Tuple.embed_sorts (em : Embedding) (ct : Tuple y) : (Tuple.embed em ct).sorts = ct.sorts ++ em.sorts := rfl
+
+theorem Tuple.embed_items (em : Embedding) (ct : Tuple y) :
+    (Tuple.embed em ct).items = em.slots.zipIdx.map fun (j, p) => match j with
+      | some j => ct.items.getD j (.var 0)
+      | none => .var (ct.sorts.size + p) := rfl
 
 end Tamarin.MaudeVariants
