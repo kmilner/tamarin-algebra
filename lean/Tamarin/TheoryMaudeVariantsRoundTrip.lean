@@ -525,6 +525,58 @@ theorem inner_spec (rd : Reads ts R M) (ag : Agree d lay) (qsorts : Array SortId
       rw [toNat_toUInt64 (hn (b, j) List.mem_cons_self)]
     · exact ⟨⟨rfl, he⟩, hall⟩
 
+/-- What a variant asks for its rows to read back. -/
+def Fits (lay : Layout) (qnames order : Array Nat) (v : Variant lay.syms) : Prop :=
+  v.sorts.size < idLimit ∧ (∀ b ∈ v.subst, cleanD lay b = true ∧ ∀ k ∈ b.vars, k < v.sorts.size) ∧
+    ∀ j < v.subst.size, qnames.getD (order.getD j 0) 0 < UInt64.size
+
+theorem outer_spec (rd : Reads ts R M) (ag : Agree d lay) (qsorts : Array SortId) (qnames order : Array Nat)
+    (off : Nat) :
+    ∀ (L : List (Variant lay.syms)) (more0 more1 fam0 fam1 : Array (Array UInt64)),
+      L.foldlM (outerStep lay.wrap qsorts qnames order off) (more0, fam0) = some (more1, fam1) →
+      (∀ v ∈ L, Fits lay qnames order v) → Pre R off more1 →
+      (∃ new, more1 = more0 ++ new) ∧ ∃ nf : Array (Array UInt64), fam1 = fam0 ++ nf ∧ nf.size = L.length ∧
+        ∀ i (h1 : i < L.length) (h2 : i < nf.size), ∃ eqs : Problem (sig d),
+          SessionWire.pairs ts M (nf[i].toList.map (Theory.place ts.size R.size)) = some eqs ∧
+          Both (fun e p => e.lhs = .var (qvar qsorts qnames order p.2) ∧
+            embT d lay e.rhs = Dag.eval (slotVal lay L[i].sorts) p.1) eqs L[i].subst.toList.zipIdx
+  | [], more0, more1, fam0, fam1, h, _, _ => by
+    simp only [List.foldlM_nil, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨⟨#[], by simp⟩, #[], by simp, rfl, fun i h => by simp at h⟩
+  | v :: L, more0, more1, fam0, fam1, h, hf, pre => by
+    simp only [List.foldlM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, outerStep,
+      Option.some.injEq] at h
+    obtain ⟨acc, ⟨⟨mA, rowA⟩, hin, rfl⟩, hl⟩ := h
+    dsimp only at hl
+    obtain ⟨⟨new2, rfl⟩, nf, rfl, hsize, each⟩ := outer_spec rd ag qsorts qnames order off L _ _ _ _ hl
+      (fun w hw => hf w (List.mem_cons_of_mem _ hw)) pre
+    obtain ⟨hvs, hcl, hnm⟩ := hf v List.mem_cons_self
+    rw [← Array.foldlM_toList, Array.toList_zipIdx] at hin
+    have mem : ∀ p ∈ v.subst.toList.zipIdx, p.1 ∈ v.subst ∧ p.2 < v.subst.size := by
+      intro p hp
+      have e := List.mem_zipIdx_iff_getElem?.mp hp
+      have lt : p.2 < v.subst.toList.length := by
+        rcases Nat.lt_or_ge p.2 v.subst.toList.length with l | g
+        · exact l
+        · rw [List.getElem?_eq_none g] at e; cases e
+      refine ⟨?_, by simpa using lt⟩
+      rw [List.getElem?_eq_getElem lt, Option.some.injEq] at e
+      rw [← e, ← Array.mem_toList_iff]
+      exact List.getElem_mem lt
+    obtain ⟨⟨new1, rfl⟩, rnew, eqs, erow, hpairs, hboth⟩ := inner_spec rd ag qsorts qnames order off v hvs
+      v.subst.toList.zipIdx _ _ _ _ hin (fun p hp => hcl p.1 (mem p hp).1)
+      (fun p hp => hnm p.2 (mem p hp).2) pre.left
+    simp only [Array.empty_append] at erow
+    refine ⟨⟨new1 ++ new2, by simp [Array.append_assoc]⟩, #[rowA] ++ nf,
+      by simp only [Array.push_eq_append, Array.append_assoc],
+      by simp [hsize, Nat.add_comm], fun i h1 h2 => ?_⟩
+    cases i with
+    | zero => exact ⟨eqs, by simpa [erow] using hpairs, by simpa using hboth⟩
+    | succ i =>
+      obtain ⟨e2, hp2, hb2⟩ := each i (by simpa using h1) (by simpa [hsize] using h1)
+      exact ⟨e2, by simpa using hp2, by simpa using hb2⟩
+
 end Emit
 
 end RoundTrip
