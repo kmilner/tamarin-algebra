@@ -287,6 +287,223 @@ theorem row_agree (ag : Agree d lay) {base : Array (Term d.sig)} {more : Array (
       rcases app_inv happ with ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ <;> cases h
   · cases hg
 
+/-! ### The table rows, read by `TotalUnifyWire.node` -/
+
+private theorem resolve_val {ds} {k id : UInt64} {f : Symbol ds k}
+    (h : (if h : (decl ds k id).isSome then some ⟨id, h⟩ else none : Option (Symbol ds k)) = some f) :
+    f.val = id := by
+  split at h
+  · cases h; rfl
+  · cases h
+
+private theorem atom_val {id : UInt64} {s : SortId} {a : d.sig.Atom}
+    (h : (if h : (id, s) ∈ d.atoms then some ⟨(id, s), h⟩ else none : Option d.sig.Atom) = some a) :
+    a.val = (id, s) := by
+  split at h
+  · cases h; rfl
+  · cases h
+
+private theorem lift_fold (f : d.sig.ACSym) : ∀ (t : Term d.sig) (ts : List (Term d.sig)),
+    TableAmbient.liftTerm (ACRepresentation.fold f t ts) =
+      ACRepresentation.fold (sig := TableAmbient.sig d) (.inl f) (TableAmbient.liftTerm t)
+        (ts.map TableAmbient.liftTerm)
+  | t, [] => rfl
+  | t, u :: us => by
+    show Term.ac (sig := TableAmbient.sig d) (Sum.inl f) (TableAmbient.liftTerm t) (TableAmbient.liftTerm (ACRepresentation.fold f u us)) = _
+    rw [lift_fold f u us]
+    rfl
+
+private theorem leaf_lift {k id arg : UInt64} {t : Term d.sig} (h : TotalUnifyWire.leaf d k id arg = some t) :
+    SessionWire.leaf d k id arg = some (TableAmbient.liftTerm t) := by
+  unfold TotalUnifyWire.leaf at h
+  unfold SessionWire.leaf
+  by_cases ha : arg ≤ 4
+  · simp only [ha, guard, ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.bind_some] at h ⊢
+    by_cases k0 : (k == 0) = true
+    · simp only [k0, ↓reduceIte, Option.some.injEq] at h ⊢
+      subst h; rfl
+    · simp only [k0, Bool.false_eq_true, ↓reduceIte] at h ⊢
+      by_cases k1 : (k == 1) = true
+      · simp only [k1, ↓reduceIte, Option.bind_eq_some_iff, Option.some.injEq] at h ⊢
+        obtain ⟨a, hat, rfl⟩ := h
+        have e := atom_val hat
+        obtain ⟨⟨i, s⟩, hm⟩ := a
+        simp only [Prod.mk.injEq] at e
+        obtain ⟨rfl, rfl⟩ := e
+        simp only [SessionWire.name, dite_eq_left hm]
+        rfl
+      · simp [k1] at h
+  · simp [ha, guard, failure] at h
+
+private theorem app_lift {k id : UInt64} {cs : List (Term d.sig)} {t : Term d.sig}
+    (h : TotalUnifyWire.app d k id cs = some t) :
+    SessionWire.app d k id (cs.map TableAmbient.liftTerm) = some (TableAmbient.liftTerm t) := by
+  unfold TotalUnifyWire.app at h
+  unfold SessionWire.app
+  by_cases h2 : (k == 2) = true
+  · simp only [h2, ↓reduceIte, Option.bind_eq_bind, Option.bind_eq_some_iff] at h ⊢
+    obtain ⟨f, hf, h⟩ := h
+    have e := resolve_val hf
+    obtain ⟨f, hd⟩ := f
+    simp only at e
+    subst e
+    refine ⟨⟨f, hd⟩, by simp [SessionWire.symbol, hd], ?_⟩
+    by_cases hl : cs.length = d.sig.arity ⟨f, hd⟩
+    · simp only [hl, ↓reduceDIte, Option.pure_def, Option.some.injEq] at h
+      subst h
+      simp only [List.length_map, hl, ↓reduceDIte, Option.pure_def, Option.some.injEq]
+      simp only [TableAmbient.liftTerm, SignatureExtension.embed, List.get_eq_getElem, List.getElem_map]
+    · simp [hl] at h
+  · by_cases h3 : (k == 3) = true
+    · simp only [h2, h3, Bool.false_eq_true, ↓reduceIte, Option.bind_eq_bind, Option.bind_eq_some_iff] at h ⊢
+      obtain ⟨f, hf, h⟩ := h
+      have e := resolve_val hf
+      obtain ⟨f, hd⟩ := f
+      simp only at e
+      subst e
+      refine ⟨⟨f, hd⟩, by simp [SessionWire.symbol, hd], ?_⟩
+      match cs, h with
+      | [l, r], h =>
+        simp only [Option.pure_def, Option.some.injEq] at h
+        subst h
+        rfl
+    · by_cases h4 : (k == 4) = true
+      · simp only [h2, h3, h4, Bool.false_eq_true, ↓reduceIte, Option.bind_eq_bind, Option.bind_eq_some_iff] at h ⊢
+        obtain ⟨f, hf, h⟩ := h
+        have e := resolve_val hf
+        obtain ⟨f, hd⟩ := f
+        simp only at e
+        subst e
+        refine ⟨⟨f, hd⟩, by simp [SessionWire.symbol, hd], ?_⟩
+        match cs, h with
+        | l :: r :: rs, h =>
+          simp only [Option.pure_def, Option.some.injEq] at h
+          subst h
+          simp only [List.map_cons, Option.pure_def, Option.some.injEq]
+          show _ = Term.ac _ _ (TableAmbient.liftTerm _)
+          rw [lift_fold]
+          rfl
+      · simp [h2, h3, h4] at h
+
+/-- A table row as the check reads it, lifted, is the row as the further rows are read. -/
+theorem node_lift {prior : Array (Term d.sig)} {row : Array UInt64} {t : Term d.sig}
+    (h : TotalUnifyWire.node d prior row = some t) :
+    SessionWire.node prior #[] row = some (TableAmbient.liftTerm t) := by
+  unfold TotalUnifyWire.node at h
+  unfold SessionWire.node
+  split at h
+  · next k id tail heq =>
+    rw [heq]
+    simp only at h ⊢
+    split at h
+    · next hk =>
+      simp only [hk, ↓reduceIte] at h ⊢
+      split at h
+      · next arg _ => exact leaf_lift h
+      · cases h
+    · next hk =>
+      simp only [hk, ↓reduceIte, Option.bind_eq_bind, Option.bind_eq_some_iff] at h ⊢
+      obtain ⟨cs, hcs, h⟩ := h
+      refine ⟨cs.map TableAmbient.liftTerm, ?_, app_lift h⟩
+      clear h heq
+      induction tail generalizing cs with
+      | nil => simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at hcs ⊢; subst hcs; rfl
+      | cons x xs ih =>
+        simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+          Option.some.injEq] at hcs ⊢
+        obtain ⟨c, hc, cs', hcs', rfl⟩ := hcs
+        refine ⟨TableAmbient.liftTerm c, ?_, cs'.map TableAmbient.liftTerm, ih cs' hcs', rfl⟩
+        have lt : x.toNat < prior.size := by
+          rcases Nat.lt_or_ge x.toNat prior.size with l | g
+          · exact l
+          · rw [Array.getElem?_eq_none g] at hc; cases hc
+        rw [Array.getElem?_eq_getElem lt] at hc
+        cases hc
+        simp only [SessionWire.fetch, lt, ↓reduceDIte]
+  · cases h
+
+/-! ### Blocks of rows -/
+
+private theorem fold2 {α β γ δ : Type} (fG : Array α → γ → Option α) (fC : Array β → δ → Option β)
+    (P : Array α → Array β → Prop) (R : Nat → γ → δ → Prop)
+    (step : ∀ aG aC x y g c, P aG aC → R aG.size x y → fG aG x = some g → fC aC y = some c →
+      P (aG.push g) (aC.push c)) :
+    ∀ (lG : List γ) (lC : List δ) (aG : Array α) (aC : Array β) (oG : Array α) (oC : Array β),
+      lG.length = lC.length → (∀ i (h1 : i < lG.length) (h2 : i < lC.length), R (aG.size + i) lG[i] lC[i]) →
+      P aG aC → lG.foldlM (fun acc r => (fG acc r).map acc.push) aG = some oG →
+      lC.foldlM (fun acc r => do return acc.push (← fC acc r)) aC = some oC → P oG oC
+  | [], [], aG, aC, oG, oC, _, _, hp, hg, hc => by
+    simp only [List.foldlM_nil, Option.pure_def, Option.some.injEq] at hg hc
+    subst hg; subst hc; exact hp
+  | x :: xs, y :: ys, aG, aC, oG, oC, hl, hr, hp, hg, hc => by
+    simp only [List.foldlM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.map_eq_some_iff,
+      Option.pure_def, Option.some.injEq] at hg hc
+    obtain ⟨_, ⟨g, hg1, rfl⟩, hg2⟩ := hg
+    obtain ⟨_, ⟨c, hc1, rfl⟩, hc2⟩ := hc
+    have r0 := hr 0 (by simp) (by simp)
+    simp only [Nat.add_zero, List.getElem_cons_zero] at r0
+    refine fold2 fG fC P R step xs ys _ _ oG oC (by simpa using hl) (fun i h1 h2 => ?_)
+      (step aG aC x y g c hp r0 hg1 hc1) hg2 hc2
+    have := hr (i + 1) (by simpa using h1) (by simpa using h2)
+    simp only [List.getElem_cons_succ, Array.size_push] at this ⊢
+    rwa [Nat.add_assoc, Nat.add_comm 1 i]
+  | [], _ :: _, _, _, _, _, hl, _, _, _, _ => by simp at hl
+  | _ :: _, [], _, _, _, _, hl, _, _, _, _ => by simp at hl
+
+/-- Two blocks of rows agree entry by entry, the check's entries through `F`. -/
+def BlockAgree {β : Type} (d : Dictionary) (lay : Layout) (F : β → Term (TableAmbient.sig d))
+    (aG : Array (D lay.syms)) (aC : Array β) : Prop :=
+  aG.size = aC.size ∧ ∀ i (h1 : i < aG.size) (h2 : i < aC.size), RowAgree d lay aG[i] (F aC[i])
+
+private theorem blockAgree_push {β : Type} {F : β → Term (TableAmbient.sig d)} {aG : Array (D lay.syms)}
+    {aC : Array β} {g : D lay.syms} {c : β} (h : BlockAgree d lay F aG aC) (hr : RowAgree d lay g (F c)) :
+    BlockAgree d lay F (aG.push g) (aC.push c) := by
+  refine ⟨by simp [h.1], fun i h1 h2 => ?_⟩
+  simp only [Array.size_push] at h1 h2
+  rw [Array.getElem_push, Array.getElem_push]
+  split
+  · next hi => rw [dite_eq_left (h.1 ▸ hi)]; exact h.2 i hi _
+  · next hi => rw [dite_eq_right (h.1 ▸ hi)]; exact hr
+
+private theorem blockAgree_get {β : Type} {F : β → Term (TableAmbient.sig d)} {aG : Array (D lay.syms)}
+    {aC : Array β} (h : BlockAgree d lay F aG aC) {i : Nat} {g : D lay.syms} (hg : aG[i]? = some g) :
+    ∃ hi : i < aC.size, aG[i]'(h.1 ▸ hi) = g ∧ RowAgree d lay g (F aC[i]) := by
+  have hi : i < aG.size := by
+    rcases Nat.lt_or_ge i aG.size with l | l
+    · exact l
+    · rw [Array.getElem?_eq_none l] at hg; cases hg
+  rw [Array.getElem?_eq_getElem hi, Option.some.injEq] at hg
+  subst hg
+  exact ⟨h.1 ▸ hi, rfl, h.2 i hi _⟩
+
+private theorem moved_id (l : List UInt64) : moved id l = l := by
+  unfold moved
+  split
+  · split <;> simp
+  · rfl
+
+/-- The table rows as both decoders read them. -/
+theorem table_agree (ag : Agree d lay) {ds : Array UInt64} {ns : Array (Array UInt64)} {tn : Array (D lay.syms)}
+    {ts : Array (Term d.sig)} (hG : decodeRows lay ns = some tn) (hC : TotalUnifyWire.graph ds ns = some ⟨d, ts⟩) :
+    BlockAgree d lay TableAmbient.liftTerm tn ts := by
+  unfold TotalUnifyWire.graph at hC
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hC
+  obtain ⟨decls, _, ts', hts, heq⟩ := hC
+  cases heq
+  unfold decodeRows at hG
+  rw [← Array.foldlM_toList] at hG hts
+  refine fold2 (decodeRow lay) (TotalUnifyWire.node _) (BlockAgree _ lay TableAmbient.liftTerm)
+    (fun _ x y => x = y) ?_ ns.toList ns.toList #[] #[] tn _ rfl (fun _ _ _ => rfl)
+    ⟨rfl, fun i h => by simp at h⟩ hG hts
+  intro aG aC x y g c hp hxy hg hc
+  subst hxy
+  refine blockAgree_push hp (row_agree ag (pl := id) (moved_id _).symm hg (node_lift hc) ?_)
+  intro r g' u' hg' hu'
+  obtain ⟨hi, rfl, hr⟩ := blockAgree_get hp hg'
+  simp only [id, SessionWire.fetch, hi, ↓reduceDIte, Option.some.injEq] at hu'
+  subst hu'
+  exact hr
+
 example : True := trivial
 
 end Rows
