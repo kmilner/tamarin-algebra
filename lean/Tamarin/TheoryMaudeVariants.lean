@@ -1,0 +1,200 @@
+import Tamarin.MaudeVariantsExport
+import Tamarin.SessionTableWire
+import Tamarin.TheoryWire
+import Tamarin.VariantClosure
+
+/-!
+# Maude's variants of the query of a variant check, as a complete family
+
+The generator of Maude's `get variants` listings (`Tamarin.MaudeVariantsSearch`)
+run on the query of a call of `tamarin_theory_variant_check`, with the
+equations of the Maude module, and its family written as the family of such a
+call: a reply that the check would decode.
+
+**Request.** The theory and the observations as for `theoryVariantCheck`
+(`flags free ac nodes rules extra roots`); the rank rows of
+`Tamarin.MaudeVariantsExport` and its fuel; the equations of the module as
+Maude reads them: node rows (`module`, in the row format of
+`Tamarin.MaudeVariantsExport`) and the left and right side of each equation in
+module order (`sides`). The order of the equations and the names of their
+variables decide the order of Maude's listing; what the family means does not
+depend on them, because the equations are checked to be the rules of the
+table.
+
+**Reply.** `#[1, n]`, then `n` further rows that extend `extra`, then one row
+per variant in Maude's order: the pairs (variable row, image row) of the query
+variables in Maude's order, as the family of `theoryVariantCheck` names them.
+The variable `k` of a variant (Maude's `#(k+1)`) has the identifier
+`2^63 + k`. `#[3]` when the search gave up or a check of the search failed;
+`#[0]` for a request that does not decode.
+
+The search is the proposer's with every yes of its matcher checked
+(`Theory.checked`). Before the search the export checks what the proof of its
+completeness assumes of the module (`Pre`): the equations are well formed and
+range restricted, an AC-headed left side absorbs one more factor
+(`coherent`), every equation is an instance of a rule of the table and every
+rule of the table an instance of an equation (`sameRules`), and the query
+has a sort. After the search (`Post`): every variant the folder retained was
+narrowed and listed, every variant evicted only for an evicted ancestor is
+an instance of a retained one, and the substitution of every listed variant
+is normal on the observed variables.
+-/
+namespace Tamarin.TheoryMaudeVariants
+open Tamarin MaudeUnify MaudeVariants MaudeVariantsExport Rewriting
+
+/-- The identifier of the variable `k` of a variant: `base + k`. -/
+def base : Nat := 1 <<< 63
+
+section
+variable {y : Syms}
+
+/-- The rows of a binding over the variables with sorts `vs`, in postfix order,
+appended to `rows`, which follow `off` rows: the rows and the index of the
+root. `none` for a list operator. -/
+def emitD (wrap : Nat) (vs : Array SortId) (off : Nat) :
+    D y → Array (Array UInt64) → Option (Array (Array UInt64) × UInt64)
+  | .var k, rows =>
+    some (rows.push #[0, (base + k).toUInt64, (codeOfSort (vs.getD k .msg)).toUInt64], (off + rows.size).toUInt64)
+  | .atom a, rows => some (rows.push #[1, (atomArg a).toUInt64, (a % 8).toUInt64], (off + rows.size).toUInt64)
+  | .free f args, rows => do
+    guard (f < wrap)
+    let (rows, cs) ← args.attach.foldlM (fun (rows, cs) ⟨d, _⟩ => do
+      let (rows, c) ← emitD wrap vs off d rows
+      pure (rows, cs.push c)) (rows, (#[] : Array UInt64))
+    pure (rows.push (#[2, f.toUInt64] ++ cs), (off + rows.size).toUInt64)
+  | .comm f a b, rows => do
+    let (rows, ca) ← emitD wrap vs off a rows
+    let (rows, cb) ← emitD wrap vs off b rows
+    pure (rows.push #[3, f.toUInt64, ca, cb], (off + rows.size).toUInt64)
+  | .ac f args, rows => do
+    let (rows, cs) ← args.attach.foldlM (fun (rows, cs) ⟨d, _⟩ => do
+      let (rows, c) ← emitD wrap vs off d rows
+      pure (rows, cs.push c)) (rows, (#[] : Array UInt64))
+    pure (rows.push (#[4, f.toUInt64] ++ cs), (off + rows.size).toUInt64)
+
+/-- The further rows and the family rows of the variants `out`, whose binding
+`j` is for the query variable `order[j]`, after `off` rows. -/
+def encode (wrap : Nat) (qsorts : Array SortId) (qnames : Array Nat) (order : Array Nat) (off : Nat)
+    (out : Array (Variant y)) : Option (Array (Array UInt64) × Array (Array UInt64)) :=
+  out.foldlM (fun (more, family) v => do
+    let (more, row) ← v.subst.zipIdx.foldlM (fun (more, row) (d, j) => do
+      let q := order.getD j 0
+      let more := more.push #[0, (qnames.getD q 0).toUInt64, (codeOfSort (qsorts.getD q .msg)).toUInt64]
+      let x := (off + more.size - 1).toUInt64
+      let (more, b) ← emitD wrap v.sorts off d more
+      pure (more, row ++ #[x, b])) (more, (#[] : Array UInt64))
+    pure (more, family.push row)) ((#[] : Array (Array UInt64)), (#[] : Array (Array UInt64)))
+
+/-- `Syms.Sorted`, decided. -/
+def sortedB (y : Syms) : Bool :=
+  y.free.all fun (ins, out) => match out with
+    | .top | .kind => true
+    | _ => ins.all fun m => m != .top && m != .kind
+
+section
+variable [Interrupt]
+
+/-- What the proof asks of each equation: well-formed sides, the slots of the
+right side among those of the left, and a symbol at the top of the left. -/
+def goodEqns (th : Theory y) : Bool :=
+  th.eqs.all fun e =>
+    wfD e.lhs && wfD e.rhs && e.rhs.allVars (fun j => e.lhs.vars.contains j) && (topKey e.lhs).isSome
+
+/-- Every AC-headed left side `f(p…)` takes one more factor: the left side of
+some equation has `f(p…, Y)` as an instance, `Y` a fresh variable of the sort
+of `f`. Then a product with a factor more than an instance of a left side is
+itself an instance of a left side, and narrowing at the products of a term
+finds every step at a part of a product. -/
+def coherent (th : Theory y) : Bool :=
+  th.eqs.all fun e => match e.lhs with
+    | .ac f ps =>
+      let ext : D y := .ac f (ps ++ [.var e.sorts.size])
+      let sorts := e.sorts.push (y.ac.getD f .msg).toSort
+      th.eqs.any fun e' => (Tuple.make #[e'.lhs] e'.sorts).subsumesChecked th.vr (Tuple.make #[ext] sorts)
+    | _ => true
+
+/-- Every equation is an instance of a rule, every rule an instance of an
+equation; each side by side with its variables numbered. -/
+def sameRules (th : Theory y) (rules : List (Tuple y)) : Bool :=
+  th.eqs.all (fun e => rules.any fun r =>
+    r.subsumesChecked th.vr (Tuple.make #[e.lhs, e.rhs] e.sorts)) &&
+  rules.all fun r => th.eqs.any fun e => (Tuple.make #[e.lhs, e.rhs] e.sorts).subsumesChecked th.vr r
+
+end
+end
+
+/-- The equations `sides` (left and right side of each) of the rows `done`. -/
+def sidePairs {α : Type} (done : Array α) : List UInt64 → Option (List (α × α))
+  | l :: r :: rest => do return (← done[l.toNat]?, ← done[r.toNat]?) :: (← sidePairs done rest)
+  | [] => some []
+  | [_] => none
+
+section
+variable [Interrupt]
+
+/-- The reply when the observations decode, or `none` when the export gives up. -/
+def answer (sig : Theory.Signature) (p : Theory.Packet) (extra : Array (Array UInt64)) (roots : Array UInt64)
+    (w : Array (Array UInt64)) (fuel : Nat) (module : Array (Array UInt64)) (sides : Array UInt64) :
+    Option (Array (Array UInt64)) := do
+  let lay := layout sig
+  -- the module's equations, the query and the rules of the table, as dags
+  let mod ← decodeRows lay module
+  let eqs ← sidePairs mod sides.toList
+  let ex ← decodeRows lay extra
+  let args ← roots.toList.mapM fun r => ex[r.toNat]?
+  let tn ← decodeRows lay p.ns
+  let rules ← sidePairs tn p.es.toList
+  let rt := rankTable lay w
+  let eqns := eqs.toArray.zipIdx.map fun ((l, r), i) =>
+    match numbered lay [l, r] with
+    | ([l', r'], sorts, names) => mkEqn rt i sorts names l' r'
+    | _ => mkEqn rt i #[] #[] l r
+  let th : Theory lay.syms := { Theory.make rt eqns with checked := true }
+  let ruleTuples := rules.map fun (l, r) =>
+    let e := match numbered lay [l, r] with
+      | ([l', r'], sorts, names) => mkEqn rt 0 sorts names l' r'
+      | _ => mkEqn rt 0 #[] #[] l r
+    Tuple.make #[e.lhs, e.rhs] e.sorts
+  -- what the proof assumes of the module
+  guard (sortedB lay.syms && goodEqns th && coherent th && sameRules th ruleTuples)
+  guard (args.all fun a => match msortW (fun i => (sortOfCode (i % 8)).getD .msg) a with
+    | .top | .kind => false
+    | _ => true)
+  let (q, qsorts, qnames) ← match numbered lay [wrapArgs lay args] with
+    | ([q], qsorts, qnames) => some (q, qsorts, qnames)
+    | _ => none
+  -- the search
+  let (out, order, st) ← search th fuel fuel qsorts qnames q
+  guard (st.folder.all fun e => e.expanded && e.listed)
+  guard (st.orphans.all fun o => st.folder.any fun e => e.tup.subsumesChecked th.vr o)
+  -- the reply, read back as the check reads it
+  guard (out.all fun v => v.sorts.size < idLimit)
+  let (more, family) ← encode lay.wrap qsorts qnames order extra.size out
+  let whole := extra ++ more
+  let ⟨_, rs, q', members⟩ ← SessionVariantCheckWire.input p.ds p.ns p.es (Theory.moveRows p.ns.size whole)
+    (roots.map (Theory.place p.ns.size whole.size)) (family.map (·.map (Theory.place p.ns.size whole.size)))
+  let lifted := TableAmbient.liftRules rs
+  guard (CheckedReduction.rangeBound lifted && lifted.all fun r => CheckedVariants.nonvar r.lhs)
+  let keys := (q'.flatMap Term.variables).eraseDups
+  guard (members.all fun σ => VariantCertificate.normalOn lifted keys σ)
+  return #[#[1, more.size.toUInt64]] ++ more ++ family
+
+/-- The give-up reply. -/
+def gaveUp : Array (Array UInt64) := #[#[3]]
+
+/-- The export: `#[#[0]]` for a request whose observations do not decode. -/
+def run (flags : UInt64) (free : Array UInt64) (ac : UInt64) (nodes : Array (Array UInt64)) (rules : Array UInt64)
+    (extra : Array (Array UInt64)) (roots : Array UInt64) (w : Array (Array UInt64)) (fuel : UInt64)
+    (module : Array (Array UInt64)) (sides : Array UInt64) : Array (Array UInt64) :=
+  let p := Theory.wirePacket flags free ac nodes rules
+  match SessionVariantCheckWire.input p.ds p.ns p.es (Theory.moveRows p.ns.size extra)
+      (roots.map (Theory.place p.ns.size extra.size)) #[] with
+  | none => #[#[0]]
+  | some _ =>
+    match Theory.Signature.ofWire flags free ac with
+    | none => #[#[0]]
+    | some sig => (answer sig p extra roots w fuel.toNat module sides).getD gaveUp
+
+end
+
+end Tamarin.TheoryMaudeVariants
