@@ -1203,7 +1203,15 @@ def run (config : Config) : IO UInt32 := do
   let pins ← match parseSpec (← IO.FS.readFile config.spec) with
     | .ok pins => pure pins
     | .error message => IO.eprintln s!"{config.spec}: {message}"; return 1
-  let (heads, referencePins) ← match parseBehaviour (← IO.FS.readFile config.behaviour) with
+  -- A build that links the other records into a directory of its own (the
+  -- Cargo build script) may not link this one: it is then read next to the
+  -- export manifest it belongs to. It is never optional.
+  let behaviourPath ← do
+    if ← config.behaviour.pathExists then pure config.behaviour
+    else
+      let beside := ((← IO.FS.realPath config.manifest).parent.getD ".") / config.behaviour
+      pure (if ← beside.pathExists then beside else config.behaviour)
+  let (heads, referencePins) ← match parseBehaviour (← IO.FS.readFile behaviourPath) with
     | .ok recorded => pure recorded
     | .error message => IO.eprintln s!"{config.behaviour}: {message}"; return 1
   for (symbol, constant) in exported do
