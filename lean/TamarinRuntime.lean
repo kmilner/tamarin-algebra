@@ -13,6 +13,7 @@ import Tamarin.UnifierNames
 import Tamarin.PackedConjunction
 import Tamarin.MaudeUnifyExport
 import Tamarin.MaudeVariantsExport
+import Tamarin.TheoryMaudeVariants
 import TamarinRuntime.Candidate
 import TamarinRuntime.BinaryCancellation
 import TamarinRuntime.XorMatchings
@@ -393,5 +394,22 @@ def theoryVariantCheck (poll : Unit → Bool) (flags : UInt64) (free : Array UIn
   sessionVariantCheck poll p.ds p.ns p.es (Theory.moveRows p.ns.size extra)
     (roots.map (Theory.place p.ns.size extra.size))
     (family.map (·.map (Theory.place p.ns.size extra.size))) fuel work
+
+@[noinline] def theoryMaudeVariantsFor (i : Interrupt) (flags : UInt64) (free : Array UInt64) (ac : UInt64)
+    (nodes : Array (Array UInt64)) (rules : Array UInt64) (extra : Array (Array UInt64)) (roots : Array UInt64)
+    (ranks : Array (Array UInt64)) (fuel : UInt64) (module : Array (Array UInt64)) (sides : Array UInt64) :
+    Array (Array UInt64) :=
+  @TheoryMaudeVariants.run i flags free ac nodes rules extra roots ranks fuel module sides
+
+/-- Maude's variants of the observations of `theoryVariantCheck`, under the
+caller's ranks and fuel and with the equations of the Maude module, written as
+the family of a call of `theoryVariantCheck`: see `Tamarin.TheoryMaudeVariants`. -/
+@[export tamarin_theory_maude_variants]
+def theoryMaudeVariants (poll : Unit → Bool) (flags : UInt64) (free : Array UInt64) (ac : UInt64)
+    (nodes : Array (Array UInt64)) (rules : Array UInt64) (extra : Array (Array UInt64)) (roots : Array UInt64)
+    (ranks : Array (Array UInt64)) (fuel : UInt64) (module : Array (Array UInt64)) (sides : Array UInt64) :
+    Array (Array UInt64) :=
+  Interrupt.run poll #[#[4]] fun i => theoryMaudeVariantsFor i flags free ac nodes rules extra roots ranks fuel
+    module sides
 
 end Tamarin.Executable

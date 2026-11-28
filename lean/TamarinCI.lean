@@ -40,6 +40,7 @@ import Tamarin.ACBagSearch
 import Tamarin.TheoryFacts
 import Tamarin.TheoryBuiltin
 import Tamarin.TheoryRules
+import Tamarin.TheoryMaudeVariantsContract
 import Lean
 
 /-!
@@ -48,20 +49,23 @@ import Lean
 Every public theorem of this module is a contract statement: the export audit
 pins its kernel statement in `ExportManifest.txt` and every definition the
 statement depends on in `SpecManifest.txt`. Each one mentions a contract
-export, one of the eleven exports whose reply the Rust backend uses as the
+export, one of the twelve exports whose reply the Rust backend uses as the
 answer, or states a property of the specification itself:
 
 * `nameUnifiers`, `unpackConjunction`;
 * over the theory of a Tamarin file (`Tamarin.Theory`): `theoryUnify`,
   `theoryMaudeUnify`, `theoryUnifyExists`, `theoryMatch`, `theoryMatchExists`,
-  `theoryCertify`, `theoryPathReduce`, `theoryReduce`, `theoryVariantCheck`.
+  `theoryCertify`, `theoryPathReduce`, `theoryReduce`, `theoryVariantCheck`,
+  `theoryMaudeVariants`.
 
-The theory exports are the definitions `totalUnify`, `maudeUnify`,
-`totalUnifyExists`, `totalMatch`, `totalMatchExists`, `certifyTable`,
-`pathReduce`, `sessionReduce` and `sessionVariantCheck` on the packet of the
-theory. Those
+The theory exports but `theoryMaudeVariants` are the definitions `totalUnify`,
+`maudeUnify`, `totalUnifyExists`, `totalMatch`, `totalMatchExists`,
+`certifyTable`, `pathReduce`, `sessionReduce` and `sessionVariantCheck` on the
+packet of the theory. Those
 definitions are no exports; the private theorems about them below are lemmas
-of the theory statements and not contract.
+of the theory statements and not contract. `theoryMaudeVariants` is the search
+`TheoryMaudeVariants.run` under the caller's `poll`; its statements are proved
+in `Tamarin.TheoryMaudeVariantsContract`.
 
 A statement here says what a reply means in terms of the decoded packet and
 the rewrite relation. No statement names a search, a classifier or a
@@ -1075,6 +1079,64 @@ theorem theoryVariantCheck_complete {poll : Unit → Bool} (quiet : poll () = fa
   exportedSessionVariantCheck_complete quiet ((Theory.wire_check T extra roots family).trans decoded) hit
     fuel work deep funded
 
+/-! ### Maude's variants
+
+`theoryMaudeVariants` takes the table and the observations of
+`theoryVariantCheck` (`flags free ac nodes rules extra roots`) and, besides,
+rank words and fuel for the generator of Maude's listings and the equations of
+the Maude module (node rows `module` and the two sides of each equation,
+`sides`), which decide the order of the listing. The statements hold for every
+value of the ranks, the fuel and the module. The reply is the give-up word
+`#[#[3]]`, or `#[1, n]`, `n` rows that extend `extra`, and a family that
+`theoryVariantCheck` decodes, on the same table and observations, to the
+members of a complete set of variants. The export gives up when its fuel or
+its work runs out, when the module's equations are not AC-coherent (an
+AC-headed left side does not absorb one more factor), on a kind-level
+observation, when the module's equations and the table's rules are not
+instances of each other, and when a structural check of the search or of its
+family fails. -/
+
+theorem theoryMaudeVariants_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
+    (foreign : Theory.Signature.ofWire flags free ac = none) (nodes rules extra roots ranks fuel module sides) :
+    Executable.theoryMaudeVariants poll flags free ac nodes rules extra roots ranks fuel module sides =
+      #[#[0]] :=
+  TheoryMaudeVariants.theoryMaudeVariants_foreign quiet foreign nodes rules extra roots ranks fuel module sides
+
+theorem theoryMaudeVariants_malformed {poll : Unit → Bool} (quiet : poll () = false)
+    {T : Theory.Table} {extra roots} (malformed : T.checkInput extra roots #[] = none) (ranks fuel module sides) :
+    Executable.theoryMaudeVariants poll T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module
+      sides = #[#[0]] :=
+  TheoryMaudeVariants.theoryMaudeVariants_malformed quiet malformed ranks fuel module sides
+
+/-- Whatever the ranks and the fuel, the observations of a decoded call get the
+give-up word or a family that the variant check decodes, on the same table
+and observations, to the members of a complete set of variants: the
+conclusion of `theoryVariantCheck_correct` for an accepted family. -/
+theorem theoryMaudeVariants_correct {poll : Unit → Bool} (quiet : poll () = false)
+    {T : Theory.Table} {extra roots d rs q} (decoded : T.checkInput extra roots #[] = some ⟨d, rs, q, []⟩)
+    (ranks fuel module sides) :
+    Executable.theoryMaudeVariants poll T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module
+        sides = #[#[3]] ∨
+      ∃ (more family : Array (Array UInt64)) (members : List (Substitution (TableAmbient.sig d))),
+        Executable.theoryMaudeVariants poll T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module
+            sides =
+          #[#[1, more.size.toUInt64]] ++ more ++ family ∧
+        T.checkInput (extra ++ more) roots family = some ⟨d, rs, q, members⟩ ∧
+        (CanonicalPresentation (ruleRoot (TableAmbient.liftRules rs)) →
+          ∃ rows, VariantReply (ruleRoot (TableAmbient.liftRules rs)) q [] rows ∧
+            rows.length = members.length ∧
+            ∀ pair ∈ members.zip rows, ∀ v, Observed q v → pair.2.subst.image v = pair.1.image v) :=
+  TheoryMaudeVariants.theoryMaudeVariants_correct quiet decoded ranks fuel module sides
+
+/-- The interrupted reply `#[#[4]]` is given exactly when the caller's `poll`
+says stop. -/
+theorem theoryMaudeVariants_interrupted (poll : Unit → Bool) (flags free ac nodes rules extra roots ranks fuel
+    module sides) :
+    Executable.theoryMaudeVariants poll flags free ac nodes rules extra roots ranks fuel module sides = #[#[4]] ↔
+      poll () = true :=
+  TheoryMaudeVariants.theoryMaudeVariants_interrupted poll flags free ac nodes rules extra roots ranks fuel
+    module sides
+
 end Theory
 
 end Tamarin
@@ -1154,7 +1216,8 @@ run_cmd do
     (``Tamarin.Executable.theoryCertify, `tamarin_theory_certify),
     (``Tamarin.Executable.theoryPathReduce, `tamarin_theory_path_reduce),
     (``Tamarin.Executable.theoryReduce, `tamarin_theory_reduce),
-    (``Tamarin.Executable.theoryVariantCheck, `tamarin_theory_variant_check)]
+    (``Tamarin.Executable.theoryVariantCheck, `tamarin_theory_variant_check),
+    (``Tamarin.Executable.theoryMaudeVariants, `tamarin_theory_maude_variants)]
   -- Proposer exports carry no contract. The caller uses their output only as a
   -- proposal that `tamarin_theory_variant_check` has to accept, so no theorem of
   -- this file may mention them. Their theorems are in `TamarinProposers.lean`.
