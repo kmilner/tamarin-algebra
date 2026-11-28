@@ -976,6 +976,121 @@ theorem side_backward (ag : Agree d lay) {l : D lay.syms} {u : Term (TableAmbien
   simp only [τ, rawVarOf, codeOfSort_sortOfCode (hra.2.2.2 s hs).1, Nat.div_add_mod]
   exact .refl _
 
+private theorem ruleTuplesOf_eq (sig : Theory.Signature) (w : Array (Array UInt64))
+    (rules : List (D (layout sig).syms × D (layout sig).syms)) :
+    ruleTuplesOf sig w rules = rules.map fun p =>
+      Tuple.make #[(pairEqn (rankTable (layout sig) w) (layout sig) p.1 p.2).lhs,
+        (pairEqn (rankTable (layout sig) w) (layout sig) p.1 p.2).rhs]
+        (pairEqn (rankTable (layout sig) w) (layout sig) p.1 p.2).sorts := by
+  unfold ruleTuplesOf
+  congr 1
+
+private theorem mem_liftRules {rs : Problem d.sig} {r : Equation (TableAmbient.sig d)}
+    (h : r ∈ TableAmbient.liftRules rs) :
+    ∃ e ∈ rs, r = ⟨TableAmbient.liftTerm e.lhs, TableAmbient.liftTerm e.rhs⟩ := by
+  unfold TableAmbient.liftRules SignatureExtension.query at h
+  obtain ⟨e, he, rfl⟩ := List.mem_map.mp h
+  exact ⟨e, he, rfl⟩
+
+private theorem lift_mem_liftRules {rs : Problem d.sig} {e : Equation d.sig} (h : e ∈ rs) :
+    (⟨TableAmbient.liftTerm e.lhs, TableAmbient.liftTerm e.rhs⟩ : Equation (TableAmbient.sig d)) ∈
+      TableAmbient.liftRules rs := by
+  unfold TableAmbient.liftRules SignatureExtension.query
+  exact List.mem_map.mpr ⟨e, h, rfl⟩
+
 end Rules
+
+section RulesMatch
+variable [Interrupt] {sig : Theory.Signature} {nodes : Array (Array UInt64)} {rules : Array UInt64}
+
+/-- The equations of the module are the rules of the table: `sameRules`, on
+the rules of the table as both decoders read them. -/
+theorem rules_match {w : Array (Array UInt64)} {eqs : List (D (layout sig).syms × D (layout sig).syms)}
+    {tn : Array (D (layout sig).syms)} {tableRules : List (D (layout sig).syms × D (layout sig).syms)}
+    {extra : Array (Array UInt64)} {roots : Array UInt64} {fam : Array (Array UInt64)} {d : Dictionary}
+    {rs : Problem d.sig} {q : List (Term (TableAmbient.sig d))} {ms : List (Substitution (TableAmbient.sig d))}
+    (htn : decodeRows (layout sig) (Theory.wirePacket sig.flags sig.free sig.ac nodes rules).ns = some tn)
+    (hrules : sidePairs tn (Theory.wirePacket sig.flags sig.free sig.ac nodes rules).es.toList = some tableRules)
+    (hs : sortedB (layout sig).syms = true)
+    (same : sameRules (theoryOf sig w eqs) (ruleTuplesOf sig w tableRules) = true)
+    (hin : checkAt sig nodes rules extra roots fam = some ⟨d, rs, q, ms⟩) (ag : Agree d (layout sig)) :
+    RulesMatch d (layout sig) rs (theoryOf sig w eqs) := by
+  obtain ⟨ts, more, hg, _, hrs, _, _⟩ := checkAt_parts hin
+  have pb := pairs_both (table_agree ag htn hg) _ _ _ hrules hrs
+  have sorted := sortedB_sound hs
+  unfold sameRules at same
+  simp only [Bool.and_eq_true, Array.all_eq_true', List.all_eq_true, Array.any_eq_true', List.any_eq_true] at same
+  obtain ⟨same1, same2⟩ := same
+  rw [ruleTuplesOf_eq] at same1 same2
+  refine ⟨fun r hr σ => ?_, fun e he κ hκ => ?_⟩
+  · obtain ⟨ec, hec, rfl⟩ := mem_liftRules hr
+    obtain ⟨⟨l, rr⟩, hp, ral, rar⟩ := both_left pb ec hec
+    obtain ⟨e, he, hsub⟩ := same2 _ (List.mem_map_of_mem hp)
+    have inst := Tuple.subsumesChecked_sound sorted hsub
+    obtain ⟨jOf, hjl, hjr, hjs⟩ := pairEqn_spec (rankTable (layout sig) w) (layout sig) l rr
+    let E0 := pairEqn (rankTable (layout sig) w) (layout sig) l rr
+    let ρ : Nat → Term (Sig (layout sig).syms) := fun j =>
+      embT d (layout sig) (σ.image ⟨E0.names.getD j 0, E0.sorts.getD j .msg⟩)
+    obtain ⟨κ, hκ, heach⟩ := inst.2 ρ fun j => embT_sort ag (σ.sorted _)
+    have hρ : ∀ s, s ∈ l.vars ∨ s ∈ rr.vars → ρ (jOf s) = embT d (layout sig) (σ.image (rawVarOf s)) := by
+      intro s hs
+      obtain ⟨e1, e2⟩ := hjs s hs
+      simp only [ρ, E0, e1, e2, rawVarOf]
+    refine ⟨e, he, κ, hκ, ?_, ?_⟩
+    · have h0 := heach 0 (by simp [Tuple.make])
+      refine h0.trans ((hjl ρ).trans ?_)
+      rw [side_forward ag ral σ fun s hs => hρ s (.inl hs)]
+      exact .refl _
+    · have h1 := heach 1 (by simp [Tuple.make])
+      refine h1.trans ((hjr ρ).trans ?_)
+      rw [side_forward ag rar σ fun s hs => hρ s (.inr hs)]
+      exact .refl _
+  · classical
+    obtain ⟨T, hT, hsub⟩ := same1 e he
+    obtain ⟨⟨l, rr⟩, hp, rfl⟩ := List.mem_map.mp hT
+    obtain ⟨ec, hec, ral, rar⟩ := both_right pb (l, rr) hp
+    have inst := Tuple.subsumesChecked_sound sorted hsub
+    obtain ⟨jOf, hjl, hjr, hjs⟩ := pairEqn_spec (rankTable (layout sig) w) (layout sig) l rr
+    obtain ⟨μ, hμ, heach⟩ := inst.2 κ hκ
+    let E0 := pairEqn (rankTable (layout sig) w) (layout sig) l rr
+    let L : List Variable := (l.vars ++ rr.vars).map rawVarOf
+    let img : Variable → Term (TableAmbient.sig d) := fun v =>
+      if v ∈ L ∧ E0.sorts.getD (jOf (8 * v.id + codeOfSort v.sort)) .msg = v.sort then
+        backT d (layout sig) (μ (jOf (8 * v.id + codeOfSort v.sort)))
+      else .var v
+    let θ : Substitution (TableAmbient.sig d) :=
+      { image := img
+        support := L
+        outside := fun v hv => by simp only [img, hv, false_and, ↓reduceIte]
+        sorted := fun v => by
+          simp only [img]
+          split
+          · next h =>
+            have hj : HasSort (μ (jOf (8 * v.id + codeOfSort v.sort)))
+                (E0.sorts.getD (jOf (8 * v.id + codeOfSort v.sort)) .msg) := hμ _
+            rw [h.2] at hj
+            exact backT_sort ag hj
+          · exact .var v }
+    have hθ : ∀ s, (s ∈ l.vars ∨ s ∈ rr.vars) → s % 8 ≤ 4 →
+        θ.image (rawVarOf s) = backT d (layout sig) (μ (jOf s)) := by
+      intro s hs h4
+      have code : 8 * (rawVarOf s).id + codeOfSort (rawVarOf s).sort = s := by
+        simp only [rawVarOf, codeOfSort_sortOfCode h4]
+        exact Nat.div_add_mod s 8
+      have cond : rawVarOf s ∈ L ∧ E0.sorts.getD (jOf s) .msg = (rawVarOf s).sort := by
+        refine ⟨List.mem_map_of_mem (List.mem_append.mpr hs), ?_⟩
+        rw [(hjs s hs).1]
+        rfl
+      show img (rawVarOf s) = _
+      simp only [img, code, cond, and_self, ↓reduceIte]
+    refine ⟨_, lift_mem_liftRules hec, θ, ?_, ?_⟩
+    · have h0 := heach 0 (by simp [Tuple.make])
+      refine (backT_equiv h0.symm).trans ((backT_equiv (hjl μ)).trans ?_)
+      exact side_backward ag ral (fun s => μ (jOf s)) θ fun s hs => hθ s (.inl hs) (ral.2.2.2 s hs).1
+    · have h1 := heach 1 (by simp [Tuple.make])
+      refine (backT_equiv h1.symm).trans ((backT_equiv (hjr μ)).trans ?_)
+      exact side_backward ag rar (fun s => μ (jOf s)) θ fun s hs => hθ s (.inr hs) (rar.2.2.2 s hs).1
+
+end RulesMatch
 
 end Tamarin.TheoryMaudeVariants
