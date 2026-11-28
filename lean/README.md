@@ -222,6 +222,27 @@ a renaming of the subterm's variables that keeps the order of their slots and na
 corpus (4,566 distinct requests) it lists exactly the bindings Maude prints, in Maude's order; that
 is checked, not proved.
 
+The same search, with every yes of its matcher checked (`Theory.checked`: a subsumption, a redex
+or a rewrite step is used only once its assignment, instantiated, is the subject), runs behind a
+planned contract export ([`TheoryMaudeVariants`](Tamarin/TheoryMaudeVariants.lean)) that takes the
+theory and observations of `theory_variant_check` with the module's equations and writes its family
+as that check's family. It gives up (`#[#[3]]`) unless the module's equations and the table's rules
+are instances of each other, an AC-headed left side absorbs one more factor (`coherent`: without
+that, Maude's narrowing misses steps at a part of a product, as for the bare rule above), the
+observations have sorts, every retained variant was narrowed and listed, every variant evicted only
+for an evicted ancestor is an instance of a retained one, and every member is normal on the
+observed variables. On the corpus it gives up on 10 requests (the nine of the AC marker fixture, whose
+table is not coherent, and one kind-level observation) and lists Maude's bindings on the other 4,556.
+What is proved so far: a family closed by descent is a complete set of variants
+([`MaudeVariantsClosure`](Tamarin/MaudeVariantsClosure.lean)); the checked answers of the matcher and
+the generator's reductions are sound ([`MaudeVariantsSemantics`](Tamarin/MaudeVariantsSemantics.lean));
+everything the search offered is an instance of a retained, narrowed and listed variant
+([`MaudeVariantsSearchProofs`](Tamarin/MaudeVariantsSearchProofs.lean)). The statements the export is
+to have, and their proof from the two lemmas still open (the completeness of one narrowing step, and
+the passage from the generator's signature and rows to the table's), are in
+[`TheoryMaudeVariantsContract`](Tamarin/TheoryMaudeVariantsContract.lean), which no root imports; the
+export is not registered until those are proved.
+
 The folding proposer uses the narrowing layer and the subsumption test of the certificate
 checker: a successor that is an instance of a retained variant is dropped, a successor that is
 kept evicts the retained variants it subsumes other than its ancestors, and a layer is listed when
