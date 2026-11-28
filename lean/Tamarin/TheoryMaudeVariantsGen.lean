@@ -982,7 +982,9 @@ theorem gen_reach [Interrupt] (narrowS : NarrowSpec) {lay : Layout} {th : Theory
   simp only [root] at hroot
   obtain ⟨term, _, hre⟩ := Option.map_eq_some_iff.mp hroot
   simp only [Prod.mk.injEq] at hre
-  obtain ⟨rfl, horder⟩ := hre
+  obtain ⟨hr, horder⟩ := hre
+  rw [horder] at hr
+  subst hr
   obtain ⟨jOf, Q1, Q2, Q3⟩ := query_spec (th := th) hnum horder.symm
   have F : ∀ i : Fin out.size, Fit lay th fuel args.length order (rootInput th qsorts qnames qn order) out[i] :=
     fun i => fits_spec (Array.all_eq_true'.mp fit _ (Array.getElem_mem i.isLt))
@@ -1047,7 +1049,27 @@ theorem gen_reach [Interrupt] (narrowS : NarrowSpec) {lay : Layout} {th : Theory
     have := wrapT_inj h1 (by rw [List.length_map, hl]; exact h2) hys
     rw [← this, ← hvals] at both
     exact both_ofFn both a
-  · sorry
+  · obtain ⟨e, _, eout, inst, _⟩ := cover _ rseen
+    obtain ⟨m, hm⟩ := mem_out eout
+    rw [← hm] at inst
+    obtain ⟨κ, hκ, _, hsub⟩ := inst_unpack inst (fun j =>
+      .var ⟨(qvar qsorts qnames order j).id, (order.map fun i => qsorts.getD i .msg).getD j .msg⟩)
+      (fun j => .var _)
+    refine ⟨_, List.mem_ofFn.mpr ⟨m, rfl⟩, subOf out[m] κ hκ, fun k => ?_⟩
+    obtain ⟨j, hj, hk⟩ := keyq k.val k.property
+    show EquivB (.var k.val) ((subOf out[m] κ hκ).apply ((σ m).image k.val))
+    rw [hk]
+    have hjm : j < out[m].subst.size := (F m).size ▸ hj
+    have a1 : EquivB ((subOf out[m] κ hκ).apply ((σ m).image (qvar qsorts qnames order j)))
+        ((subOf out[m] κ hκ).apply (Dag.eval (slotTerm out[m]) out[m].subst[j])) := (agree m j hjm).subst _
+    rw [subOf_eval ((F m).subst_wf _ (Array.getElem_mem hjm)) ((F m).subst_in _ (Array.getElem_mem hjm))] at a1
+    have a2 := hsub j hjm (by simp [hj])
+    simp only [Array.getElem_map, Array.getElem_range, Dag.eval_var] at a2
+    have a3 : (⟨(qvar qsorts qnames order j).id, (order.map fun i => qsorts.getD i .msg).getD j .msg⟩ : Variable) =
+        qvar qsorts qnames order j := by
+      simp [qvar, Array.getD_eq_getD_getElem?, hj]
+    rw [a3] at a2
+    exact a2.symm.trans a1.symm
   · sorry
 
 end Tamarin.TheoryMaudeVariants
