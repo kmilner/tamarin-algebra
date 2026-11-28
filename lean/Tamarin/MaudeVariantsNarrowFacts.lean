@@ -175,3 +175,91 @@ theorem nodup_of_subset_length {l₁ l₂ : List Nat} (n₁ : l₁.Nodup) (sub :
       simp; omega
 
 end Tamarin.MaudeVariants
+
+namespace Tamarin.MaudeVariants
+open MaudeUnify Rewriting
+
+variable {y : Syms}
+
+theorem length_le_of_subset {l₁ l₂ : List Nat} (n₁ : l₁.Nodup) (sub : ∀ x ∈ l₁, x ∈ l₂) :
+    l₁.length ≤ l₂.length := by
+  induction l₂ generalizing l₁ with
+  | nil => cases l₁ with
+    | nil => simp
+    | cons x _ => exact absurd (sub x List.mem_cons_self) List.not_mem_nil
+  | cons b l₂ ih =>
+    have sub' : ∀ x ∈ l₁.erase b, x ∈ l₂ := by
+      intro x hx
+      have hxb : x ≠ b := fun h => by subst h; exact (List.Nodup.not_mem_erase n₁) hx
+      rcases List.mem_cons.mp (sub x (List.mem_of_mem_erase hx)) with h | h
+      · exact absurd h hxb
+      · exact h
+    have := ih (n₁.erase b) sub'
+    rw [List.length_erase] at this
+    simp only [List.length_cons]
+    split at this <;> omega
+
+/-- What a frame keeps of its variant: the variables of the variant, each
+once, those of the term first, and the place of each. -/
+structure FrameOk (fr : Frame y) : Prop where
+  nodup : fr.tv.toList.Nodup
+  mem : ∀ x, x ∈ fr.tv.toList ↔ x ∈ fr.v.term.vars ∨ ∃ d ∈ fr.v.subst.toList, x ∈ d.vars
+  nInt_le : fr.nInt ≤ fr.tv.size
+  term : ∀ x, x ∈ fr.v.term.vars ↔ ∃ p, p < fr.nInt ∧ fr.tv[p]? = some x
+  idx : ∀ p (h : p < fr.tv.size), fr.tvIdx.getD fr.tv[p] 0 = p
+  below : ∀ x ∈ fr.tv.toList, x < fr.v.sorts.size
+
+theorem below_spec {v : Variant y} (h : v.below = true) :
+    (∀ x ∈ v.term.vars, x < v.sorts.size) ∧ ∀ d ∈ v.subst.toList, ∀ x ∈ d.vars, x < v.sorts.size := by
+  simp only [Variant.below, Bool.and_eq_true, Dag.allVars_eq, List.all_eq_true, decide_eq_true_eq,
+    Array.all_eq_true] at h
+  refine ⟨h.1, fun d hd x hx => ?_⟩
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hd
+  exact h.2 i (by simpa using hi) x hx
+
+theorem Frame.of_ok {v : Variant y} (hb : v.below = true) : FrameOk (Frame.of v) := by
+  have e1 := dfsVars_extends v.term #[]
+  have e2 := foldl_dfsVars_extends v.subst.toList (dfsVars #[] v.term)
+  rw [Array.foldl_toList] at e2
+  have e12 := e1.trans e2
+  have nd : (v.subst.foldl dfsVars (dfsVars #[] v.term)).toList.Nodup := e12.nodup (by simp)
+  obtain ⟨ext, hext, -, -⟩ := e2
+  have bnd := below_spec hb
+  have mem : ∀ x, x ∈ (v.subst.foldl dfsVars (dfsVars #[] v.term)).toList ↔
+      x ∈ v.term.vars ∨ ∃ d ∈ v.subst.toList, x ∈ d.vars := fun x => by
+    rw [e12.mem]; simp
+  have tsize : (dfsVars #[] v.term).size ≤ (v.subst.foldl dfsVars (dfsVars #[] v.term)).size := by
+    have := congrArg List.length hext; simp at this; omega
+  refine ⟨nd, mem, tsize, fun x => ?_, fun p hp => ?_, fun x hx => ?_⟩
+  · show x ∈ v.term.vars ↔ ∃ p, p < (dfsVars #[] v.term).size ∧ (v.subst.foldl dfsVars (dfsVars #[] v.term))[p]? = some x
+    simp only [← Array.getElem?_toList, hext]
+    have := e1.mem x
+    simp only [List.not_mem_nil, false_or] at this
+    rw [← this, List.mem_iff_getElem?]
+    constructor
+    · rintro ⟨p, hp⟩
+      have hlt : p < (dfsVars #[] v.term).size := by
+        have := (List.getElem?_eq_some_iff.mp hp).1; simpa using this
+      exact ⟨p, hlt, by rw [List.getElem?_append_left (by simpa using hlt)]; exact hp⟩
+    · rintro ⟨p, hlt, hp⟩
+      exact ⟨p, by rw [List.getElem?_append_left (by simpa using hlt)] at hp; exact hp⟩
+  · show (Frame.of v).tvIdx.getD _ 0 = p
+    simp only [Frame.of]
+    rw [← Array.foldl_toList, Array.toList_zipIdx]
+    have key := getElem?_foldl_set (fun (q : Nat × Nat) => q.1) (fun q => q.2)
+      (v.subst.foldl dfsVars (dfsVars #[] v.term)).toList.zipIdx (Array.replicate v.sorts.size 0)
+      (by rw [List.zipIdx_map_fst]; exact nd) ((v.subst.foldl dfsVars (dfsVars #[] v.term))[p], p)
+      (List.mem_zipIdx_iff_getElem?.mpr (by simp only [Array.getElem?_toList]; exact Array.getElem?_eq_getElem hp))
+      (by
+        have hm : (v.subst.foldl dfsVars (dfsVars #[] v.term))[p] ∈ (v.subst.foldl dfsVars (dfsVars #[] v.term)).toList :=
+          Array.getElem_mem_toList hp
+        rcases (mem _).mp hm with h | ⟨d, hd, h⟩
+        · simpa using bnd.1 _ h
+        · simpa using bnd.2 d hd _ h)
+    rw [Array.getD_eq_getD_getElem?]
+    exact (congrArg (·.getD 0) key).trans rfl
+  · rcases (mem x).mp hx with h | ⟨d, hd, h⟩
+    · exact bnd.1 x h
+    · exact bnd.2 d hd x h
+
+end Tamarin.MaudeVariants
