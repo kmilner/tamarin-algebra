@@ -126,6 +126,153 @@ theorem node_app {base : Array (Term d.sig)} {M : Array (Term (sig d))} (off k :
       ((cs.toList.map (Theory.place off k)).mapM fun i => fetch base M i.toNat).bind (SessionWire.app d kind id) := by
   simp [mvRow, SessionWire.node, hk]
 
+theorem toNat_toUInt64 {n : Nat} (h : n < UInt64.size) : n.toUInt64.toNat = n :=
+  UInt64.toNat_ofNat_of_lt' h
+
+theorem base_eq : base = 9223372036854775808 := by decide
+
+theorem idLimit_eq : idLimit = 1099511627776 := by decide
+
+/-- The rows `rows`, placed after `off` rows, are rows of `R`. -/
+def Pre (R : Array (Array UInt64)) (off : Nat) (rows : Array (Array UInt64)) : Prop :=
+  ∀ m (hm : m < rows.size), R[off + m]? = some rows[m]
+
+theorem Pre.left {R : Array (Array UInt64)} {off : Nat} {a b : Array (Array UInt64)} (h : Pre R off (a ++ b)) :
+    Pre R off a := fun m hm => by
+  have := h m (by simp; omega)
+  rw [this, Array.getElem_append_left hm]
+
+theorem Pre.last {R : Array (Array UInt64)} {off : Nat} {rows : Array (Array UInt64)} {r : Array UInt64}
+    (h : Pre R off (rows.push r)) : R[off + rows.size]? = some r ∧ off + rows.size < R.size := by
+  have e := h rows.size (by simp)
+  simp only [Array.getElem_push_eq] at e
+  refine ⟨e, ?_⟩
+  rcases Nat.lt_or_ge (off + rows.size) R.size with l | g
+  · exact l
+  · rw [Array.getElem?_eq_none g] at e; cases e
+
+section Decode
+variable {lay : Layout} {ts : Array (Term d.sig)} {R : Array (Array UInt64)}
+  {M : Array (Term (sig d))}
+
+/-- What the reading of the further rows `R` gives: each row read as
+`Theory.moveRows` places it after the table rows `ts`. -/
+def Reads (ts : Array (Term d.sig)) (R : Array (Array UInt64)) (M : Array (Term (sig d))) : Prop :=
+  ts.size + R.size < UInt64.size ∧
+    ∀ k (hk : k < R.size), ∃ t, M[k]? = some t ∧ SessionWire.node ts M (mvRow ts.size k R[k]) = some t
+
+theorem Reads.at (rd : Reads ts R M) {k : Nat} {row : Array UInt64} (h : R[k]? = some row) :
+    ∃ t, M[k]? = some t ∧ SessionWire.node ts M (mvRow ts.size k row) = some t := by
+  have hk : k < R.size := by
+    rcases Nat.lt_or_ge k R.size with l | g
+    · exact l
+    · rw [Array.getElem?_eq_none g] at h; cases h
+  rw [Array.getElem?_eq_getElem hk, Option.some.injEq] at h
+  subst h
+  exact rd.2 k hk
+
+theorem Reads.place (rd : Reads ts R M) {K : Nat} (hK : K ≤ R.size) {c : UInt64} (hc : c.toNat < K) :
+    SessionWire.fetch ts M (Theory.place ts.size K c).toNat = M[c.toNat]? := by
+  have e : (Theory.place ts.size K c).toNat = ts.size + c.toNat := by
+    unfold Theory.place
+    rw [Nat.min_eq_left (Nat.le_of_lt hc)]
+    exact toNat_toUInt64 (by have := rd.1; omega)
+  rw [e]
+  unfold SessionWire.fetch
+  rw [dite_eq_right_of_eq_false (by simp)]
+  simp
+
+theorem Reads.mapM (rd : Reads ts R M) {K : Nat} (hK : K ≤ R.size) :
+    ∀ cs : List UInt64, (∀ c ∈ cs, c.toNat < K) →
+      (cs.map (Theory.place ts.size K)).mapM (fun i => SessionWire.fetch ts M i.toNat) = cs.mapM fun c => M[c.toNat]?
+  | [], _ => rfl
+  | c :: cs, h => by
+    simp only [List.map_cons, List.mapM_cons]
+    rw [rd.place hK (h c List.mem_cons_self), rd.mapM hK cs fun x hx => h x (List.mem_cons_of_mem _ hx)]
+
+end Decode
+
+section Emit
+variable {lay : Layout} {ts : Array (Term d.sig)} {R : Array (Array UInt64)}
+  {M : Array (Term (sig d))}
+
+/-- The value of the slot `k` of a variant with slot sorts `vs`: the variable `base + k`. -/
+def slotVal (lay : Layout) (vs : Array SortId) (k : Nat) : Term (Sig lay.syms) := .var ⟨base + k, vs.getD k .msg⟩
+
+theorem Pre.pop {R : Array (Array UInt64)} {off : Nat} {rows : Array (Array UInt64)} {r : Array UInt64}
+    (h : Pre R off (rows.push r)) : Pre R off rows := by
+  rw [← Array.append_singleton] at h
+  exact h.left
+
+theorem symbol_some {k : UInt64} {f : Nat} (hlt : f < UInt64.size) (hdecl : (decl d.decls k f.toUInt64).isSome) :
+    ∃ g : Symbol d.decls k, SessionWire.symbol d.decls k f.toUInt64 = some g ∧ g.val.toNat = f :=
+  ⟨⟨f.toUInt64, hdecl⟩, by simp [SessionWire.symbol, hdecl], toNat_toUInt64 hlt⟩
+
+theorem app_free (ag : Agree d lay) {ρ : Nat → Term (Sig lay.syms)} {f : Nat} (hw : f < lay.wrap)
+    (hok : lay.freeOk.getD f false = true) {args : List (D lay.syms)} {tl : List (Term (sig d))}
+    (hmap : tl.map (embT d lay) = args.map (Dag.eval ρ)) {t : Term (sig d)}
+    (hn : SessionWire.app d 2 f.toUInt64 tl = some t) : embT d lay t = Dag.eval ρ (.free f args) := by
+  obtain ⟨hlt, hdecl⟩ := ag.free_ok f hw hok
+  obtain ⟨g, hs, hf⟩ := symbol_some hlt hdecl
+  simp only [SessionWire.app, show ((2 : UInt64) == 2) = true from rfl, ite_true, hs, Option.bind_eq_bind,
+    Option.bind_some] at hn
+  subst hf
+  split at hn
+  · next h =>
+    obtain rfl := Option.some.inj hn
+    rw [embT_free (ag.arity g), Dag.eval_free]
+    congr 1
+    funext i
+    have hi : i.val < tl.length := by
+      have h1 : i.val < (Sig lay.syms).arity g.val.toNat := i.isLt
+      have h2 : (Sig lay.syms).arity g.val.toNat = d.sig.arity g := ag.arity g
+      have h3 : d.sig.arity g = (info g).inputs.length := rfl
+      omega
+    rw [← hmap, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hi]
+    rfl
+  · cases hn
+
+theorem app_comm (ag : Agree d lay) {ρ : Nat → Term (Sig lay.syms)} {f : Nat}
+    (hok : lay.commOk.getD f false = true) {a b : D lay.syms} {ta tb : Term (sig d)}
+    (ha : embT d lay ta = Dag.eval ρ a) (hb : embT d lay tb = Dag.eval ρ b) {t : Term (sig d)}
+    (hn : SessionWire.app d 3 f.toUInt64 [ta, tb] = some t) : embT d lay t = Dag.eval ρ (.comm f a b) := by
+  obtain ⟨hlt, hdecl⟩ := ag.comm_ok f hok
+  obtain ⟨g, hs, hf⟩ := symbol_some hlt hdecl
+  simp only [SessionWire.app, show ((3 : UInt64) == 2) = false from rfl, show ((3 : UInt64) == 3) = true from rfl,
+    ite_true, hs, Option.bind_eq_bind, Option.bind_some] at hn
+  subst hf
+  obtain rfl := Option.some.inj hn
+  rw [Dag.eval_comm, ← ha, ← hb]
+  rfl
+
+theorem embT_fold (g : Symbol d.decls 4) :
+    ∀ (a : Term (sig d)) (as : List (Term (sig d))),
+      embT d lay (ACRepresentation.fold (.inl g) a as) = ACRepresentation.fold g.val.toNat (embT d lay a) (as.map (embT d lay))
+  | _, [] => rfl
+  | a, b :: bs => by
+    simp only [ACRepresentation.fold, List.map_cons]
+    show Term.ac _ _ (embT d lay (ACRepresentation.fold (.inl g) b bs)) = _
+    rw [embT_fold g b bs]
+
+theorem app_ac (ag : Agree d lay) {ρ : Nat → Term (Sig lay.syms)} {f : Nat}
+    (hok : lay.acOk.getD f false = true) {args : List (D lay.syms)} {tl : List (Term (sig d))}
+    (hmap : tl.map (embT d lay) = args.map (Dag.eval ρ)) {t : Term (sig d)}
+    (hn : SessionWire.app d 4 f.toUInt64 tl = some t) : embT d lay t = Dag.eval ρ (.ac f args) := by
+  obtain ⟨hlt, hdecl⟩ := ag.ac_ok f hok
+  obtain ⟨g, hs, hf⟩ := symbol_some hlt hdecl
+  simp only [SessionWire.app, show ((4 : UInt64) == 2) = false from rfl, show ((4 : UInt64) == 3) = false from rfl,
+    show ((4 : UInt64) == 4) = true from rfl, ite_true, hs, Option.bind_eq_bind, Option.bind_some] at hn
+  subst hf
+  match tl, hn with
+  | l :: r :: rs, hn =>
+    obtain rfl := Option.some.inj hn
+    rw [Dag.eval_ac, ← hmap]
+    show Term.ac _ _ (embT d lay (ACRepresentation.fold (.inl g) r rs)) = _
+    rw [embT_fold]
+    rfl
+
+end Emit
+
 end RoundTrip
 
 end Tamarin.TheoryMaudeVariants
