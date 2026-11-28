@@ -199,4 +199,149 @@ theorem mem_vars_norm (r : Ranks (Sig y)) (so : Nat → Option SortId) :
     obtain ⟨⟨e, hm⟩, -, rfl⟩ := List.mem_map.mp he
     exact List.mem_flatMap.mpr ⟨e, hm, ih e hm hx⟩
 
+
+/-! ### The keys of the caches -/
+
+theorem RKey.beq_eq (a b : RKey y) : (a == b) = (a.node == b.node && a.sorts == b.sorts) := by
+  cases a; cases b; rfl
+
+theorem CKey.beq_eq (a b : CKey y) :
+    (a == b) = (a.eq == b.eq && (a.node == b.node && (a.ranks == b.ranks && (a.sorts == b.sorts && a.hash == b.hash)))) := by
+  cases a; cases b; rfl
+
+instance : LawfulBEq (RKey y) where
+  eq_of_beq {a b} h := by
+    rw [RKey.beq_eq] at h
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    cases a; cases b; simp_all
+  rfl {a} := by rw [RKey.beq_eq]; simp
+
+instance : LawfulBEq (CKey y) where
+  eq_of_beq {a b} h := by
+    rw [CKey.beq_eq] at h
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    cases a; cases b; simp_all
+  rfl {a} := by rw [CKey.beq_eq]; simp
+
+theorem hashMap_foldl_insert (l : List (Nat × Nat)) (m : Std.HashMap Nat Nat) (nd : (l.map Prod.fst).Nodup)
+    (k j : Nat) (hm : (k, j) ∈ l) :
+    (l.foldl (fun m (x : Nat × Nat) => match x with | (v, j) => m.insert v j) m)[k]? = some j := by
+  induction l generalizing m with
+  | nil => exact absurd hm List.not_mem_nil
+  | cons x l ih =>
+    simp only [List.map_cons, List.nodup_cons] at nd
+    simp only [List.foldl_cons]
+    rcases List.mem_cons.mp hm with rfl | hm
+    · have other : ∀ (l : List (Nat × Nat)) (m : Std.HashMap Nat Nat), k ∉ l.map Prod.fst →
+          (l.foldl (fun m (x : Nat × Nat) => match x with | (v, j) => m.insert v j) m)[k]? = m[k]? := by
+        intro l
+        induction l with
+        | nil => intro m _; rfl
+        | cons z l ih' =>
+          intro m hk
+          simp only [List.foldl_cons]
+          rw [ih' _ (fun h => hk (List.mem_cons_of_mem _ h)), Std.HashMap.getElem?_insert]
+          have : (z.1 == k) = false := by
+            simp only [beq_eq_false_iff_ne, ne_eq]; intro h; exact hk (by simp [← h])
+          simp [this]
+      rw [other l _ nd.1, Std.HashMap.getElem?_insert]
+      simp
+    · exact ih _ nd.2 hm
+
+/-! ### Reducibility through the memo -/
+
+/-- Every reducible entry of the memo is reducible under every valuation of its
+slots that respects their sorts. -/
+def MemoOk (th : Theory y) (memo : Std.HashMap (RKey y) Bool) : Prop :=
+  ∀ key : RKey y, memo[key]? = some true → ∀ τ : Nat → Term (Sig y), (∀ j, HasSort (τ j) (key.sorts.getD j .msg)) →
+    ¬ Normal (ruleRoot th.rules) (Dag.eval τ key.node)
+
+theorem memoOk_empty (th : Theory y) : MemoOk th {} := fun key h => by
+  rw [Std.HashMap.getElem?_empty] at h; cases h
+
+theorem reducibleMemo_spec {th : Theory y} (g : th.Good) {vs : Nat → SortId} {t : D y}
+    {memo : Std.HashMap (RKey y) Bool} (hm : MemoOk th memo) :
+    MemoOk th (reducibleMemo th vs t memo).2 ∧
+      ((reducibleMemo th vs t memo).1 = true → ∀ τ : Nat → Term (Sig y), (∀ j, HasSort (τ j) (vs j)) →
+        ¬ Normal (ruleRoot th.rules) (Dag.eval τ t)) := by
+  -- the slots of the key
+  have ext := dfsVars_extends t #[]
+  have ond : (dfsVars #[] t).toList.Nodup := ext.nodup (by simp)
+  have omem : ∀ x, x ∈ (dfsVars #[] t).toList ↔ x ∈ t.vars := fun x => by rw [ext.mem]; simp
+  have slot : ∀ x ∈ t.vars, ∃ p, ∃ hp : p < (dfsVars #[] t).size, (dfsVars #[] t)[p] = x ∧
+      ((dfsVars #[] t).zipIdx.foldl (fun m (v, j) => m.insert v j) ({} : Std.HashMap Nat Nat)).getD x 0 = p := by
+    intro x hx
+    obtain ⟨p, hp, hpx⟩ := List.getElem_of_mem ((omem x).mpr hx)
+    refine ⟨p, by simpa using hp, by simpa using hpx, ?_⟩
+    rw [← Array.foldl_toList, Array.toList_zipIdx, Std.HashMap.getD_eq_getD_getElem?,
+      hashMap_foldl_insert _ _ (by rw [List.zipIdx_map_fst]; exact ond) x p
+        (List.mem_zipIdx_iff_getElem?.mpr (by rw [List.getElem?_eq_getElem hp, hpx]))]
+    rfl
+  -- the key stands for the dag
+  have back : ∀ τ : Nat → Term (Sig y), (∀ j, HasSort (τ j) ((((dfsVars #[] t).map vs)).getD j .msg)) →
+      ∃ ρ : Nat → Term (Sig y), (∀ j, HasSort (ρ j) (vs j)) ∧
+        Dag.eval τ (rename (((dfsVars #[] t).zipIdx.foldl (fun m (v, j) => m.insert v j)
+          ({} : Std.HashMap Nat Nat)).getD · 0) t) = Dag.eval ρ t := by
+    intro τ hτ
+    refine ⟨fun j => if j ∈ t.vars then τ (((dfsVars #[] t).zipIdx.foldl (fun m (v, j) => m.insert v j)
+      ({} : Std.HashMap Nat Nat)).getD j 0) else .var ⟨j, vs j⟩, fun j => ?_, ?_⟩
+    · dsimp only
+      split
+      · next hj =>
+        obtain ⟨p, hp, hpx, hs⟩ := slot j hj
+        rw [hs]
+        have := hτ p
+        rwa [Array.getD_eq_getD_getElem?, Array.getElem?_map, Array.getElem?_eq_getElem hp, Option.map_some,
+          Option.getD_some, hpx] at this
+      · exact .var _
+    · rw [eval_rename]
+      apply Dag.eval_congr
+      intro j hj
+      simp [hj]
+  have fwd : ∀ τ : Nat → Term (Sig y), (∀ j, HasSort (τ j) (vs j)) →
+      ∃ τ' : Nat → Term (Sig y), (∀ j, HasSort (τ' j) ((((dfsVars #[] t).map vs)).getD j .msg)) ∧
+        Dag.eval τ' (rename (((dfsVars #[] t).zipIdx.foldl (fun m (v, j) => m.insert v j)
+          ({} : Std.HashMap Nat Nat)).getD · 0) t) = Dag.eval τ t := by
+    intro τ hτ
+    refine ⟨fun p => if h : p < (dfsVars #[] t).size then τ (dfsVars #[] t)[p] else .var ⟨p, .msg⟩,
+      fun p => ?_, ?_⟩
+    · dsimp only
+      split
+      · next h =>
+        rw [Array.getD_eq_getD_getElem?, Array.getElem?_map, Array.getElem?_eq_getElem h, Option.map_some,
+          Option.getD_some]
+        exact hτ _
+      · next h =>
+        rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none (by simpa using h)]
+        exact .var _
+    · rw [eval_rename]
+      apply Dag.eval_congr
+      intro j hj
+      obtain ⟨p, hp, hpx, hs⟩ := slot j hj
+      simp only [hs, hp, dite_true, hpx]
+  unfold reducibleMemo
+  split
+  · exact ⟨hm, fun h => by simp at h⟩
+  · exact ⟨hm, fun h => by simp at h⟩
+  · dsimp only
+    split
+    · next r hr =>
+      refine ⟨hm, fun hb τ hτ => ?_⟩
+      subst hb
+      obtain ⟨τ', hτ', e⟩ := fwd τ hτ
+      rw [← e]
+      exact hm _ hr τ' hτ'
+    · next hr =>
+      refine ⟨fun key hk τ hτ => ?_, fun hb τ hτ => reducibleC_sound g hb hτ⟩
+      rw [Std.HashMap.getElem?_insert] at hk
+      split at hk
+      · next he =>
+        have he := eq_of_beq he
+        subst he
+        simp only [Option.some.injEq] at hk
+        obtain ⟨ρ, hρ, e⟩ := back τ hτ
+        rw [e]
+        exact reducibleC_sound g hk hρ
+      · exact hm key hk τ hτ
+
 end Tamarin.MaudeVariants
