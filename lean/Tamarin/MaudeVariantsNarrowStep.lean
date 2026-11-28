@@ -234,4 +234,59 @@ theorem eqs_fold_spec {th : Theory y} (g : th.Good)
         · exact ⟨answers, spec, fun a ha hd => cov _ (all0 a ha hd)⟩
         · exact all e' he'
 
+
+theorem collect_spec {th : Theory y} (g : th.Good)
+    (inj : ∀ e ∈ th.eqs, ∀ e' ∈ th.eqs, e.idx = e'.idx → e = e')
+    (fits : ∀ e ∈ th.eqs, ∀ j ∈ e.lhs.vars, j < e.sorts.size) {fuel : Nat} {fr : Frame y} (fo : FrameOk fr)
+    (wf : fr.v.term.Wf) :
+    ∀ (ps : List (List Nat × D y)) (st st' : Step y), (∀ x ∈ ps, At fr.v.term x.1.reverse x.2) →
+      CacheOk th st.cache → collect th fuel fr ps st = some st' →
+      CacheOk th st'.cache ∧ (∀ v, Covered st.filter v → Covered st'.filter v) ∧
+      (∀ w ∈ st'.filter.toList, w ∈ st.filter.toList ∨ UGood th fr w) ∧
+      (∀ x ∈ ps, ∀ e ∈ th.at (topKey x.2), ∃ answers : Array (CAnswer y),
+        CSpec th e (Site.of fr x.1.reverse x.2).node (Site.of fr x.1.reverse x.2).csorts answers ∧
+        SiteOk fr x.1.reverse x.2 (Site.of fr x.1.reverse x.2) ∧
+        ∀ a ∈ answers.toList, a.dropped = false → Covered st'.filter ((Site.of fr x.1.reverse x.2).unifier e a))
+  | [], st, st', _, hc, h => by
+    simp only [collect, Option.some.injEq] at h
+    subst h
+    exact ⟨hc, fun _ h => h, fun w hw => .inl hw, fun x hx => absurd hx List.not_mem_nil⟩
+  | (path, node) :: rest, st, st', hat, hc, h => by
+    have hat0 := hat _ List.mem_cons_self
+    have hatr : ∀ x ∈ rest, At fr.v.term x.1.reverse x.2 := fun x hx => hat x (List.mem_cons_of_mem _ hx)
+    unfold collect at h
+    dsimp only at h
+    split at h
+    · next hempty =>
+      obtain ⟨c, cov, mem, all⟩ := collect_spec g inj fits fo wf rest st st' hatr hc h
+      refine ⟨c, cov, mem, fun x hx e he => ?_⟩
+      rcases List.mem_cons.mp hx with rfl | hx
+      · simp only [Array.isEmpty_iff] at hempty
+        simp [hempty] at he
+      · exact all x hx e he
+    · split at h
+      · cases h
+      · next hcov =>
+        have cov : (Site.of fr path.reverse node).covers node = true := by
+          simpa [g.checked] using hcov
+        have so := Site.of_ok fo (fun x hx => hat0.vars_sub x hx) cov
+        have swf := so.node_wf (hat0.wf wf)
+        have sfit := so.node_fit
+        obtain ⟨st1, h1, h2⟩ := Option.bind_eq_some_iff.mp h
+        rw [← Array.foldl_toList] at h1
+        obtain ⟨c1, cov1, mem1, all1⟩ := eqs_fold_spec g inj fits (site := Site.of fr path.reverse node)
+          (th.at (topKey node)).toList (fun e he => g.at_mem _ e (by simpa using he)) st st1 hc h1
+        obtain ⟨c2, cov2, mem2, all2⟩ := collect_spec g inj fits fo wf rest st1 st' hatr c1 h2
+        refine ⟨c2, fun v hv => cov2 v (cov1 v hv), fun w hw => ?_, fun x hx e he => ?_⟩
+        · rcases mem2 w hw with hw | hw
+          · rcases mem1 w hw with hw | ⟨e, he, answers, sp, a, ha, hd, rfl⟩
+            · exact .inl hw
+            · exact .inr ⟨path.reverse, node, e, hat0, g.at_mem _ e (by simpa using he), so,
+                (sp swf sfit).2 a ha hd, rfl⟩
+          · exact .inr hw
+        · rcases List.mem_cons.mp hx with rfl | hx
+          · obtain ⟨answers, sp, cv⟩ := all1 e (by simpa using he)
+            exact ⟨answers, sp swf sfit, so, fun a ha hd => cov2 _ (cv a ha hd)⟩
+          · exact all2 x hx e he
+
 end Tamarin.MaudeVariants
