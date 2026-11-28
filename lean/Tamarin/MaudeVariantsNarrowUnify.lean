@@ -659,4 +659,35 @@ theorem canonical_spec {th : Theory y} (g : th.Good) {fuel : Nat} {e : Eqn y} (h
       · simp at h
       · exact q.1 hd
 
+
+/-- `canonical` keeps the memo sound, whatever the problem. -/
+theorem canonical_memo {th : Theory y} (g : th.Good) {fuel : Nat} {e : Eqn y} {node' : D y} {ranks : Array Nat}
+    {csorts : Array SortId} {memo : Std.HashMap (RKey y) Bool} (hm : MemoOk th memo)
+    {answers : Array (CAnswer y)} {memo' : Std.HashMap (RKey y) Bool}
+    (h : canonical th fuel e node' ranks csorts memo = some (answers, memo')) : MemoOk th memo' := by
+  unfold canonical at h
+  dsimp only at h
+  split at h
+  · cases h
+  · simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact hm
+  · next L hu =>
+    simp only [Option.some.injEq] at h
+    obtain ⟨pm, -, -⟩ := foldl_push_spec' (MemoOk th) (fun _ _ => True) h hm (by
+      rintro ⟨a, free⟩ hx out mm hmm
+      dsimp only
+      have heq := (rfl : (Array.foldl (fun (x : Bool × Std.HashMap (RKey y) Bool) d =>
+          if x.fst = true then (x.fst, x.snd)
+          else reducibleMemo th (fun j => a.sorts.toArray.getD j SortId.msg) d x.snd)
+        (false, mm) (Array.map (norm th.rt.vranks fun j => a.sorts.toArray[j]?)
+          (a.images.toArray.extract e.sorts.size (e.sorts.size + csorts.size)))) = _)
+      rw [← Array.foldl_toList] at heq
+      obtain ⟨mo, -⟩ := foldl_found' g hmm heq (fun j => a.sorts.toArray.getD j .msg) (fun _ _ _ => rfl)
+      rw [Array.foldl_toList] at mo
+      split
+      · exact ⟨_, rfl, mo, trivial⟩
+      · exact ⟨_, rfl, mo, trivial⟩)
+    exact pm
+
 end Tamarin.MaudeVariants
