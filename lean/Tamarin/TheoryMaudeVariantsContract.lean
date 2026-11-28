@@ -2,6 +2,7 @@ import Tamarin.TheoryMaudeVariants
 import Tamarin.MaudeVariantsSearchProofs
 import Tamarin.MaudeVariantsClosure
 import Tamarin.TheoryFacts
+import Tamarin.MaudeVariantsNarrowProofs
 
 /-!
 # The contract of Maude's variants of a check query (staged, not yet proved)
@@ -87,16 +88,34 @@ def Descent (th : Theory y) (v : Variant y) (kids : Array (Variant y)) : Prop :=
           EquivB (Dag.eval δ v.subst[j]) (Dag.eval η k.subst[j])) ∧
         Reduces (ruleRoot th.rules) u (Dag.eval η k.term)
 
-/-- **To prove.** The narrowing step of a good, coherent theory whose every
-equation is found under the symbol at the top of its left side: with a memo
-that satisfies an invariant the step preserves, the children of a good
-variant are good and descend from it. -/
+/-- The narrowing step of a good, coherent theory whose every equation is
+found under the symbol at the top of its left side, has its own number
+(`inj`, the canonical answers are cached by number) and has the variables of
+its left side among its slots (`fits`): with a memo that satisfies an
+invariant the step preserves, the children of a good variant are good and
+descend from it (`MaudeVariants.narrow_spec'`). -/
 theorem narrow_spec [Interrupt] {th : Theory y} (g : th.Good) (coh : Coherent th)
-    (indexed : ∀ e ∈ th.eqs, ∃ k, topKey e.lhs = some k ∧ e ∈ th.at (some k)) (fuel : Nat) :
+    (indexed : ∀ e ∈ th.eqs, ∃ k, topKey e.lhs = some k ∧ e ∈ th.at (some k))
+    (inj : ∀ e ∈ th.eqs, ∀ e' ∈ th.eqs, e.idx = e'.idx → e = e')
+    (fits : ∀ e ∈ th.eqs, ∀ j ∈ e.lhs.vars, j < e.sorts.size) (fuel : Nat) :
     ∃ Ok : UCache y → Prop, Ok {} ∧ (∀ c v kids c', Ok c → narrow th fuel c v = some (kids, c') → Ok c') ∧
       ∀ c v kids c', Ok c → GoodVariant v → narrow th fuel c v = some (kids, c') →
         Descent th v kids ∧ ∀ k ∈ kids.toList, GoodVariant k := by
-  sorry
+  have e := Interrupt.eq_never ‹Interrupt›
+  subst e
+  obtain ⟨Ok, h0, h1, h2⟩ := narrow_spec' g coh indexed inj fits fuel
+  refine ⟨Ok, h0, h1, fun c v kids c' hc gv h => ?_⟩
+  obtain ⟨d, good⟩ := h2 c v kids c' hc ⟨gv.term, gv.subst, gv.slots⟩ h
+  have sorted : ∀ t : Term (Sig y), ProductsSorted t → SortedProducts t := by
+    intro t
+    induction t with
+    | var => intro; trivial
+    | atom => intro; trivial
+    | free f args ih => intro hp i; exact ih i (hp i)
+    | comm f a b ia ib => intro hp; exact ⟨ia hp.1, ib hp.2⟩
+    | ac f a b ia ib => intro hp; exact ⟨hp.1, ia hp.2.1, ib hp.2.2⟩
+  exact ⟨fun δ hδ hn ps hred => d δ hδ hn (sorted _ ps) hred,
+    fun k hk => ⟨(good k hk).term, (good k hk).subst, (good k hk).slots⟩⟩
 
 end
 
