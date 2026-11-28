@@ -128,7 +128,7 @@ signature (`_foreign`) and to a query or table that does not decode (`_malformed
 | Export | What a reply means | Where it may decline |
 | --- | --- | --- |
 | `tamarin_theory_unify` | The reply decodes to a complete, sound, domain-restricted family of unifiers of the decoded query, also in every extension of the caller's signature (`theoryUnify_correct`, `_ambient`). | `#[#[0]]` on a malformed packet, or when one answer of the family adds at least `2^64 - bound` distinct variables to the query, `bound` being the least identifier above the query's variables (`TotalUnifyWire.Packet.Overflows`): the unifier names the variables it adds by consecutive identifiers from that bound (`UnifierDensity.verified_dense`). Never on a query without solutions (`_unsatisfiable`). `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
-| `tamarin_theory_maude_unify` | The query of `tamarin_theory_unify`, with rank words and fuel for the port of Maude's unification algorithm (`Tamarin.MaudeUnifyExport`). For every value of those: the status row `#[1]` and, for each member of a complete, sound, domain-restricted family of unifiers of the decoded query (the notion of `theoryUnify_correct`), one binding row per query variable, the rows of every member in one order of the query's variables (`theoryMaudeUnify_correct`). With Maude's ranks the family, its order, the order of the rows and the numbering of the added variables are Maude's; this is checked on the corpus, not proved. | `#[#[3]]` when the port runs out of fuel or an answer does not fit in words: not limited by a theorem. `#[#[0]]` on a malformed packet (`_foreign`, `_malformed`). `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
+| `tamarin_theory_maude_unify` | The query of `tamarin_theory_unify`, with rank words and fuel for the port of Maude's unification algorithm (`Tamarin.MaudeUnifyExport`). For every value of those: the status row `#[1]` and, for each member of a complete, sound, domain-restricted family of unifiers of the decoded query (the notion of `theoryUnify_correct`), one binding row per query variable, the rows of every member in one order of the query's variables (`theoryMaudeUnify_correct`). Beyond that, the whole reply is pinned: it is, word for word, the reply of the frozen reference `MaudeUnifyExport.Reference.run` (`theoryMaudeUnify_behaviour`, a behaviour statement, below), so the family, its order, the order of the rows, the numbering of the added variables and the give-up word are those of the port as it was pinned. With Maude's ranks they are Maude's; this is checked on the corpus, not proved. | `#[#[3]]` exactly where the frozen reference gives it, which is when the port runs out of fuel or an answer does not fit in words (`_behaviour`); no semantic condition limits it. `#[#[0]]` on a malformed packet (`_foreign`, `_malformed`). `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
 | `tamarin_theory_unify_exists` | 1 exactly when the decoded query has a unifier and 2 exactly when it has none, also in every signature extension (`theoryUnifyExists_correct`, `_ambient`). No family is listed where the residuals of free factoring and of the alignments of commutative roots are sums of variables at one AC head, all of the sort of that head: a positive solution of the linear system decides. Other queries are decided by listing. | Malformed packets (reply 0). 4 exactly when the caller's `poll` says stop (`_interrupted`). |
 | `tamarin_name_unifiers` | Tables that name the variables a family of unifiers adds to its query. The caller reads the reply of `tamarin_theory_unify` through them and in no other way; the reading is specified (`UnifierNames.apply`). A reply that decodes to a family and can be read through the tables reads as that family, or as its members without a variable of the sort of natural numbers, up to an injective renaming of the range of each member, and no name of the range is the name of a query variable of its sort (`exportedNameUnifiers_correct`). With `tamarin_theory_unify`'s own reply the reading is a complete family of unifiers (`theoryNameUnifiers_total`), and for a module without natural numbers it decides every solution without such a variable (`theoryNameUnifiers_natFree`). Without a proposal every name has the hint 0 and an index of no query variable, above every index of the query unless the caller set `low`. The export sees the labels of the query variables and what the caller says the range variables are, never the reply, and the statement assumes nothing about what it is told. | **No limit**: `#[#[0]]` may be the reply to any call. It is the reply when two query variables of one sort have one label, and when no index is left above the query and `low` is not set. A proposal that fails the test of the tables is replaced by the default names. |
 | `tamarin_unpack_conjunction` | The rows are the conjunction the packed command denotes, or the clash header (`exportedUnpackConjunction_correct`). | Malformed packets only. |
@@ -148,7 +148,8 @@ is the search `TheoryMaudeVariants.run`, which takes the theory itself, under th
 its statements follow from what [`TheoryMaudeVariantsContract`](Tamarin/TheoryMaudeVariantsContract.lean)
 proves of that search.
 
-No contract statement names a search, a classifier or a reference procedure. A decline is limited
+No correctness statement names a search, a classifier or a reference procedure; only a behaviour
+statement does, in the one shape the audit allows (below). A decline is limited
 either by a condition on the decoded packet and the rewrite relation, or by a concrete packet, or
 by the caller's `poll`. Apart from the decline of the naming export, three replies are not limited everywhere. One is `false` of `theory_certify`
 outside its class and the builtin-only tables: termination, confluence and the finite variant property
@@ -327,6 +328,10 @@ modules without importing them into its own elaboration. It fails unless:
   recorded in [`SpecManifest.txt`](SpecManifest.txt) (terms, signatures, substitutions, the
   rewrite relation, the reply specifications and the wire decoders);
 - no theorem of the proof root mentions a proposer, and no proposer is in that closure;
+- every theorem of the proof root named `…_behaviour` is a behaviour statement of the exact shape
+  `∀ args, [poll () = false →] export args = ….Reference.… args'` (below), and every definition
+  its reference depends on outside the specification closure is the one recorded in
+  [`BehaviourManifest.txt`](BehaviourManifest.txt);
 - no module, proposer code included, defines macros, syntax, elaborators or initializers, imports
   `Lean`, replaces compiled code (`implemented_by`, `extern`, unsafe, or partial or opaque code
   behind an export) or uses an unapproved axiom. Proposer code runs in the caller's process, so
@@ -348,8 +353,69 @@ A definition that a contract statement depends on (a wire decoder, a semantic pr
 be changed in place: the audit fails until an owner regenerates the record. Add a faster copy,
 prove it equal (a `@[csimp]` equality needs no other change) and leave the original. Everything
 else can be changed in place, including the unifier, the matcher, the table classifier, the
-reducers and every proposer: no statement reaches them. The `contractTyped` list of the audit,
-which used to exempt the verified unifier, is empty for that reason.
+reducers and every proposer: no statement reaches them, except reference code, below. The
+`contractTyped` list of the audit, which used to exempt the verified unifier, is empty for that
+reason.
+
+**Behaviour statements.** A correctness statement says what a reply means; it does not say which
+of the correct replies an export gives. Where that matters, because the product requires the
+bytes Maude prints, a behaviour statement pins the whole reply to a frozen reference:
+
+```lean
+theorem theoryMaudeUnify_behaviour {poll : Unit → Bool} (quiet : poll () = false)
+    (flags free ac ranks fuel ns es) :
+    Executable.theoryMaudeUnify poll flags free ac ranks fuel ns es =
+      MaudeUnifyExport.Reference.run flags free ac ranks fuel ns es
+```
+
+The audit treats a theorem of the proof root as a behaviour statement exactly when its name ends in
+`_behaviour`, and then requires this shape: the binders are the export's arguments, the
+optional hypothesis `poll () = false` on the binder `poll : Unit → Bool` and nothing else; the
+left side applies the export to exactly those binders, in order; the right side applies a
+definition with a `Reference` component in its name to exactly the same binders without `poll`,
+in order. No other constant may occur, so the statement cannot narrow the inputs it pins or
+route them through a helper. The export must already have a correctness statement. The statement
+itself is pinned in `ExportManifest.txt` like every other. Its reference closure, the
+definitions the reference depends on that are not specification constants (for the unifier the
+port of Maude's algorithm, 309 constants), is not added to `SpecManifest.txt`, which stays what a
+human reads as the specification. It is recorded in `BehaviourManifest.txt`, each constant with
+the fingerprint `SpecManifest.txt` would give it, and each behaviour statement with its reference
+and the size of its closure. A reference may not depend on an export or a type-only constant,
+whose bodies are not followed. A statement of the shape that is not named as a behaviour
+statement is an ordinary one, and its reference then has to be in `SpecManifest.txt`.
+
+Reference code is frozen: an edit to any recorded definition fails the audit until an owner
+regenerates `BehaviourManifest.txt` (`lake env lean --run Tests/ExportAudit.lean
+--generate-behaviour > BehaviourManifest.txt`), a reviewed change of what the export replies.
+The three manifests are regenerated by `--generate` (`ExportManifest.txt`), `--generate-spec`
+(`SpecManifest.txt`) and `--generate-behaviour`.
+
+### Optimising a pinned export
+
+`tamarin_theory_maude_unify` is pinned by `theoryMaudeUnify_behaviour`. Its code may be replaced
+by anything that is proved to compute the same reply; nothing else about it needs review.
+
+- **Do not edit reference code**: `MaudeUnifyExport.Reference.run` and every constant listed in
+  `BehaviourManifest.txt` (the port `Tamarin.MaudeUnify.*`, `MaudeUnifyExport.run`, `answer`,
+  `slotOrder`, `packIn`, …). Do not edit `SpecManifest.txt` constants or any manifest either.
+- **Add** faster definitions next to the reference, in a new or existing module, and prove them
+  equal to it: either an equation for a whole reference function (`runFast = run`), after which
+  the export's code (`Executable.maudeUnifyFor` in `TamarinRuntime.lean`) calls the fast one and
+  the private lemma `maudeUnify_quiet` of `TamarinCI.lean` is re-proved from the equation, or a
+  `@[csimp]` equation `@f = @fFast` for one reference function `f`, which changes compiled code
+  only and needs no other change. [`MaudeUnifyFast`](Tamarin/MaudeUnifyFast.lean) is an example
+  of the first kind.
+- **Keep** every theorem of `TamarinCI.lean` stated as it is; only proofs may change.
+- **The gate** is, from `lean/`: `lake build TamarinCI TamarinRuntime TamarinProposers`;
+  `lake env lean --run Tests/ExportAudit.lean --sources . --unpinned TamarinProposers`;
+  `python3 Tests/check_audit.py`; `lake env leanchecker --fresh TamarinCI`; and the remaining
+  commands of [Verification and measurement](#verification-and-measurement). A change that passes
+  it replies exactly what the reference replies, on every input.
+- **A manifest diff** means the change is not an optimisation. No diff of any manifest: safe to
+  merge once the gate passes. A diff of `BehaviourManifest.txt`: reference code changed, so the
+  export now replies differently somewhere (other answers, another order, other names, or
+  giving up elsewhere); this needs the owner's review and a corpus comparison with Maude. A diff
+  of `ExportManifest.txt` or `SpecManifest.txt`: the contract changed; owner review.
 
 What the tightening gave up, relative to the previous contract:
 

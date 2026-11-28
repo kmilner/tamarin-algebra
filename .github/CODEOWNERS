@@ -1,5 +1,5 @@
 # Only the files that state or enforce the contract have an owner: the proof
-# root, the two records the audit compares it with, the audit and its mutation
+# root, the three records the audit compares it with, the audit and its mutation
 # tests, the toolchain and build configuration, the C and Rust sides of the
 # ABI, and this directory. Every other file, including every Lean module under
 # lean/Tamarin and lean/TamarinRuntime and lean/TamarinProposers.lean, has no
@@ -45,14 +45,23 @@
 #     (`implemented_by`, `extern`, unsafe, partial or opaque code behind an
 #     export) or uses an unapproved axiom. Proposer code runs in the caller's
 #     process, so it stays ordinary Lean although its results are not trusted.
+#   * every theorem of lean/TamarinCI.lean named `…_behaviour` has the shape
+#     `export args = ….Reference.… args` (under at most `poll () = false`),
+#     and every definition its reference depends on outside the
+#     specification closure is equal to the record in
+#     lean/BehaviourManifest.txt. Such a statement pins the whole reply of the
+#     export, so reference code cannot change in place; a faster export is
+#     new code proved equal to it.
 # A change can therefore alter how an export computes, never what is proved
-# about a contract export. Changing a definition that a contract statement
+# about a contract export, nor the reply of a pinned export. Changing a definition that a contract statement
 # depends on fails the audit until an owner regenerates lean/SpecManifest.txt;
 # to optimise such a definition, add a faster copy and prove it equal.
 #
-# No contract statement names a search, a classifier or a reference
+# No correctness statement names a search, a classifier or a reference
 # procedure, so the unifier, the matcher, the table classifier, the reducers
-# and the proposers can all be changed in place. The audit can follow a
+# and the proposers can all be changed in place, except reference code of a
+# behaviour statement (the port of Maude's unification behind
+# tamarin_theory_maude_unify), which is listed in lean/BehaviourManifest.txt. The audit can follow a
 # listed constant by type only (`contractTyped`); the list is empty.
 #
 # What the gate does not enforce: anything no theorem of lean/TamarinCI.lean
@@ -76,5 +85,6 @@
 /lean/TamarinCI.lean @kmilner
 /lean/ExportManifest.txt @kmilner
 /lean/SpecManifest.txt @kmilner
+/lean/BehaviourManifest.txt @kmilner
 /lean/Tests/ExportAudit.lean @kmilner
 /lean/Tests/check_audit.py @kmilner

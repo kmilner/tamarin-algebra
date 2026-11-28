@@ -32,8 +32,9 @@ jobs:
           lake env leanchecker --fresh TamarinCI
           # Audit the compiled modules from outside: exports, their contract
           # theorems and statements, the definitions those statements depend
-          # on (SpecManifest.txt), axioms, executable replacements, and
-          # meta-level code in any imported module.
+          # on (SpecManifest.txt), the reference code of the behaviour
+          # statements (BehaviourManifest.txt), axioms, executable
+          # replacements, and meta-level code in any imported module.
           lake env lean --run Tests/ExportAudit.lean --sources . --unpinned TamarinProposers
           lake env lean Tests/SpecAudit.lean
           lake env lean Tests/ExistingSpecAudit.lean
