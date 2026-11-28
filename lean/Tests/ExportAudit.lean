@@ -415,7 +415,7 @@ partial def fingerprintOf (ctx : FingerprintContext) (name : Name) : Fingerprint
 end
 
 inductive Mode where
-  | check | generate | generateSpec | closureReport
+  | check | generate | generateSpec | generateBehaviour | closureReport
   deriving BEq
 
 structure Config where
@@ -423,6 +423,7 @@ structure Config where
   roots : Array Name := #[`TamarinRuntime, `TamarinWire]
   manifest : System.FilePath := "ExportManifest.txt"
   spec : System.FilePath := "SpecManifest.txt"
+  behaviour : System.FilePath := "BehaviourManifest.txt"
   sources : Option System.FilePath := none
   mode : Mode := .check
   /-- `contractTyped`, extended by `--contract-typed` for the mutation tests. -/
@@ -455,6 +456,8 @@ def parseArgs : Config → Bool → List String → Except String Config
   | c, fresh, "--spec" :: f :: rest => parseArgs { c with spec := f } fresh rest
   | c, fresh, "--generate" :: rest => parseArgs { c with mode := .generate } fresh rest
   | c, fresh, "--generate-spec" :: rest => parseArgs { c with mode := .generateSpec } fresh rest
+  | c, fresh, "--behaviour" :: f :: rest => parseArgs { c with behaviour := f } fresh rest
+  | c, fresh, "--generate-behaviour" :: rest => parseArgs { c with mode := .generateBehaviour } fresh rest
   | c, fresh, "--closure-report" :: rest => parseArgs { c with mode := .closureReport } fresh rest
   | c, fresh, "--contract-typed" :: n :: rest =>
     parseArgs { c with contracts := c.contracts.push n.toName } fresh rest
@@ -502,6 +505,93 @@ def parseSpec (text : String) : Except String (Std.HashMap String (String × Str
       pins := pins.insert name (kind, fingerprint)
     | _ => throw s!"unreadable line: {line}"
   return pins
+
+/-- A theorem of the proof root named `…_behaviour` is a behaviour statement. -/
+def isBehaviourName (name : Name) : Bool :=
+  match name with
+  | .str _ last => last.endsWith "_behaviour"
+  | _ => false
+
+/-- A name with a component `Reference`: the head of the right side of a
+behaviour statement has to be one, so that a reader sees that it is frozen. -/
+def isReferenceName (name : Name) : Bool :=
+  name.components.any (· == `Reference)
+
+/-- The recorded reference closures: each behaviour statement with its
+reference and the number of constants of its closure, and every reference
+constant with its kind and fingerprint. -/
+def parseBehaviour (text : String) :
+    Except String (Std.HashMap String (String × Nat) × Std.HashMap String (String × String)) := do
+  let mut heads : Std.HashMap String (String × Nat) := {}
+  let mut pins : Std.HashMap String (String × String) := {}
+  for raw in text.splitOn "\n" do
+    let line := raw.trimAscii.toString
+    if line.isEmpty || line.startsWith "#" then continue
+    match line.splitOn " " |>.filter (· ≠ "") with
+    | ["behaviour", theoremName, reference, count] =>
+      let some n := count.toNat? | throw s!"bad count: {line}"
+      if heads.contains theoremName then throw s!"behaviour statement listed twice: {line}"
+      heads := heads.insert theoremName (reference, n)
+    | [kind, name, fingerprint] =>
+      unless isDigest fingerprint do throw s!"bad fingerprint: {line}"
+      if pins.contains name then throw s!"constant listed twice: {line}"
+      pins := pins.insert name (kind, fingerprint)
+    | _ => throw s!"unreadable line: {line}"
+  return (heads, pins)
+
+/-- The shape of a behaviour statement:
+
+    ∀ x₁ … xₙ, [h : p () = false →] E x₁ … xₙ = R y₁ … yₘ
+
+`E` is an export, applied to all of its arguments, which are exactly the
+binders other than the hypothesis, in order. The one optional hypothesis says
+that a binder `p : Unit → Bool` (the caller's `poll`) answers `false`.
+`y₁ … yₘ` are the same binders in the same order without `p`: the reference
+receives everything the export does except the question whether to stop. `R`
+is a definition with a `Reference` component in its name. No other constant
+occurs in the statement. Returns `E` and `R`. -/
+def behaviourShape (env : Environment) (exports : Std.HashSet Name) (type : Expr) :
+    MetaM (Except String (Name × Name)) :=
+  forallTelescope type fun binders body => do
+    let mut args : Array Expr := #[]
+    let mut polled : Option Expr := none
+    for x in binders do
+      let t ← inferType x
+      unless ← isProp t do
+        args := args.push x
+        continue
+      if polled.isSome then
+        return .error "it has more than one hypothesis"
+      let poll? : Option Expr ← match t.eq? with
+        | some (ty, lhs, rhs) =>
+          if ty.isConstOf ``Bool && rhs.isConstOf ``Bool.false && lhs.isApp &&
+              lhs.appArg!.isConstOf ``Unit.unit && lhs.appFn!.isFVar && args.contains lhs.appFn! then
+            match ← inferType lhs.appFn! with
+            | .forallE _ (.const ``Unit []) (.const ``Bool []) _ => pure (some lhs.appFn!)
+            | _ => pure none
+          else pure none
+        | none => pure none
+      let some p := poll?
+        | return .error "it has a hypothesis other than `p () = false` for a binder `p : Unit → Bool`"
+      polled := some p
+    let some (_, lhs, rhs) := body.eq? | return .error "its conclusion is not an equation"
+    let .const target _ := lhs.getAppFn | return .error "its left side is not an export"
+    unless exports.contains target do return .error s!"its left side {target} is not an export"
+    unless lhs.getAppArgs == args do
+      return .error s!"its left side does not apply {target} to exactly its binders, in order"
+    if (← whnfR (← inferType lhs)).isForall then
+      return .error s!"its left side does not apply {target} to all of its arguments"
+    let .const reference _ := rhs.getAppFn | return .error "its right side is not a definition applied"
+    unless isReferenceName reference && !exports.contains reference &&
+        (env.find? reference matches some (.defnInfo ..)) do
+      return .error s!"its right side {reference} is not a definition named `….Reference.…`"
+    let expected := match polled with
+      | some p => args.filter (· != p)
+      | none => args
+    unless rhs.getAppArgs == expected do
+      return .error s!"its right side does not apply {reference} to exactly the binders of the left \
+        side other than the polled one, in order"
+    return .ok (target, reference)
 
 /-- Lean 4.36 compiles constructor indices using a runtime tag read. Check the
 exact primitive and its argument, and reduce the logical function on every
@@ -889,7 +979,8 @@ def run (config : Config) : IO UInt32 := do
     let (fp, next) := (fingerprintOf context name).run memo
     memo := next
     statements := statements.insert name fp.digest
-    todo := todo ++ fp.references
+    -- A behaviour statement's reference is recorded apart, below.
+    unless isBehaviourName name do todo := todo ++ fp.references
   while !todo.isEmpty do
     let name := todo.back!
     todo := todo.pop
@@ -910,6 +1001,64 @@ def run (config : Config) : IO UInt32 := do
       unless closure.contains name do
         errors := errors.push s!"{name} is listed to be followed by type only, \
           but no contract statement depends on it"
+
+  -- Behaviour statements: `export … = reference …`. The reference closure of
+  -- one is everything its reference depends on outside the specification
+  -- closure, which is pinned already. It is recorded in its own manifest, so
+  -- that what a human reads as the specification does not grow by the code of
+  -- the reference, while no definition of that code can change unnoticed.
+  let mut behaviours : Array (Name × Name × Nat) := #[]
+  let mut reference : Std.HashMap Name Fingerprint := {}
+  let mut behaviourErrors : Array String := #[]
+  for (name, t) in theorems do
+    unless isBehaviourName name do continue
+    match ← runMeta env (behaviourShape env exportSet t.type) with
+    | .error why =>
+      behaviourErrors := behaviourErrors.push s!"behaviour statement {name} does not have the \
+        shape `export … = ….Reference.… …`: {why}"
+    | .ok (target, head) =>
+      unless closure.contains target do
+        behaviourErrors := behaviourErrors.push s!"behaviour statement {name} pins {target}, \
+          which no ordinary contract statement speaks about"
+      let mut own : Std.HashSet Name := {}
+      let mut unvisited := #[head]
+      while !unvisited.isEmpty do
+        let c := unvisited.back!
+        unvisited := unvisited.pop
+        if own.contains c || closure.contains c then continue
+        own := own.insert c
+        let (fp, next) := (fingerprintOf context c).run memo
+        memo := next
+        reference := reference.insert c fp
+        if exportSet.contains c || contractSet.contains c then
+          behaviourErrors := behaviourErrors.push s!"the reference {head} of behaviour statement \
+            {name} depends on {c}, whose body is not followed: an export or a type-only constant"
+        unvisited := unvisited ++ fp.references
+      behaviours := behaviours.push (name, head, own.size)
+  errors := errors ++ behaviourErrors
+  let referenceLines := reference.toArray.map (fun (name, fp) => (toString name, fp.kind, fp.digest))
+    |>.qsort fun a b => a.1 < b.1
+  for (name, _, _) in referenceLines do
+    if name.any Char.isWhitespace then
+      errors := errors.push s!"the name of reference constant {name} contains white space"
+
+  if config.mode == .generateBehaviour then
+    unless behaviourErrors.isEmpty do
+      for message in behaviourErrors do IO.eprintln s!"export audit: {message}"
+      return 1
+    IO.println "# Reference closures of the behaviour statements in ExportManifest.txt (theorems of"
+    IO.println "# the proof root named `…_behaviour`, of the shape `export … = ….Reference.… …`): every"
+    IO.println "# project constant the reference depends on that is not in SpecManifest.txt, with the"
+    IO.println "# SHA-256 fingerprint of the same part SpecManifest.txt records. A `behaviour` line"
+    IO.println "# names a statement, its reference and the number of constants of its closure; the"
+    IO.println "# constants of all closures follow, sorted by name. Reference code is frozen: a change"
+    IO.println "# here changes what an export replies and needs the owner's review."
+    IO.println "# Regenerate: lake env lean --run Tests/ExportAudit.lean --generate-behaviour"
+    for (name, head, count) in behaviours do
+      IO.println s!"behaviour {name} {head} {count}"
+    for (name, kind, digest) in referenceLines do
+      IO.println s!"{kind} {name} {digest}"
+    return 0
 
   if config.mode == .generate then
     let sorted := exported.qsort fun a b => a.1.toString < b.1.toString
@@ -1041,6 +1190,9 @@ def run (config : Config) : IO UInt32 := do
   let pins ← match parseSpec (← IO.FS.readFile config.spec) with
     | .ok pins => pure pins
     | .error message => IO.eprintln s!"{config.spec}: {message}"; return 1
+  let (heads, referencePins) ← match parseBehaviour (← IO.FS.readFile config.behaviour) with
+    | .ok recorded => pure recorded
+    | .error message => IO.eprintln s!"{config.behaviour}: {message}"; return 1
   for (symbol, constant) in exported do
     unless entries.any fun e => e.symbol == symbol && e.constant == constant do
       errors := errors.push s!"Unapproved project export {constant} maps to {symbol}"
@@ -1108,6 +1260,41 @@ def run (config : Config) : IO UInt32 := do
   if specErrors.size > shown then
     errors := errors.push s!"... and {specErrors.size - shown} more differences from {config.spec}"
 
+  -- The behaviour statements and their reference closures are exactly the recorded ones.
+  let mut referenceErrors : Array String := #[]
+  for (name, head, count) in behaviours do
+    match heads[toString name]? with
+    | none =>
+      referenceErrors := referenceErrors.push
+        s!"behaviour statement {name} is not recorded in {config.behaviour}"
+    | some (recordedHead, recordedCount) =>
+      unless recordedHead == toString head && recordedCount == count do
+        referenceErrors := referenceErrors.push s!"the reference of behaviour statement {name} \
+          changed ({head} with {count} constants, recorded {recordedHead} with {recordedCount})"
+  for (name, _) in heads.toArray.qsort (fun a b => a.1 < b.1) do
+    unless behaviours.any (toString ·.1 == name) do
+      referenceErrors := referenceErrors.push
+        s!"{name} is recorded in {config.behaviour} but is no behaviour statement of {config.ci}"
+  for (name, kind, digest) in referenceLines do
+    match referencePins[name]? with
+    | none =>
+      referenceErrors := referenceErrors.push
+        s!"{kind} {name} is now reference code of a behaviour statement but is not in {config.behaviour}"
+    | some (pinnedKind, pinnedDigest) =>
+      unless pinnedKind == kind && pinnedDigest == digest do
+        referenceErrors := referenceErrors.push
+          s!"reference constant {name} changed ({kind} {digest}, recorded {pinnedKind} {pinnedDigest})"
+  let recordedNow : Std.HashSet String :=
+    referenceLines.foldl (fun set (name, _, _) => set.insert name) {}
+  for name in (referencePins.toArray.map (·.1)).qsort (· < ·) do
+    unless recordedNow.contains name do
+      referenceErrors := referenceErrors.push
+        s!"{name} is recorded in {config.behaviour} but no behaviour statement depends on it any more"
+  errors := errors ++ referenceErrors.extract 0 shown
+  if referenceErrors.size > shown then
+    errors := errors.push
+      s!"... and {referenceErrors.size - shown} more differences from {config.behaviour}"
+
   for (symbol, constant) in exported do
     if let .error message := signature env symbol constant then
       errors := errors.push message
@@ -1119,7 +1306,8 @@ def run (config : Config) : IO UInt32 := do
   IO.println s!"export audit passed: {projectModules} project modules, {project.size} project \
     declarations, {exported.size - proposers} contract exports, {proposers} proposer exports, \
     {pinned.size} contract statements, \
-    {closure.size} specification constants ({inlined} auxiliaries inlined)"
+    {closure.size} specification constants ({inlined} auxiliaries inlined), \
+    {behaviours.size} behaviour statements, {reference.size} reference constants"
   return 0
 
 end ExportAudit

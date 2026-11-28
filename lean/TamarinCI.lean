@@ -41,6 +41,7 @@ import Tamarin.TheoryFacts
 import Tamarin.TheoryBuiltin
 import Tamarin.TheoryRules
 import Tamarin.TheoryMaudeVariantsContract
+import Tamarin.MaudeUnifyReference
 import Lean
 
 /-!
@@ -782,6 +783,17 @@ theorem theoryMaudeUnify_correct {poll : Unit → Bool} (quiet : poll () = false
         TotalUnifyWire.Packet.Payload d vs rows answers := by
   rw [Executable.theoryMaudeUnify, maudeUnify_quiet quiet]
   exact MaudeUnifyExport.run_valid ((Theory.wire_query sig ns es).trans decoded) ranks fuel
+
+/-- Which family, in which order, with which names, and when the give-up word:
+when the caller's `poll` says go on, the reply is exactly that of the frozen
+reference, the port of Maude's unification algorithm as it was when this was
+pinned (`Tamarin.MaudeUnifyReference`, recorded in `BehaviourManifest.txt`). -/
+theorem theoryMaudeUnify_behaviour {poll : Unit → Bool} (quiet : poll () = false)
+    (flags free ac ranks fuel ns es) :
+    Executable.theoryMaudeUnify poll flags free ac ranks fuel ns es =
+      MaudeUnifyExport.Reference.run flags free ac ranks fuel ns es := by
+  rw [Executable.theoryMaudeUnify, maudeUnify_quiet quiet]
+  rfl
 
 /-- The interrupted reply `#[#[4]]` is given exactly when the caller's `poll`
 says stop. It carries no answer. -/
