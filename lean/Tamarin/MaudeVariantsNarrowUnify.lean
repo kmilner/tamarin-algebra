@@ -344,4 +344,92 @@ theorem reducibleMemo_spec {th : Theory y} (g : th.Good) {vs : Nat → SortId} {
         exact reducibleC_sound g hk hρ
       · exact hm key hk τ hτ
 
+
+/-! ### The answers of a canonical problem -/
+
+/-- The sorts of the slots of the canonical problem of `e`: the equation's,
+then those of the subterm's variables. -/
+def cSorts (e : Eqn y) (csorts : Array SortId) : List SortId := e.sorts.toList ++ csorts.toList
+
+/-- A kept answer of the canonical problem of `e` at `node` (over the slots
+`i`, in the problem `ne + i`): the normalised image of every slot, well formed
+over the answer's variables, a solution under every value of them, of the
+slots' sorts when they have theirs. -/
+structure CSound (e : Eqn y) (node : D y) (csorts : Array SortId) (a : CAnswer y) : Prop where
+  size : a.imgs.size = e.sorts.size + csorts.size
+  wf : ∀ i (h : i < a.imgs.size), (a.imgs[i]).Wf
+  vars : ∀ i (h : i < a.imgs.size), ∀ j ∈ (a.imgs[i]).vars, j < a.sorts.size
+  origin : a.origin.size = a.sorts.size
+  sol : ∀ out : Nat → Term (Sig y), ∃ ρ : Nat → Term (Sig y),
+    EquivB (Dag.eval ρ e.lhs) (Dag.eval ρ (rename (· + e.sorts.size) node)) ∧
+    ∀ i (h : i < a.imgs.size), EquivB (ρ i) (Dag.eval out a.imgs[i])
+  sorted : ∀ out : Nat → Term (Sig y), (∀ j, HasSort (out j) (a.sorts.getD j .msg)) →
+    ∀ i (h : i < a.imgs.size), HasSort (Dag.eval out a.imgs[i]) ((cSorts e csorts).getD i .msg)
+  tup : a.tup = Tuple.make (a.imgs.extract e.sorts.size (e.sorts.size + csorts.size)) a.sorts
+
+/-- Every solution of the canonical problem that gives the slots their sorts
+binds a variable of the subterm to a reducible term or is an instance of a
+kept answer. -/
+def CComplete (th : Theory y) (e : Eqn y) (node : D y) (csorts : Array SortId) (answers : Array (CAnswer y)) :
+    Prop :=
+  ∀ ρ : Nat → Term (Sig y), (∀ i, i < e.sorts.size + csorts.size → HasSort (ρ i) ((cSorts e csorts).getD i .msg)) →
+    EquivB (Dag.eval ρ e.lhs) (Dag.eval ρ (rename (· + e.sorts.size) node)) →
+    (∃ i, e.sorts.size ≤ i ∧ i < e.sorts.size + csorts.size ∧ ¬ Normal (ruleRoot th.rules) (ρ i)) ∨
+    ∃ a ∈ answers.toList, a.dropped = false ∧ ∃ δ' : Nat → Term (Sig y), (∀ j, HasSort (δ' j) (a.sorts.getD j .msg)) ∧
+      ∀ i (h : i < a.imgs.size), EquivB (ρ i) (Dag.eval δ' a.imgs[i])
+
+def CSpec (th : Theory y) (e : Eqn y) (node : D y) (csorts : Array SortId) (answers : Array (CAnswer y)) : Prop :=
+  CComplete th e node csorts answers ∧ ∀ a ∈ answers.toList, a.dropped = false → CSound e node csorts a
+
+theorem foldl_push_spec {α β M : Type} (P : M → Prop) (Q : α → β → Prop) (F : Array β × M → α → Array β × M) :
+    ∀ (L : List α) (out : Array β) (m : M), P m →
+      (∀ x ∈ L, ∀ out m, P m → ∃ b, (F (out, m) x).1 = out.push b ∧ P (F (out, m) x).2 ∧ Q x b) →
+      P (L.foldl F (out, m)).2 ∧ (∀ b ∈ out.toList, b ∈ (L.foldl F (out, m)).1.toList) ∧
+        (∀ b ∈ (L.foldl F (out, m)).1.toList, b ∈ out.toList ∨ ∃ x ∈ L, Q x b) ∧
+        ∀ x ∈ L, ∃ b ∈ (L.foldl F (out, m)).1.toList, Q x b
+  | [], out, m, hm, _ => ⟨hm, fun _ h => h, fun _ h => .inl h, fun _ h => absurd h List.not_mem_nil⟩
+  | x :: xs, out, m, hm, step => by
+    obtain ⟨b, h1, h2, hq⟩ := step x List.mem_cons_self out m hm
+    have e : F (out, m) x = (out.push b, (F (out, m) x).2) := Prod.ext h1 rfl
+    simp only [List.foldl_cons]
+    rw [e]
+    obtain ⟨p, keep, src, all⟩ := foldl_push_spec P Q F xs (out.push b) _ h2
+      (fun z hz => step z (List.mem_cons_of_mem _ hz))
+    refine ⟨p, fun c hc => keep c (by simp [hc]), fun c hc => ?_, fun z hz => ?_⟩
+    · rcases src c hc with hc | ⟨z, hz, hq'⟩
+      · simp only [Array.toList_push, List.mem_append, List.mem_singleton] at hc
+        rcases hc with hc | rfl
+        · exact .inl hc
+        · exact .inr ⟨x, List.mem_cons_self, hq⟩
+      · exact .inr ⟨z, List.mem_cons_of_mem _ hz, hq'⟩
+    · rcases List.mem_cons.mp hz with rfl | hz
+      · exact ⟨b, keep b (by simp), hq⟩
+      · exact all z hz
+
+theorem foldl_found {th : Theory y} (g : th.Good) {vs : Nat → SortId} :
+    ∀ (ds : List (D y)) (found : Bool) (memo : Std.HashMap (RKey y) Bool), MemoOk th memo →
+      MemoOk th (ds.foldl (fun (acc : Bool × Std.HashMap (RKey y) Bool) (d : D y) =>
+        match acc with | (found, memo) => if found then (found, memo) else reducibleMemo th vs d memo) (found, memo)).2 ∧
+      ((ds.foldl (fun (acc : Bool × Std.HashMap (RKey y) Bool) (d : D y) =>
+        match acc with | (found, memo) => if found then (found, memo) else reducibleMemo th vs d memo) (found, memo)).1 = true →
+      found = true ∨ ∃ d ∈ ds, ∀ τ : Nat → Term (Sig y), (∀ j, HasSort (τ j) (vs j)) →
+        ¬ Normal (ruleRoot th.rules) (Dag.eval τ d))
+  | [], found, memo, hm => ⟨hm, fun h => .inl h⟩
+  | d :: ds, found, memo, hm => by
+    simp only [List.foldl_cons]
+    cases found with
+    | true =>
+      simp only [ite_true]
+      exact ⟨(foldl_found g ds true memo hm).1, fun _ => .inl trivial⟩
+    | false =>
+      simp only [Bool.false_eq_true, ite_false]
+      obtain ⟨m1, r1⟩ := reducibleMemo_spec (vs := vs) (t := d) g hm
+      have e : reducibleMemo th vs d memo = ((reducibleMemo th vs d memo).1, (reducibleMemo th vs d memo).2) := rfl
+      rw [e]
+      obtain ⟨m2, r2⟩ := foldl_found g ds _ _ m1
+      refine ⟨m2, fun h => .inr ?_⟩
+      rcases r2 h with h1 | ⟨d', hd', bad⟩
+      · exact ⟨d, List.mem_cons_self, r1 h1⟩
+      · exact ⟨d', List.mem_cons_of_mem _ hd', bad⟩
+
 end Tamarin.MaudeVariants
