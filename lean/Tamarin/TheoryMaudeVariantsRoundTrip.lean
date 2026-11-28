@@ -423,6 +423,108 @@ theorem emit_spec (rd : Reads ts R M) (ag : Agree d lay) (vs : Array SortId) (hv
     refine ⟨push_ext _ _ _, by simp, _, ht, ?_⟩
     exact app_ac ag hok (by simpa using hmap) hn
 
+theorem Pre.size {off : Nat} {rows : Array (Array UInt64)} (h : Pre R off rows) (hne : 0 < rows.size) :
+    off + rows.size ≤ R.size := by
+  have e := h (rows.size - 1) (by omega)
+  rcases Nat.lt_or_ge (off + (rows.size - 1)) R.size with l | g
+  · omega
+  · rw [Array.getElem?_eq_none g] at e; cases e
+
+/-- Two lists of the same length, related index by index. -/
+def Both {α β : Type} (P : α → β → Prop) : List α → List β → Prop
+  | [], [] => True
+  | a :: as, b :: bs => P a b ∧ Both P as bs
+  | _, _ => False
+
+theorem Both.get {α β : Type} {P : α → β → Prop} :
+    ∀ {as : List α} {bs : List β}, Both P as bs →
+      as.length = bs.length ∧ ∀ i (h1 : i < as.length) (h2 : i < bs.length), P as[i] bs[i]
+  | [], [], _ => ⟨rfl, fun i h => by simp at h⟩
+  | a :: as, b :: bs, ⟨h, hs⟩ => by
+    obtain ⟨len, each⟩ := Both.get hs
+    refine ⟨by simp [len], fun i h1 h2 => ?_⟩
+    cases i with
+    | zero => exact h
+    | succ i => exact each i (by simpa using h1) (by simpa using h2)
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+/-- The variable row of the binding `j` of a variant. -/
+def varRow (qsorts : Array SortId) (qnames order : Array Nat) (j : Nat) : Array UInt64 :=
+  #[0, (qnames.getD (order.getD j 0) 0).toUInt64, (codeOfSort (qsorts.getD (order.getD j 0) .msg)).toUInt64]
+
+/-- The query variable of the binding `j`. -/
+def qvar (qsorts : Array SortId) (qnames order : Array Nat) (j : Nat) : Variable :=
+  ⟨qnames.getD (order.getD j 0) 0, qsorts.getD (order.getD j 0) .msg⟩
+
+/-- A step of `encode` over the bindings of a variant. -/
+def innerStep (wrap : Nat) (qsorts : Array SortId) (qnames order : Array Nat) (off : Nat) (v : Variant lay.syms)
+    (x : Array (Array UInt64) × Array UInt64) (p : D lay.syms × Nat) :
+    Option (Array (Array UInt64) × Array UInt64) :=
+  (emitD wrap v.sorts off p.fst (x.fst.push (varRow qsorts qnames order p.snd))).bind fun r =>
+    some (r.fst, x.snd ++ #[(off + (x.fst.push (varRow qsorts qnames order p.snd)).size - 1).toUInt64, r.snd])
+
+/-- A step of `encode` over the variants. -/
+def outerStep (wrap : Nat) (qsorts : Array SortId) (qnames order : Array Nat) (off : Nat)
+    (x : Array (Array UInt64) × Array (Array UInt64)) (v : Variant lay.syms) :
+    Option (Array (Array UInt64) × Array (Array UInt64)) :=
+  (Array.foldlM (innerStep wrap qsorts qnames order off v) (x.fst, #[]) v.subst.zipIdx).bind fun r =>
+    some (r.fst, x.snd.push r.snd)
+
+theorem encode_eq (qsorts : Array SortId) (qnames order : Array Nat) (off : Nat) (out : Array (Variant lay.syms)) :
+    encode lay.wrap qsorts qnames order off out =
+      out.toList.foldlM (outerStep lay.wrap qsorts qnames order off) (#[], #[]) := by
+  unfold encode
+  rw [← Array.foldlM_toList]
+  simp only [Option.bind_eq_bind, Option.pure_def]
+  rfl
+
+theorem inner_spec (rd : Reads ts R M) (ag : Agree d lay) (qsorts : Array SortId) (qnames order : Array Nat)
+    (off : Nat) (v : Variant lay.syms) (hvs : v.sorts.size < idLimit) :
+    ∀ (L : List (D lay.syms × Nat)) (more0 more1 : Array (Array UInt64)) (row0 row1 : Array UInt64),
+      L.foldlM (innerStep lay.wrap qsorts qnames order off v) (more0, row0) = some (more1, row1) →
+      (∀ p ∈ L, cleanD lay p.1 = true ∧ ∀ k ∈ p.1.vars, k < v.sorts.size) →
+      (∀ p ∈ L, qnames.getD (order.getD p.2 0) 0 < UInt64.size) →
+      Pre R off more1 →
+      (∃ new, more1 = more0 ++ new) ∧ ∃ (new : Array UInt64) (eqs : Problem (sig d)), row1 = row0 ++ new ∧
+        SessionWire.pairs ts M (new.toList.map (Theory.place ts.size R.size)) = some eqs ∧
+        Both (fun e p => e.lhs = .var (qvar qsorts qnames order p.2) ∧
+          embT d lay e.rhs = Dag.eval (slotVal lay v.sorts) p.1) eqs L
+  | [], more0, more1, row0, row1, h, _, _, _ => by
+    simp only [List.foldlM_nil, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨⟨#[], by simp⟩, #[], [], by simp, rfl, trivial⟩
+  | (b, j) :: L, more0, more1, row0, row1, h, hc, hn, pre => by
+    have hu := rd.1
+    simp only [List.foldlM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, innerStep,
+      Option.some.injEq] at h
+    obtain ⟨acc, ⟨⟨mb, cb⟩, hb, rfl⟩, hl⟩ := h
+    dsimp only at hl
+    obtain ⟨⟨new2, rfl⟩, rnew, eqs, rfl, hpairs, hall⟩ := inner_spec rd ag qsorts qnames order off v hvs L _ _ _ _ hl
+      (fun p hp => hc p (List.mem_cons_of_mem _ hp)) (fun p hp => hn p (List.mem_cons_of_mem _ hp)) pre
+    obtain ⟨hcb, hvb⟩ := hc (b, j) List.mem_cons_self
+    obtain ⟨⟨new1, rfl⟩, ltb, t, ht, he⟩ := emit_spec rd ag v.sorts hvs off b _ _ _ hb hcb hvb pre.left
+    have preA := (pre.left).left
+    obtain ⟨e, lt⟩ := preA.last
+    obtain ⟨tv, htv, hnv⟩ := rd.at e
+    rw [varRow, node_var] at hnv
+    obtain rfl := Option.some.inj hnv
+    have sb := pre.left.size (by simp only [Array.size_append, Array.size_push]; omega)
+    simp only [Array.size_append, Array.size_push] at sb ltb
+    refine ⟨⟨#[varRow qsorts qnames order j] ++ new1 ++ new2, by simp only [Array.push_eq_append, Array.append_assoc]⟩, #[(off + (more0.push (varRow qsorts qnames order j)).size - 1).toUInt64, cb] ++ rnew,
+      ⟨.var (qvar qsorts qnames order j), t⟩ :: eqs, by simp [Array.append_assoc], ?_, ?_⟩
+    · have ex : (off + (more0.push (varRow qsorts qnames order j)).size - 1).toUInt64.toNat = off + more0.size := by
+        rw [Array.size_push, toNat_toUInt64 (by omega)]
+        omega
+      rw [show (#[(off + (more0.push (varRow qsorts qnames order j)).size - 1).toUInt64, cb] ++ rnew).toList =
+        (off + (more0.push (varRow qsorts qnames order j)).size - 1).toUInt64 :: cb :: rnew.toList by simp]
+      simp only [List.map_cons, SessionWire.pairs]
+      rw [rd.place (Nat.le_refl _) (by rw [ex]; omega), rd.place (Nat.le_refl _) (by omega), ex, htv, ht, hpairs]
+      simp only [Option.bind_eq_bind, Option.bind_some, Option.pure_def]
+      congr 3
+      simp only [qvar]
+      rw [toNat_toUInt64 (hn (b, j) List.mem_cons_self)]
+    · exact ⟨⟨rfl, he⟩, hall⟩
+
 end Emit
 
 end RoundTrip
