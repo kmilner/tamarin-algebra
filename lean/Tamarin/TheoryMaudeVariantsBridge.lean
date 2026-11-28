@@ -791,4 +791,139 @@ theorem bridge_back (ag : Agree d lay) (rm : RulesMatch d lay rs th) (g : th.Goo
 
 end Rewrite
 
+section Clean
+
+/-- Every name of the term has a wire sort code and an argument below `2^64`. -/
+def Named {y : Syms} : Term (Sig y) → Prop
+  | .var _ => True
+  | .atom a => a % 8 ≤ 4 ∧ a / 8 < UInt64.size
+  | .free _ args => ∀ i, Named (args i)
+  | .comm _ a b | .ac _ a b => Named a ∧ Named b
+
+variable {d : Dictionary} {lay : Layout}
+
+/-- `embT` undoes `backT` on a term whose symbols are symbols of the dictionary
+and whose names are read by the decoder. -/
+theorem embT_backT (ag : Agree d lay) (t : Term (Sig lay.syms)) (ht : Tidy d lay t) (hn : Named t) :
+    embT d lay (backT d lay t) = t := by
+  induction t with
+  | var => rfl
+  | atom a =>
+    obtain ⟨h1, h2⟩ := hn
+    show Term.atom (embAtom d (backAtom d a)) = .atom a
+    unfold backAtom
+    rw [ite_eq_left h2, embAtom_name h2, MaudeVariants.atomSort, codeOfSort_sortOfCode h1]
+    congr 1
+    exact Nat.div_add_mod (a : Nat) 8
+  | free f args ih =>
+    simp only [Tidy] at ht
+    simp only [Named] at hn
+    obtain ⟨⟨g, ar⟩, hb⟩ := Option.isSome_iff_exists.mp ht.1
+    have hf : g.val.toNat = f := backFree_some hb
+    subst hf
+    rw [backT_free_some hb, embT_free (ag.arity g)]
+    congr 1
+    funext i
+    exact ih _ (ht.2 _) (hn _)
+  | comm f a b ha hb =>
+    simp only [Tidy] at ht
+    simp only [Named] at hn
+    obtain ⟨g, hg⟩ := Option.isSome_iff_exists.mp ht.1
+    have hf : g.val.toNat = f := backSym_some hg
+    subst hf
+    rw [backT_comm_some hg]
+    simp only [embT]
+    rw [ha ht.2.1 hn.1, hb ht.2.2 hn.2]
+  | ac f a b ha hb =>
+    simp only [Tidy] at ht
+    simp only [Named] at hn
+    obtain ⟨g, hg⟩ := Option.isSome_iff_exists.mp ht.1
+    have hf : g.val.toNat = f := backSym_some hg
+    subst hf
+    rw [backT_ac_some hg]
+    simp only [embT]
+    rw [ha ht.2.1 hn.1, hb ht.2.2 hn.2]
+
+private theorem getD_eval {s : Signature} {P : Term s → Prop} (ρ : Nat → Term s) (args : List (Dag s)) (i : Nat)
+    (hd : P Dag.dflt) (h : ∀ x ∈ args, P (Dag.eval ρ x)) : P ((args.map (Dag.eval ρ)).getD i Dag.dflt) := by
+  rw [List.getD_eq_getElem?_getD]
+  cases hget : (args.map (Dag.eval ρ))[i]? with
+  | none => exact hd
+  | some t =>
+    obtain ⟨x, hx, rfl⟩ := List.mem_map.mp (List.mem_of_getElem? hget)
+    exact h x hx
+
+private theorem tidy_fold {f : Nat} (hs : (backSym d 4 f).isSome) :
+    ∀ (t : Term (Sig lay.syms)) (ts : List (Term (Sig lay.syms))), (∀ x ∈ t :: ts, Tidy d lay x ∧ Named x) →
+      Tidy d lay (ACRepresentation.fold f t ts) ∧ Named (ACRepresentation.fold f t ts)
+  | t, [], h => h t List.mem_cons_self
+  | t, u :: us, h => by
+    have ht := h t List.mem_cons_self
+    have hr := tidy_fold hs u us (fun x hx => h x (List.mem_cons_of_mem _ hx))
+    simp only [ACRepresentation.fold, Tidy, Named]
+    exact ⟨⟨hs, ht.1, hr.1⟩, ht.2, hr.2⟩
+
+private theorem tidy_eval (ag : Agree d lay) {ρ : Nat → Term (Sig lay.syms)}
+    (hρ : ∀ k, Tidy d lay (ρ k) ∧ Named (ρ k)) (x : D lay.syms) (hc : cleanD lay x = true) :
+    Tidy d lay (Dag.eval ρ x) ∧ Named (Dag.eval ρ x) := by
+  induction x using Dag.induct' with
+  | var i => rw [Dag.eval_var]; exact hρ i
+  | atom a =>
+    rw [Dag.eval_atom]
+    simp only [cleanD, Bool.and_eq_true, decide_eq_true_eq] at hc
+    exact ⟨trivial, hc⟩
+  | free f args ih =>
+    simp only [cleanD, Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨⟨hw, hok⟩, _⟩, hall⟩ := hc
+    obtain ⟨hlt, hdecl⟩ := ag.free_ok f hw hok
+    have hs : backSym d 2 f = some ⟨f.toUInt64, hdecl⟩ := by
+      simp only [backSym, dite_eq_left (show f < UInt64.size ∧ _ from ⟨hlt, hdecl⟩)]
+    have ar : (Sig lay.syms).arity f = d.sig.arity (⟨f.toUInt64, hdecl⟩ : Symbol d.decls 2) := by
+      have := ag.arity ⟨f.toUInt64, hdecl⟩
+      simp only [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' hlt] at this
+      exact this
+    have each : ∀ y ∈ args, Tidy d lay (Dag.eval ρ y) ∧ Named (Dag.eval ρ y) := fun y hy =>
+      ih y hy (List.all_eq_true.mp hall ⟨y, hy⟩ (List.mem_attach _ _))
+    rw [Dag.eval_free]
+    simp only [Tidy, Named]
+    refine ⟨⟨by rw [backFree_of_backSym hs ar]; rfl, fun i => ?_⟩, fun i => ?_⟩
+    · exact getD_eval (P := fun t => Tidy d lay t) ρ args i trivial fun y hy => (each y hy).1
+    · exact getD_eval (P := fun t => Named t) ρ args i trivial fun y hy => (each y hy).2
+  | comm f a b ha hb =>
+    simp only [cleanD, Bool.and_eq_true] at hc
+    obtain ⟨⟨hok, hca⟩, hcb⟩ := hc
+    obtain ⟨hlt, hdecl⟩ := ag.comm_ok f hok
+    have hs : (backSym d 3 f).isSome := by
+      simp only [backSym, dite_eq_left (show f < UInt64.size ∧ _ from ⟨hlt, hdecl⟩)]; rfl
+    rw [Dag.eval_comm]
+    have ra := ha hca
+    have rb := hb hcb
+    simp only [Tidy, Named]
+    exact ⟨⟨hs, ra.1, rb.1⟩, ra.2, rb.2⟩
+  | ac f args ih =>
+    simp only [cleanD, Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨hok, _⟩, hall⟩ := hc
+    obtain ⟨hlt, hdecl⟩ := ag.ac_ok f hok
+    have hs : (backSym d 4 f).isSome := by
+      simp only [backSym, dite_eq_left (show f < UInt64.size ∧ _ from ⟨hlt, hdecl⟩)]; rfl
+    have each : ∀ y ∈ args, Tidy d lay (Dag.eval ρ y) ∧ Named (Dag.eval ρ y) := fun y hy =>
+      ih y hy (List.all_eq_true.mp hall ⟨y, hy⟩ (List.mem_attach _ _))
+    rw [Dag.eval_ac]
+    cases hm : args.map (Dag.eval ρ) with
+    | nil => exact ⟨trivial, trivial⟩
+    | cons t ts =>
+      refine tidy_fold hs t ts fun z hz => ?_
+      rw [← hm] at hz
+      obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hz
+      exact each y hy
+
+/-- On the values of clean dags at variables, `embT` undoes `backT`. -/
+theorem embT_backT_eval (ag : Agree d lay) {ρ : Nat → Term (MaudeVariants.Sig lay.syms)}
+    (hρ : ∀ k, ∃ v, ρ k = .var v) {x : MaudeVariants.D lay.syms} (hc : cleanD lay x = true) :
+    embT d lay (backT d lay (Dag.eval ρ x)) = Dag.eval ρ x := by
+  have h := tidy_eval (ρ := ρ) ag (fun k => by obtain ⟨v, hv⟩ := hρ k; rw [hv]; exact ⟨trivial, trivial⟩) x hc
+  exact embT_backT ag _ h.1 h.2
+
+end Clean
+
 end Tamarin.TheoryMaudeVariants
