@@ -3,6 +3,7 @@ import Tamarin.MaudeVariantsSearchProofs
 import Tamarin.MaudeVariantsClosure
 import Tamarin.TheoryFacts
 import Tamarin.MaudeVariantsNarrowProofs
+import Tamarin.TheoryMaudeVariantsProof
 
 /-!
 # The contract of Maude's variants of a check query (staged, not yet proved)
@@ -145,7 +146,21 @@ theorem answer_reply [Interrupt] {sig : Theory.Signature} {nodes : Array (Array 
       (CanonicalPresentation (ruleRoot (TableAmbient.liftRules rs)) →
         ∃ rows, VariantReply (ruleRoot (TableAmbient.liftRules rs)) q [] rows ∧ rows.length = members.length ∧
           ∀ pair ∈ members.zip rows, ∀ v, Observed q v → pair.2.subst.image v = pair.1.image v) := by
-  sorry
+  have products {s : Signature} (t : Term s) : SortedProducts t → ProductsSorted t := by
+    induction t with
+    | var => intro; trivial
+    | atom => intro; trivial
+    | free f args ih => intro h i; exact ih i (h i)
+    | comm f a b ha hb => intro h; exact ⟨ha h.1, hb h.2⟩
+    | ac f a b ha hb => intro h; exact ⟨h.1, ha h.2.1, hb h.2.2⟩
+  have narrowS : NarrowSpec := by
+    intro y th g coh idx inj fits fuel
+    obtain ⟨Ok, e, pres, each⟩ := narrow_spec g coh idx inj fits fuel
+    refine ⟨Ok, e, pres, fun c v kids c' ok good hn => ?_⟩
+    obtain ⟨desc, kidsGood⟩ := each c v kids c' ok ⟨good.1, good.2.1, good.2.2⟩ hn
+    exact ⟨fun δ hδ hn' hps hred => desc δ hδ hn' (products _ hps) hred,
+      fun k hk => ⟨(kidsGood k hk).term, (kidsGood k hk).subst, (kidsGood k hk).slots⟩⟩
+  exact answer_reply_of narrowS decoded h
 
 /-! ### The statements, from the two lemmas above
 

@@ -25,7 +25,7 @@ open Tamarin MaudeUnify MaudeVariants MaudeVariantsExport Rewriting MaudeOperati
   ReferenceVariantFrontier VariantJoin MaudeVariantsClosure
 
 /-- `embT` of a substitution. -/
-def embSubst (ag : TheoryMaudeVariants.Agree d lay) (σ : Substitution (TableAmbient.sig d)) :
+def embSubst {d : TotalUnifyWire.Dictionary} {lay : Layout} (ag : TheoryMaudeVariants.Agree d lay) (σ : Substitution (TableAmbient.sig d)) :
     Substitution (Sig lay.syms) where
   image v := embT d lay (σ.image v)
   support := σ.support

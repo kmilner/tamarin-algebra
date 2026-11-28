@@ -1,4 +1,5 @@
 import Tamarin.MaudeVariantsSearchProofs
+import Tamarin.MaudeVariantsNarrowRedex
 
 /-!
 # What one narrowing step is to establish
@@ -7,21 +8,13 @@ The statement of `TheoryMaudeVariants.narrow_spec`
 (`Tamarin.TheoryMaudeVariantsContract`) as a proposition (`NarrowSpec`), so
 that the proof of the contract of the Maude variants export can assume it
 before it is proved. The definitions are copies of those next to
-`narrow_spec`, which the contract module converts.
+`narrow_spec`, which the contract module converts; `SortedProducts` is that of
+`Tamarin.MaudeVariantsNarrowRedex`.
 -/
 namespace Tamarin.MaudeVariants
 open Tamarin MaudeUnify Rewriting
 
 variable {y : Syms}
-
-/-- Every AC product of the term has the sort of its operator
-(`TheoryMaudeVariants.ProductsSorted`). -/
-def SortedProducts {s : Signature} : Term s → Prop
-  | .var _ => True
-  | .atom _ => True
-  | .free _ args => ∀ i, SortedProducts (args i)
-  | .comm _ a b => SortedProducts a ∧ SortedProducts b
-  | .ac f a b => HasSort (.ac f a b) (s.acSort f) ∧ SortedProducts a ∧ SortedProducts b
 
 /-- A variant fit for narrowing (`TheoryMaudeVariants.GoodVariant`). -/
 def NarrowGood (v : Variant y) : Prop :=
