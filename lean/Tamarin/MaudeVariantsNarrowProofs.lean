@@ -76,4 +76,216 @@ theorem Variant.ok_spec {v : Variant y} (h : v.ok = true) :
     obtain ⟨i, hi, hc⟩ := this
     exact ⟨_, Array.getElem_mem hi, by simpa using hc⟩
 
+theorem ite_cases {α : Type} {P : Prop} [Decidable P] {a b c : α} (h : (if P then a else b) = c) :
+    (P ∧ a = c) ∨ (¬ P ∧ b = c) := by
+  by_cases hp : P
+  · simp only [hp, ↓reduceIte] at h; exact .inl ⟨hp, h⟩
+  · simp only [hp, ↓reduceIte] at h; exact .inr ⟨hp, h⟩
+
+/-- The child of a unifier of the filter whose bindings of the term's
+variables have those of an instance (`κ`) follows a rewrite step of the
+instance and keeps its bindings. -/
+theorem child_spec {th : Theory y} (g : th.Good) (fits : ∀ e ∈ th.eqs, ∀ j ∈ e.lhs.vars, j < e.sorts.size)
+    {fuel : Nat} {v : Variant y} (fo : FrameOk (Frame.of v)) (wf : v.term.Wf)
+    {δ : Nat → Term (Sig y)} (hδ : ∀ j, HasSort (δ j) (v.sortFn j))
+    (hn : ∀ d ∈ v.subst, Normal (ruleRoot th.rules) (Dag.eval δ d))
+    {u : Unifier y} (ug : UGood th (Frame.of v) u)
+    {κ : Nat → Term (Sig y)} (hκ : ∀ j, HasSort (κ j) (u.tup.sorts.getD j .msg))
+    (wit : ∀ p (hp : p < (Frame.of v).tv.size), p < (Frame.of v).nInt →
+      EquivB (Dag.eval κ (u.tup.items.getD p (.var 0))) (δ (Frame.of v).tv[p]))
+    {c : Option (Variant y)} (hc : child th fuel (Frame.of v) u = some c) :
+    ∃ k, c = some k ∧ k.ok = true ∧ ∃ t, StepModulo (ruleRoot th.rules) (Dag.eval δ v.term) t ∧
+      ∃ η : Nat → Term (Sig y), (∀ j, HasSort (η j) (k.sortFn j)) ∧ k.subst.size = v.subst.size ∧
+        (∀ j (hv : j < v.subst.size) (hk : j < k.subst.size), EquivB (Dag.eval δ v.subst[j]) (Dag.eval η k.subst[j])) ∧
+        Reduces (ruleRoot th.rules) t (Dag.eval η k.term) := by
+  have hfv : (Frame.of v).v = v := rfl
+  generalize Frame.of v = fr at fo ug wit hc hfv
+  subst hfv
+  obtain ⟨path, node, e, hat, he, so, cs_sound, hu⟩ := ug
+  generalize ha : u.ans = a at cs_sound hu
+  subst hu
+  have csub : ∀ k ∈ (Site.of fr path node).cs.toList, k ∈ fr.tv.toList := fun k hk =>
+    (fo.mem k).mpr (.inl (hat.vars_sub k ((so.mem k).mp hk)))
+  have csbelow : ∀ k ∈ (Site.of fr path node).cs.toList, k < fr.v.sorts.size := fun k hk => fo.below k (csub k hk)
+  have eo := Embedding.of_ok fo so.nodup csbelow
+  rw [← so.em] at eo
+  -- the sorts and items of the tuple
+  have tsorts : (Tuple.embed (Site.of fr path node).em a.tup).sorts = a.sorts ++ (Site.of fr path node).em.sorts := by
+    rw [Tuple.embed_sorts, cs_sound.tup, Tuple.make_sorts]
+  have hκc : ∀ o, o < a.sorts.size → HasSort (κ o) (a.sorts.getD o .msg) := by
+    intro o ho
+    have := hκ o
+    simp only [Site.unifier, tsorts, Array.getD_eq_getD_getElem?, Array.getElem?_append_left ho] at this ⊢
+    exact this
+  have hκo : ∀ p (hp : p < fr.tv.size), p < fr.nInt → HasSort (κ (a.sorts.size + p)) (fr.v.sortFn fr.tv[p]) := by
+    intro p hp hpn
+    have := hκ (a.sorts.size + p)
+    simp only [Site.unifier, tsorts, Array.getD_eq_getD_getElem?] at this
+    rwa [Array.getElem?_append_right (by omega), Nat.add_sub_cancel_left, eo.sorts_at p hp hpn,
+      Option.getD_some] at this
+  have msz : (Site.of fr path node).csorts.size = (Site.of fr path node).cs.size := by rw [so.csorts, Array.size_map]
+  -- the items of the tuple
+  have itemIn : ∀ p (hp : p < fr.tv.size), p < fr.nInt → ∀ i (hi : i < (Site.of fr path node).cs.size),
+      (Site.of fr path node).cs[i] = fr.tv[p] →
+      (Tuple.embed (Site.of fr path node).em a.tup).items.getD p (.var 0) = a.imgs.getD (e.sorts.size + i) (.var 0) := by
+    intro p hp hpn i hi heq
+    rw [Tuple.embed_items, Array.getD_eq_getD_getElem?, Array.getElem?_map, Array.getElem?_zipIdx,
+      eo.slot_in p hp hpn i (by rw [Array.getElem?_eq_getElem hi, heq])]
+    simp only [Option.map_some, Option.getD_some, Nat.zero_add]
+    rw [cs_sound.tup, Tuple.make_items, Array.getD_eq_getD_getElem?, Array.getElem?_extract,
+      Array.getD_eq_getD_getElem?]
+    have : i < min (e.sorts.size + (Site.of fr path node).csorts.size) a.imgs.size - e.sorts.size := by
+      rw [cs_sound.size, msz]; omega
+    simp only [this, ↓reduceIte]
+  have itemOut : ∀ p (hp : p < fr.tv.size), p < fr.nInt → fr.tv[p] ∉ (Site.of fr path node).cs.toList →
+      (Tuple.embed (Site.of fr path node).em a.tup).items.getD p (.var 0) = .var (a.sorts.size + p) := by
+    intro p hp hpn hout
+    rw [Tuple.embed_items, Array.getD_eq_getD_getElem?, Array.getElem?_map, Array.getElem?_zipIdx,
+      eo.slot_out p hp hpn hout]
+    simp only [Option.map_some, Option.getD_some, Nat.zero_add, cs_sound.tup, Tuple.make_sorts]
+  have witIn : ∀ i (hi : i < (Site.of fr path node).cs.size),
+      EquivB (Dag.eval κ (a.imgs.getD (e.sorts.size + i) (.var 0))) (δ (Site.of fr path node).cs[i]) := by
+    intro i hi
+    have hin : (Site.of fr path node).cs[i] ∈ fr.tv.toList := csub _ (Array.getElem_mem_toList hi)
+    obtain ⟨p, hp, hpe⟩ := List.getElem_of_mem hin
+    have hp' : p < fr.tv.size := by simpa using hp
+    have hpe' : fr.tv[p] = (Site.of fr path node).cs[i] := by simpa using hpe
+    have hpn : p < fr.nInt := by
+      obtain ⟨p', hp'n, hp'e⟩ := (fo.term fr.tv[p]).mp
+        (hat.vars_sub _ ((so.mem _).mp (by rw [hpe']; exact Array.getElem_mem_toList hi)))
+      have hp'l : p' < fr.tv.size := (Array.getElem?_eq_some_iff.mp hp'e).1
+      have : p' = p := (List.Nodup.getElem_inj fo.nodup (hi := by simpa using hp'l) (hj := hp)).mp
+        (by simpa using (Array.getElem?_eq_some_iff.mp hp'e).2)
+      omega
+    have w := wit p hp' hpn
+    simp only [Site.unifier] at w
+    rw [itemIn p hp' hpn i hi hpe'.symm, hpe'] at w
+    exact w
+  -- the lifted unifier
+  unfold child at hc
+  simp only [Interrupt.guard, Site.unifier] at hc
+  have ls := lift_spec (ne := e.sorts.size) fo so.nodup csub cs_sound.vars cs_sound.origin hκc hκo hδ
+  obtain ⟨η, hη, heImg, htsize, htImg⟩ := ls
+  have agree : ∀ k ∈ fr.tv.toList, EquivB (Dag.eval η ((lift fr e.sorts.size (Site.of fr path node).cs a).2.1.getD (fr.tvIdx.getD k 0) (.var 0))) (δ k) := by
+    intro k hk
+    obtain ⟨p, hp, rfl⟩ := List.getElem_of_mem hk
+    have hp' : p < fr.tv.size := by simpa using hp
+    simp only [Array.getElem_toList]
+    rw [fo.idx p hp']
+    by_cases hin : fr.tv[p] ∈ (Site.of fr path node).cs.toList
+    · obtain ⟨i, hi, hci⟩ := List.getElem_of_mem hin
+      have hi' : i < (Site.of fr path node).cs.size := by simpa using hi
+      have hci' : (Site.of fr path node).cs[i] = fr.tv[p] := by simpa using hci
+      have hpn : p < fr.nInt := by
+        obtain ⟨p', hp'n, hp'e⟩ := (fo.term fr.tv[p]).mp (hat.vars_sub _ ((so.mem _).mp hin))
+        have hp'l : p' < fr.tv.size := (Array.getElem?_eq_some_iff.mp hp'e).1
+        have : p' = p := (List.Nodup.getElem_inj fo.nodup (hi := by simpa using hp'l) (hj := hp)).mp
+          (by simpa using (Array.getElem?_eq_some_iff.mp hp'e).2)
+        omega
+      have hsz : e.sorts.size + i < a.imgs.size := by rw [cs_sound.size, msz]; omega
+      rw [(htImg p hp').1 i hi' hci' hsz]
+      have w := witIn i hi'
+      rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hsz, Option.getD_some, hci'] at w
+      exact w
+    · by_cases hpn : p < fr.nInt
+      · rw [(htImg p hp').2.1 hin hpn]
+        have w := wit p hp' hpn
+        simp only [Site.unifier] at w
+        rw [itemOut p hp' hpn hin, Dag.eval_var] at w
+        exact w
+      · rw [(htImg p hp').2.2 hin (by omega)]
+        exact .refl _
+  have agreeD : ∀ d ∈ fr.v.subst.toList ++ [fr.v.term], EquivB (Dag.eval δ d)
+      (Dag.eval η (subst (fun k => (lift fr e.sorts.size (Site.of fr path node).cs a).2.1.getD (fr.tvIdx.getD k 0) (.var 0)) d)) := by
+    intro d hd
+    rw [eval_subst]
+    refine Dag.eval_equiv d fun k hk => (agree k ((fo.mem k).mpr ?_)).symm
+    rcases List.mem_append.mp hd with hd | hd
+    · exact .inr ⟨d, hd, hk⟩
+    · simp only [List.mem_singleton] at hd; subst hd; exact .inl hk
+  rcases ite_cases hc with ⟨hred, -⟩ | ⟨-, hc⟩
+  · exfalso
+    obtain ⟨j, hj, hr⟩ := Array.any_eq_true.mp hred
+    rw [Array.getElem_map] at hr
+    apply reducibleC_sound g hr hη
+    rw [normal_equiv _ (eval_norm _ _ η _)]
+    have hj' : j < fr.v.subst.size := by simpa using hj
+    have := agreeD fr.v.subst[j] (List.mem_append_left _ (Array.getElem_mem_toList hj'))
+    exact (normal_equiv _ this).mp (hn _ (Array.getElem_mem hj'))
+  · obtain ⟨t, ht, hw⟩ := Option.bind_eq_some_iff.mp hc
+    rcases ite_cases hw with ⟨-, hw⟩ | ⟨hok, hw⟩
+    · cases hw
+    · simp only [Option.some.injEq] at hw
+      subst hw
+      refine ⟨_, rfl, by simpa [g.checked] using hok, ?_⟩
+      -- the instance of the equation
+      let out : Nat → Term (Sig y) := fun j => if j < a.sorts.size then κ j else .var ⟨j, .msg⟩
+      have hout : ∀ j, HasSort (out j) (a.sorts.getD j .msg) := by
+        intro j
+        by_cases h : j < a.sorts.size
+        · simp only [out, h, ↓reduceIte]; exact hκc j h
+        · simp only [out, h, ↓reduceIte]
+          rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none (by omega)]
+          exact .var _
+      have evout : ∀ i (h : i < a.imgs.size), Dag.eval out a.imgs[i] = Dag.eval κ a.imgs[i] := by
+        intro i h
+        apply Dag.eval_congr
+        intro j hj
+        simp [out, cs_sound.vars i h j hj]
+      obtain ⟨ρ, sol, agreeρ⟩ := cs_sound.sol out
+      let κ1 : Nat → Term (Sig y) := fun j =>
+        if h : j < e.sorts.size ∧ j < a.imgs.size then Dag.eval κ (a.imgs[j]'h.2) else .var ⟨j, e.vs j⟩
+      have hκ1 : ∀ j, HasSort (κ1 j) (e.vs j) := by
+        intro j
+        simp only [κ1]
+        split
+        · next h =>
+          have := cs_sound.sorted out hout j h.2
+          rw [evout j h.2] at this
+          unfold cSorts at this
+          rwa [List.getD_eq_getElem?_getD, List.getElem?_append_left (by simpa using h.1),
+            Array.getElem?_toList, ← Array.getD_eq_getD_getElem?] at this
+        · exact .var _
+      have imsz : a.imgs.size = e.sorts.size + (Site.of fr path node).cs.size := by rw [cs_sound.size, msz]
+      have lhs : EquivB (Dag.eval κ1 e.lhs) (Dag.eval δ node) := by
+        refine (Dag.eval_equiv e.lhs fun j hj => ?_).trans (sol.trans ?_)
+        · have hj1 := fits e he j hj
+          have hj2 : j < a.imgs.size := by omega
+          simp only [κ1, hj1, hj2, and_self, dite_true]
+          rw [← evout j hj2]
+          exact (agreeρ j hj2).symm
+        · obtain ⟨σ, hσe, hσ⟩ := so.slot
+          rw [hσe, eval_rename, eval_rename]
+          refine Dag.eval_equiv node fun x hx => ?_
+          obtain ⟨hlt, hcx⟩ := hσ x hx
+          have hsz : e.sorts.size + σ x < a.imgs.size := by omega
+          have := agreeρ (e.sorts.size + σ x) hsz
+          rw [Nat.add_comm (σ x)]
+          refine this.trans ?_
+          rw [evout _ hsz]
+          have w := witIn (σ x) hlt
+          rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hsz, Option.getD_some] at w
+          have hcx' : (Site.of fr path node).cs[σ x] = x := (Array.getElem?_eq_some_iff.mp hcx).2
+          rwa [hcx'] at w
+      have rhs : Dag.eval η (subst (fun j => (lift fr e.sorts.size (Site.of fr path node).cs a).1.getD j (.var 0)) e.rhs) =
+          Dag.eval κ1 e.rhs := by
+        rw [eval_subst]
+        apply Dag.eval_congr
+        intro j hj
+        have hj1 := fits e he j ((g.eqs e he).bound j hj)
+        have hj2 : j < a.imgs.size := by omega
+        rw [heImg j hj1 hj2]
+        simp only [κ1, hj1, hj2, and_self, dite_true]
+      have base : StepModulo (ruleRoot th.rules) (Dag.eval δ node)
+          (Dag.eval η (subst (fun j => (lift fr e.sorts.size (Site.of fr path node).cs a).1.getD j (.var 0)) e.rhs)) :=
+        ⟨_, _, lhs.symm, .root (eqn_root he (g.eqs e he) hκ1), by rw [rhs]; exact .refl _⟩
+      have step := rebuild_step hat wf base (θ := fun k =>
+          (lift fr e.sorts.size (Site.of fr path node).cs a).2.1.getD (fr.tvIdx.getD k 0) (.var 0))
+        (fun j hj => agree j ((fo.mem j).mpr (.inl hj)))
+      rw [so.path] at ht
+      have red := rebuildNf_sound g hη _ _ fuel _ path fr.v.term t ht
+      refine ⟨_, step, η, hη, by simp, fun j hv hk => ?_, red⟩
+      simp only [Array.getElem_map]
+      exact (agreeD _ (List.mem_append_left _ (Array.getElem_mem_toList hv))).trans (eval_norm _ _ η _).symm
+
 end Tamarin.MaudeVariants
