@@ -406,30 +406,257 @@ theorem foldl_push_spec {α β M : Type} (P : M → Prop) (Q : α → β → Pro
       · exact ⟨b, keep b (by simp), hq⟩
       · exact all z hz
 
-theorem foldl_found {th : Theory y} (g : th.Good) {vs : Nat → SortId} :
+theorem foldl_push_spec' {α β M : Type} (P : M → Prop) (Q : α → β → Prop) {F : Array β × M → α → Array β × M}
+    {L : List α} {out : Array β} {m : M} {res : Array β × M} (h : L.foldl F (out, m) = res) (hm : P m)
+    (step : ∀ x ∈ L, ∀ out m, P m → ∃ b, (F (out, m) x).1 = out.push b ∧ P (F (out, m) x).2 ∧ Q x b) :
+    P res.2 ∧ (∀ b ∈ res.1.toList, b ∈ out.toList ∨ ∃ x ∈ L, Q x b) ∧ ∀ x ∈ L, ∃ b ∈ res.1.toList, Q x b := by
+  obtain ⟨p, -, src, all⟩ := foldl_push_spec P Q F L out m hm step
+  rw [h] at p src all
+  exact ⟨p, src, all⟩
+
+theorem foldl_found {th : Theory y} (g : th.Good) {vs : Nat → SortId}
+    (G : Bool × Std.HashMap (RKey y) Bool → D y → Bool × Std.HashMap (RKey y) Bool)
+    (hG : ∀ f m d, G (f, m) d = if f then (f, m) else reducibleMemo th vs d m) :
     ∀ (ds : List (D y)) (found : Bool) (memo : Std.HashMap (RKey y) Bool), MemoOk th memo →
-      MemoOk th (ds.foldl (fun (acc : Bool × Std.HashMap (RKey y) Bool) (d : D y) =>
-        match acc with | (found, memo) => if found then (found, memo) else reducibleMemo th vs d memo) (found, memo)).2 ∧
-      ((ds.foldl (fun (acc : Bool × Std.HashMap (RKey y) Bool) (d : D y) =>
-        match acc with | (found, memo) => if found then (found, memo) else reducibleMemo th vs d memo) (found, memo)).1 = true →
+      MemoOk th (ds.foldl G (found, memo)).2 ∧
+      ((ds.foldl G (found, memo)).1 = true →
       found = true ∨ ∃ d ∈ ds, ∀ τ : Nat → Term (Sig y), (∀ j, HasSort (τ j) (vs j)) →
         ¬ Normal (ruleRoot th.rules) (Dag.eval τ d))
   | [], found, memo, hm => ⟨hm, fun h => .inl h⟩
   | d :: ds, found, memo, hm => by
-    simp only [List.foldl_cons]
+    simp only [List.foldl_cons, hG]
     cases found with
     | true =>
       simp only [ite_true]
-      exact ⟨(foldl_found g ds true memo hm).1, fun _ => .inl trivial⟩
+      exact ⟨(foldl_found g G hG ds true memo hm).1, fun _ => .inl trivial⟩
     | false =>
       simp only [Bool.false_eq_true, ite_false]
       obtain ⟨m1, r1⟩ := reducibleMemo_spec (vs := vs) (t := d) g hm
       have e : reducibleMemo th vs d memo = ((reducibleMemo th vs d memo).1, (reducibleMemo th vs d memo).2) := rfl
       rw [e]
-      obtain ⟨m2, r2⟩ := foldl_found g ds _ _ m1
+      obtain ⟨m2, r2⟩ := foldl_found g G hG ds _ _ m1
       refine ⟨m2, fun h => .inr ?_⟩
       rcases r2 h with h1 | ⟨d', hd', bad⟩
       · exact ⟨d, List.mem_cons_self, r1 h1⟩
       · exact ⟨d', List.mem_cons_of_mem _ hd', bad⟩
+
+theorem foldl_found' {th : Theory y} (g : th.Good)
+    {G : Bool × Std.HashMap (RKey y) Bool → D y → Bool × Std.HashMap (RKey y) Bool}
+    {l : List (D y)} {mm memo1 : Std.HashMap (RKey y) Bool} {dropped : Bool} (hmm : MemoOk th mm)
+    (heq : l.foldl G (false, mm) = (dropped, memo1)) (vs : Nat → SortId)
+    (hG : ∀ f m d, G (f, m) d = if f then (f, m) else reducibleMemo th vs d m) :
+    MemoOk th memo1 ∧ (dropped = true → ∃ d ∈ l, ∀ τ : Nat → Term (Sig y), (∀ j, HasSort (τ j) (vs j)) →
+        ¬ Normal (ruleRoot th.rules) (Dag.eval τ d)) := by
+  have := foldl_found g G hG l false mm hmm
+  rw [heq] at this
+  exact ⟨this.1, fun h => (this.2 h).resolve_left (by simp)⟩
+
+theorem finishFree_free {r : Ranks (Sig y)} {k n : Nat} {st : MaudeUnify.St (Sig y)} {a : Answer (Sig y)}
+    {free : Array Nat} (h : finishFree r k n st = .ok (some (a, free))) : free.size = a.sorts.length := by
+  unfold finishFree at h
+  split at h
+  · cases h
+  · split at h <;> cases h
+  · split at h
+    · cases h
+    · dsimp only at h
+      split at h
+      · cases h
+      · simp only [Res.ok.injEq, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        simp
+
+theorem unifyFree_free {r : Ranks (Sig y)} {k : Nat} {sorts : List SortId} {eqs : List (D y × D y)}
+    {L : List (Answer (Sig y) × Array Nat)} (h : unifyFree r k sorts eqs = .ok L) :
+    ∀ x ∈ L, x.2.size = x.1.sorts.length := by
+  intro x hx
+  unfold unifyFree at h
+  split at h
+  · cases h
+  · simp only [Res.ok.injEq] at h; subst h; cases hx
+  · cases hr : MaudeUnify.run r k _ with
+    | ok Ls =>
+      rw [hr] at h
+      simp only [Res.bind] at h
+      obtain ⟨st2, -, bs, hb, hxb⟩ := concatMap_ok_mem _ Ls L h x hx
+      cases hf : finishFree r k sorts.length st2 with
+      | ok o =>
+        rw [hf] at hb
+        simp only [Res.map, Res.ok.injEq] at hb
+        subst hb
+        cases o with
+        | none => cases hxb
+        | some p =>
+          simp only [Option.toList_some, List.mem_singleton] at hxb
+          subst hxb
+          exact finishFree_free hf
+      | fail => rw [hf] at hb; cases hb
+      | gaveUp => rw [hf] at hb; cases hb
+    | fail => rw [hr] at h; cases h
+    | gaveUp => rw [hr] at h; cases h
+
+theorem norm_images (r : Ranks (Sig y)) (so : Nat → Option SortId) (raw : Array (D y)) (ne m : Nat)
+    (hsz : raw.size = ne + m) :
+    (raw.extract 0 ne).map (norm r so) ++ (raw.extract ne (ne + m)).map (norm r so) = raw.map (norm r so) := by
+  rw [Array.map_extract, Array.map_extract, Array.extract_append_extract, Nat.min_eq_left (Nat.zero_le _),
+    Nat.max_eq_right (Nat.le_add_right _ _)]
+  rw [Array.extract_eq_self_iff]
+  right; simp [hsz]
+
+/-- The answers of a canonical problem that `canonical` returns are complete,
+the kept ones sound, and the memo stays sound. -/
+theorem canonical_spec {th : Theory y} (g : th.Good) {fuel : Nat} {e : Eqn y} (he : e ∈ th.eqs)
+    (fitl : ∀ j ∈ e.lhs.vars, j < e.sorts.size) {node : D y} (wfn : node.Wf) {ranks : Array Nat}
+    {csorts : Array SortId} (fitn : ∀ j ∈ node.vars, j < csorts.size) {memo : Std.HashMap (RKey y) Bool}
+    (hm : MemoOk th memo) {answers : Array (CAnswer y)} {memo' : Std.HashMap (RKey y) Bool}
+    (h : canonical th fuel e (rename (· + e.sorts.size) node) ranks csorts memo = some (answers, memo')) :
+    MemoOk th memo' ∧ CSpec th e node csorts answers := by
+  have len : (cSorts e csorts).length = e.sorts.size + csorts.size := by simp [cSorts]
+  have fit : ∀ p ∈ [(e.lhs, rename (· + e.sorts.size) node)],
+      p.1.Fit (e.sorts.toList ++ csorts.toList).length ∧ p.2.Fit (e.sorts.toList ++ csorts.toList).length := by
+    intro p hp
+    simp only [List.mem_singleton] at hp
+    subst hp
+    refine ⟨⟨(g.eqs e he).lhs, fun j hj => by simp; have := fitl j hj; omega⟩,
+      ⟨rename_wf _ node wfn, fun j hj => ?_⟩⟩
+    obtain ⟨i, hi, rfl⟩ := (mem_vars_rename _ node j).mp hj
+    have := fitn i hi
+    simp; omega
+  unfold canonical at h
+  dsimp only at h
+  split at h
+  · cases h
+  · next hu =>
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    refine ⟨hm, fun ρ hρ sol => ?_, fun a ha => by simp at ha⟩
+    have c := unify_complete (th.rt.ranks (narrowName e.names ranks e.sorts.size csorts.size)) fuel
+      (e.sorts.toList ++ csorts.toList) _ fit ρ (by simpa using sol) (fun i hi => by
+        have := hρ i (by simpa using hi)
+        unfold cSorts at this
+        rwa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some] at this)
+    rw [← unifyFree_map _ _ _ _ fit, hu] at c
+    exact c.elim
+  · next L hu =>
+    simp only [Option.some.injEq] at h
+    have hU : MaudeUnify.unify (th.rt.ranks (narrowName e.names ranks e.sorts.size csorts.size)) fuel
+        (e.sorts.toList ++ csorts.toList) [(e.lhs, rename (· + e.sorts.size) node)] = .ok (L.map Prod.fst) := by
+      rw [← unifyFree_map _ _ _ _ fit, hu]; rfl
+    have hfree := unifyFree_free hu
+    let Q : Answer (Sig y) × Array Nat → CAnswer y → Prop := fun x ca =>
+      (ca.dropped = false → CSound e node csorts ca) ∧
+      ((ca.dropped = true ∧ ∃ i, i < csorts.size ∧ ∀ τ : Nat → Term (Sig y), (∀ j, HasSort (τ j) (x.1.sortAt j)) →
+          ¬ Normal (ruleRoot th.rules) (Dag.eval τ (x.1.image (e.sorts.size + i)))) ∨
+        (ca.dropped = false ∧ ca.imgs.size = e.sorts.size + csorts.size ∧ (∀ j, ca.sorts.getD j .msg = x.1.sortAt j) ∧
+          ∀ i (hi : i < ca.imgs.size), ∀ δ' : Nat → Term (Sig y),
+            EquivB (Dag.eval δ' (x.1.image i)) (Dag.eval δ' ca.imgs[i])))
+    obtain ⟨pm, src, all⟩ := foldl_push_spec' (MemoOk th) Q h hm (by
+      rintro ⟨a, free⟩ hx out mm hmm
+      obtain ⟨us1, us2, us3, us4, us5⟩ := unify_sound _ fuel _ _ fit hU (ans := a)
+        (List.mem_map_of_mem (f := Prod.fst) hx)
+      have hf : free.size = a.sorts.length := hfree _ hx
+      have rawsz : a.images.toArray.size = e.sorts.size + csorts.size := by simp [us3]
+      have img : ∀ i (hi : i < a.images.toArray.size), a.images.toArray[i] = a.image i := by
+        intro i hi
+        simp [Answer.image, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simpa using hi)]
+      have sortAt : ∀ j, a.sorts.toArray.getD j .msg = a.sortAt j := by
+        intro j; simp [Answer.sortAt, Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD]
+      have iS : ∀ i, i < e.sorts.size + csorts.size → i < (e.sorts.toList ++ csorts.toList).length := by
+        intro i hi; simpa using hi
+      dsimp only
+      have heq := (rfl : (Array.foldl (fun (x : Bool × Std.HashMap (RKey y) Bool) d =>
+          if x.fst = true then (x.fst, x.snd)
+          else reducibleMemo th (fun j => a.sorts.toArray.getD j SortId.msg) d x.snd)
+        (false, mm) (Array.map (norm th.rt.vranks fun j => a.sorts.toArray[j]?)
+          (a.images.toArray.extract e.sorts.size (e.sorts.size + csorts.size)))) = _)
+      rw [← Array.foldl_toList] at heq
+      obtain ⟨mo, fo⟩ := foldl_found' g hmm heq (fun j => a.sorts.toArray.getD j .msg) (fun _ _ _ => rfl)
+      rw [Array.foldl_toList] at mo fo
+      split
+      · next hd =>
+        refine ⟨_, rfl, mo, fun h => absurd (hd.symm.trans h) (by simp), .inl ⟨hd, ?_⟩⟩
+        obtain ⟨d, hd', bad⟩ := fo hd
+        rw [Array.toList_map, List.mem_map] at hd'
+        obtain ⟨b, hb, rfl⟩ := hd'
+        obtain ⟨i, hbi⟩ := List.mem_iff_getElem?.mp hb
+        rw [Array.getElem?_toList, Array.getElem?_extract] at hbi
+        split at hbi
+        · next hi =>
+          have hb' : a.image (e.sorts.size + i) = b := by
+            simp only [Answer.image, List.getD_eq_getElem?_getD]
+            rw [← List.getElem?_toArray, hbi]; rfl
+          refine ⟨i, by rw [rawsz] at hi; omega, fun τ hτ normal => bad τ (fun j => by rw [sortAt]; exact hτ j) ?_⟩
+          rw [normal_equiv _ (eval_norm _ _ τ b), ← hb']
+          exact normal
+        · cases hbi
+      · next hd =>
+        have hd : (Array.foldl (fun (x : Bool × Std.HashMap (RKey y) Bool) d =>
+            if x.fst = true then (x.fst, x.snd)
+            else reducibleMemo th (fun j => a.sorts.toArray.getD j SortId.msg) d x.snd)
+          (false, mm) (Array.map (norm th.rt.vranks fun j => a.sorts.toArray[j]?)
+            (a.images.toArray.extract e.sorts.size (e.sorts.size + csorts.size)))).fst = false := by simpa using hd
+        have imgs := norm_images th.rt.vranks (fun j => a.sorts.toArray[j]?) a.images.toArray e.sorts.size
+          csorts.size rawsz
+        have get : ∀ i (hi : i < a.images.toArray.size),
+            (a.images.toArray.map (norm th.rt.vranks fun j => a.sorts.toArray[j]?))[i]'(by simpa using hi) =
+              norm th.rt.vranks (fun j => a.sorts.toArray[j]?) (a.image i) := by
+          intro i hi; rw [Array.getElem_map, img i hi]
+        refine ⟨_, rfl, mo, fun _ => ?_, .inr ⟨hd, ?_, fun j => sortAt j, ?_⟩⟩
+        · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · simp only; rw [imgs]; simp [us3]
+          · intro i hi
+            simp only at hi ⊢
+            simp only [imgs] at hi ⊢
+            rw [get i (by simpa using hi)]
+            exact norm_wf _ _ _ (us5 i (iS i (by simpa [us3] using hi)))
+          · intro i hi j hj
+            simp only at hi hj ⊢
+            simp only [imgs] at hi hj
+            rw [get i (by simpa using hi)] at hj
+            have := us4 i (iS i (by simpa [us3] using hi)) j (mem_vars_norm _ _ _ hj)
+            simpa using this
+          · simp [hf]
+          · intro out
+            obtain ⟨ρ, sol, agree⟩ := us1 out
+            refine ⟨ρ, by simpa using sol, fun i hi => ?_⟩
+            simp only at hi ⊢
+            simp only [imgs] at hi ⊢
+            rw [get i (by simpa using hi)]
+            exact (agree i (iS i (by simpa [us3] using hi))).trans (eval_norm _ _ out _).symm
+          · intro out hout i hi
+            simp only at hi ⊢
+            simp only [imgs] at hi ⊢
+            rw [get i (by simpa using hi)]
+            have hi' := iS i (by simpa [us3] using hi)
+            have := us2 out (fun j => by rw [← sortAt]; exact hout j) i hi'
+            refine FinishProofs.hasSort_equiv (eval_norm _ _ out _).symm ?_
+            unfold cSorts
+            rwa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi', Option.getD_some]
+          · simp only
+            rw [imgs, ← Array.map_extract]
+        · simp only; rw [imgs]; simp [us3]
+        · intro i hi δ'
+          simp only at hi ⊢
+          simp only [imgs] at hi ⊢
+          rw [get i (by simpa using hi)]
+          exact (eval_norm _ _ δ' _).symm)
+    refine ⟨pm, fun ρ hρ sol => ?_, fun ca hca hd => ?_⟩
+    · have c := unify_complete (th.rt.ranks (narrowName e.names ranks e.sorts.size csorts.size)) fuel
+        (e.sorts.toList ++ csorts.toList) _ fit ρ (by simpa using sol) (fun i hi => by
+          have := hρ i (by simpa using hi)
+          unfold cSorts at this
+          rwa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some] at this)
+      rw [hU] at c
+      obtain ⟨ans, hans, δ', hδ', inst⟩ := c
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hans
+      obtain ⟨ca, hca, q⟩ := all x hx
+      rcases q.2 with ⟨-, i, hi, bad⟩ | ⟨hd, hsz, hs, heqv⟩
+      · exact .inl ⟨e.sorts.size + i, by omega, by omega, fun normal =>
+          bad δ' hδ' ((normal_equiv _ (inst (e.sorts.size + i) (by simp; omega))).mp normal)⟩
+      · exact .inr ⟨ca, hca, hd, δ', fun j => by rw [hs]; exact hδ' j,
+          fun i hi => (inst i (by simp; omega)).trans (heqv i hi δ')⟩
+    · rcases src ca hca with h | ⟨x, -, q⟩
+      · simp at h
+      · exact q.1 hd
 
 end Tamarin.MaudeVariants
