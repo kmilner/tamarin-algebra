@@ -120,18 +120,16 @@ theorem narrow_spec [Interrupt] {th : Theory y} (g : th.Good) (coh : Coherent th
 
 end
 
-/-- **To prove.** A reply of `answer` on decoded observations is a family the
-check decodes to the members of a complete set of variants. The proof: the
-checks of `answer` give a good, coherent theory whose rules are, both ways,
-instances of the rules of the table, a well-sorted query and a search whose
-retained variants were narrowed and listed (`search_spec`, with
-`narrow_spec`); in the signature of the generator the listed variants are
-then closed by descent (`MaudeVariantsClosure.Closed`) for the rules of the
-theory, and through the embedding of the signature of the table into it, for
-the lifted rules of the table and the observations; the rows of the reply
-decode to the bindings of the listed variants, and the decoded table and
-observations are those of the call without the reply's rows; the checked
-normality of the members and `MaudeVariantsClosure.reply` conclude. -/
+/-- A reply of `answer` on decoded observations is a family the check decodes
+to the members of a complete set of variants (`answer_reply_of` in
+`Tamarin.TheoryMaudeVariantsProof`, given `narrow_spec`). Where `fits` failed
+the variant check accepted the family and its acceptance theorem concludes;
+otherwise the listed variants reach and descend in the signature of the
+generator (`gen_reach`, from `search_spec` and `narrow_spec`), the bridge
+between the table's signature and the generator's carries that to a family
+closed by descent over the table (`MaudeVariantsTransport.closed`), whose
+members are the decoded family (`members_roundtrip`), and
+`MaudeVariantsClosure.reply` concludes. -/
 theorem answer_reply [Interrupt] {sig : Theory.Signature} {nodes : Array (Array UInt64)} {rules : Array UInt64}
     {extra : Array (Array UInt64)} {roots : Array UInt64} {w : Array (Array UInt64)} {fuel : Nat}
     {module : Array (Array UInt64)} {sides : Array UInt64} {d rs q}
