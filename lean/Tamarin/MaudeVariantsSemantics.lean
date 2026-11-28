@@ -673,7 +673,7 @@ def topRes (e : Eqn y) (σ : Sb y) (rest : List (D y)) (t : D y) : D y :=
 
 /-- A checked match at the top of `t` is a rewrite step of the theory, to the
 instance of the right side with the arguments left over. -/
-theorem top_step {th : Theory y} (g : th.Good) {e : Eqn y} (he : e ∈ th.eqs) {vs : Nat → SortId}
+theorem top_step [Interrupt] {th : Theory y} (g : th.Good) {e : Eqn y} (he : e ∈ th.eqs) {vs : Nat → SortId}
     {σ : Sb y} {rest : List (D y)} {t : D y} (h : topIs th vs e σ rest t = true)
     {ρ : Nat → Term (Sig y)} (hρ : ∀ j, HasSort (ρ j) (vs j)) :
     StepModulo (ruleRoot th.rules) (Dag.eval ρ t) (Dag.eval ρ (topRes e σ rest t)) := by
@@ -732,7 +732,7 @@ theorem top_step {th : Theory y} (g : th.Good) {e : Eqn y} (he : e ∈ th.eqs) {
     | free => exact plain rfl rfl
     | comm => exact plain rfl rfl
 
-theorem rewriteTop_sound {th : Theory y} (g : th.Good) {vs : Nat → SortId} {t u : D y}
+theorem rewriteTop_sound [Interrupt] {th : Theory y} (g : th.Good) {vs : Nat → SortId} {t u : D y}
     (h : rewriteTop th vs t = some u) {ρ : Nat → Term (Sig y)} (hρ : ∀ j, HasSort (ρ j) (vs j)) :
     StepModulo (ruleRoot th.rules) (Dag.eval ρ t) (Dag.eval ρ u) := by
   unfold rewriteTop at h
@@ -743,5 +743,178 @@ theorem rewriteTop_sound {th : Theory y} (g : th.Good) {vs : Nat → SortId} {t 
   obtain ⟨a, b, ha, hs, hb⟩ := top_step g (g.at_mem _ e he) hc hρ
   refine ⟨a, b, ha, hs, hb.trans ?_⟩
   exact (eval_norm _ _ ρ _).symm
+
+/-! ### Reducibility and reduction -/
+
+theorem wfD_sound (d : D y) : wfD d = true → d.Wf := by
+  induction d using Dag.induct' with
+  | var => intro; simp [Dag.Wf]
+  | atom => intro; simp [Dag.Wf]
+  | free f args ih =>
+    intro h
+    simp only [Dag.Wf]
+    rw [wfD] at h
+    simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
+    refine ⟨h.1, fun d hd => ih d hd (h.2 ⟨d, hd⟩ (List.mem_attach _ _))⟩
+  | comm f a b ia ib =>
+    intro h
+    simp only [Dag.Wf]
+    rw [wfD] at h
+    simp only [Bool.and_eq_true] at h
+    exact ⟨ia h.1, ib h.2⟩
+  | ac f args ih =>
+    intro h
+    simp only [Dag.Wf]
+    rw [wfD] at h
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
+    exact ⟨h.1, fun d hd => ih d hd (h.2 ⟨d, hd⟩ (List.mem_attach _ _))⟩
+
+theorem not_normal_product {R : Root (Sig y)} (f : (Sig y).ACSym) {t : Term (Sig y)} (hn : ¬ Normal R t) :
+    ∀ (ts : List (Term (Sig y))), t ∈ ts → ¬ Normal R (Dag.product f ts)
+  | [], h => absurd h List.not_mem_nil
+  | [u], h => by
+    rw [List.mem_singleton.mp h] at hn
+    exact hn
+  | u :: v :: vs, h => by
+    rw [Dag.product_cons_cons]
+    intro normal
+    rcases List.mem_cons.mp h with rfl | h
+    · exact hn (normal_ac_children f normal).1
+    · exact not_normal_product f hn (v :: vs) h (normal_ac_children f normal).2
+
+theorem reducibleTop_sound [Interrupt] {th : Theory y} (g : th.Good) {vs : Nat → SortId} {t : D y}
+    (h : reducibleTop th vs t = true) {ρ : Nat → Term (Sig y)} (hρ : ∀ j, HasSort (ρ j) (vs j)) :
+    ¬ Normal (ruleRoot th.rules) (Dag.eval ρ t) := by
+  unfold reducibleTop at h
+  obtain ⟨e, he, hit⟩ := Array.any_eq_true'.mp h
+  split at hit
+  · next σ rest _ =>
+    simp only [checkTop, g.checked, Bool.not_true, Bool.false_or] at hit
+    exact fun normal => normal _ (top_step g (g.at_mem _ e he) hit hρ)
+  · cases hit
+
+theorem reducible_sound [Interrupt] {th : Theory y} (g : th.Good) {vs : Nat → SortId} {ρ : Nat → Term (Sig y)}
+    (hρ : ∀ j, HasSort (ρ j) (vs j)) (t : D y) :
+    reducible th vs t = true → t.Wf → ¬ Normal (ruleRoot th.rules) (Dag.eval ρ t) := by
+  induction t using Dag.induct' with
+  | var => intro h; simp [reducible] at h
+  | atom => intro h; simp [reducible] at h
+  | free f args ih =>
+    intro h wf
+    simp only [Dag.Wf] at wf
+    rw [reducible] at h
+    simp only [Bool.or_eq_true, List.any_eq_true] at h
+    rcases h with ⟨⟨d, hd⟩, _, hit⟩ | top
+    · intro normal
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hd
+      have arity : i < (Sig y).arity f := by
+        show i < (y.free.getD f (#[], .msg)).1.size
+        rw [← wf.1]; exact hi
+      rw [Dag.eval_free] at normal
+      have child := normal_free_child f _ normal ⟨i, arity⟩
+      simp only [Dag.getD_map_eval ρ args i hi] at child
+      exact ih _ hd hit (wf.2 _ hd) child
+    · exact reducibleTop_sound g top hρ
+  | comm f a b ia ib =>
+    intro h wf
+    simp only [Dag.Wf] at wf
+    rw [reducible] at h
+    simp only [Bool.or_eq_true] at h
+    rw [Dag.eval_comm]
+    rcases h with (ha | hb) | top
+    · exact fun normal => ia ha wf.1 (normal_comm_children f normal).1
+    · exact fun normal => ib hb wf.2 (normal_comm_children f normal).2
+    · have := reducibleTop_sound g top hρ (t := .comm f a b)
+      rwa [Dag.eval_comm] at this
+  | ac f args ih =>
+    intro h wf
+    simp only [Dag.Wf] at wf
+    rw [reducible] at h
+    simp only [Bool.or_eq_true, List.any_eq_true] at h
+    rcases h with ⟨⟨d, hd⟩, _, hit⟩ | top
+    · rw [Dag.eval_ac]
+      exact not_normal_product f (ih d hd hit (wf.2 d hd)) _ (List.mem_map_of_mem hd)
+    · exact reducibleTop_sound g top hρ
+
+theorem reducibleC_sound [Interrupt] {th : Theory y} (g : th.Good) {vs : Nat → SortId} {t : D y}
+    (h : reducibleC th vs t = true) {ρ : Nat → Term (Sig y)} (hρ : ∀ j, HasSort (ρ j) (vs j)) :
+    ¬ Normal (ruleRoot th.rules) (Dag.eval ρ t) := by
+  unfold reducibleC at h
+  simp only [g.checked, Bool.not_true, Bool.false_or, Bool.and_eq_true] at h
+  exact reducible_sound g hρ t h.1 (wfD_sound t h.2)
+
+theorem mapM_both {α β : Type} {g : α → Option β} :
+    ∀ {l : List α} {l' : List β}, l.mapM g = some l' → Both (fun a b => g a = some b) l l'
+  | [], l', h => by
+    simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h
+    subst h; exact .nil
+  | a :: l, l', h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨b, hb, rest, hr, rfl⟩ := h
+    exact .cons hb (mapM_both hr)
+
+theorem reduces_product {R : Root (Sig y)} (f : (Sig y).ACSym) {xs ys : List (Term (Sig y))}
+    (h : Both (Reduces R) xs ys) : Reduces R (Dag.product f xs) (Dag.product f ys) := by
+  induction h with
+  | nil => exact .basis (.refl _)
+  | @cons a b as bs hab rest ih =>
+    cases rest with
+    | nil => exact hab
+    | cons hcd rest' =>
+      rw [Dag.product_cons _ (List.cons_ne_nil _ _), Dag.product_cons _ (List.cons_ne_nil _ _)]
+      exact .ac f hab ih
+
+theorem reduces_free {R : Root (Sig y)} {f : (Sig y).FreeSym} {xs ys : List (Term (Sig y))}
+    (h : Both (Reduces R) xs ys) :
+    Reduces R (.free f fun i => xs.getD i.val Dag.dflt) (.free f fun i => ys.getD i.val Dag.dflt) := by
+  apply Reduces.free
+  intro i
+  simp only [List.getD_eq_getElem?_getD]
+  by_cases hi : i.val < xs.length
+  · rw [List.getElem?_eq_getElem hi, List.getElem?_eq_getElem (h.length ▸ hi)]
+    exact h.get _ hi (h.length ▸ hi)
+  · rw [List.getElem?_eq_none (Nat.le_of_not_lt hi), List.getElem?_eq_none (h.length ▸ Nat.le_of_not_lt hi)]
+    exact .basis (.refl _)
+
+/-- The reductions of the generator follow rewrite steps of its theory. -/
+theorem nf_sound [Interrupt] {th : Theory y} (g : th.Good) {vs : Nat → SortId} {ρ : Nat → Term (Sig y)}
+    (hρ : ∀ j, HasSort (ρ j) (vs j)) :
+    ∀ n t u, nf th vs n t = some u → Reduces (ruleRoot th.rules) (Dag.eval ρ t) (Dag.eval ρ u) := by
+  intro n
+  induction n with
+  | zero => intro t u h; simp [nf] at h
+  | succ n ih =>
+    intro t u h
+    rw [nf] at h
+    simp only [Interrupt.guard] at h
+    obtain ⟨t', hin, hrest⟩ := Option.bind_eq_some_iff.mp h
+    have inner : Reduces (ruleRoot th.rules) (Dag.eval ρ t) (Dag.eval ρ t') := by
+      cases t with
+      | free f args =>
+        obtain ⟨as, has, rfl⟩ := Option.map_eq_some_iff.mp hin
+        rw [Dag.eval_free, Dag.eval_free]
+        exact reduces_free ((mapM_both has).map (f := Dag.eval ρ) (g := Dag.eval ρ) fun a b e => ih a b e)
+      | comm f a b =>
+        simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hin
+        obtain ⟨a', ha, b', hb, rfl⟩ := hin
+        refine .trans ?_ (.basis (Dag.eval_mkComm _ _ ρ f a' b').symm)
+        rw [Dag.eval_comm, Dag.eval_comm]
+        exact .comm f (ih a a' ha) (ih b b' hb)
+      | ac f args =>
+        obtain ⟨as, has, rfl⟩ := Option.map_eq_some_iff.mp hin
+        refine .trans ?_ (.basis (Dag.eval_normAC _ _ ρ f as).symm)
+        rw [Dag.eval_ac, Dag.eval_ac]
+        exact reduces_product f ((mapM_both has).map (f := Dag.eval ρ) (g := Dag.eval ρ) fun a b e => ih a b e)
+      | var i => cases hin; exact .basis (.refl _)
+      | atom a => cases hin; exact .basis (.refl _)
+    split at hrest
+    · next u' hu =>
+      have step : Reduces (ruleRoot th.rules) (Dag.eval ρ t') (Dag.eval ρ u') :=
+        .step (rewriteTop_sound g hu hρ)
+      have later : Reduces (ruleRoot th.rules) (Dag.eval ρ u') (Dag.eval ρ u) := ih u' u hrest
+      exact Reduces.trans inner (Reduces.trans step later)
+    · cases hrest
+      exact inner
 
 end Tamarin.MaudeVariants
