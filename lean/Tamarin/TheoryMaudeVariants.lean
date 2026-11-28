@@ -224,6 +224,10 @@ def answer (sig : Theory.Signature) (p : Theory.Packet) (extra : Array (Array UI
     Tuple.make #[e.lhs, e.rhs] e.sorts
   -- what the proof assumes of the module
   guard (sortedB lay.syms && goodEqns th && coherent th && sameRules th ruleTuples)
+  -- no equation has a fact wrapper at the top of its left side
+  guard (th.eqs.all fun e => match topKey e.lhs with
+    | some (0, f) => f < lay.wrap
+    | _ => true)
   guard (args.all fun a => match msortW (fun i => (sortOfCode (i % 8)).getD .msg) a with
     | .top | .kind => false
     | _ => true)
