@@ -25,8 +25,15 @@ table.
 per variant in Maude's order: the pairs (variable row, image row) of the query
 variables in Maude's order, as the family of `theoryVariantCheck` names them.
 The variable `k` of a variant (Maude's `#(k+1)`) has the identifier
-`2^63 + k`. `#[3]` when the search gave up or a check of the search failed;
-`#[0]` for a request that does not decode.
+`2^63 + k`. `#[3, r]` when the export gives up, with a reason word `r`:
+`1` the search gave up because its fuel or its work ran out (`searchGaveUp`;
+the same search with the same bounds gives up again), `2` the module's
+equations are not AC-coherent or an observation is kind-level
+(`notCoherent`), `3` the module's equations and the table's rules are not
+instances of each other (`notSameRules`), `4` a structural check of the
+module, the search or its family failed (`checkFailed`), `5` anything else
+(`otherReason`). The reason is advice to the caller; no statement depends on
+it. `#[0]` for a request that does not decode.
 
 The search is the proposer's with every yes of its matcher checked
 (`Theory.checked`). Before the search the export checks what the proof of its
@@ -196,21 +203,63 @@ def sidePairs {α : Type} (done : Array α) : List UInt64 → Option (List (α �
   | [] => some []
   | [_] => none
 
+/-! ### Why the export gave up
+
+The give-up reply `#[#[3, r]]` carries one of these reason words `r`. They are
+advice to the caller: no statement depends on them. -/
+
+/-- The search gave up: its fuel or its work ran out. Running the same search
+again with the same bounds gives up again. -/
+def searchGaveUp : UInt64 := 1
+
+/-- The module's equations are not AC-coherent (`coherent`), or an observation
+is kind-level: the proof of completeness does not cover them. -/
+def notCoherent : UInt64 := 2
+
+/-- The module's equations and the table's rules are not instances of each
+other (`sameRules`). -/
+def notSameRules : UInt64 := 3
+
+/-- A structural check of the module, the search or its family failed: an
+equation with a fact wrapper at the top of its left side, a retained variant
+not narrowed and listed, an orphan not an instance of a retained variant, a
+variant with too many variables, a family that does not encode, does not fit
+the row space or does not decode, rules that are not range restricted, a
+member not normal on the observed variables, or a listed variant that does
+not `fit` and a family the variant check does not accept. -/
+def checkFailed : UInt64 := 4
+
+/-- Anything else: the module or the table's rules do not decode, the
+signature is not sorted, an equation is not well formed or not range
+restricted. -/
+def otherReason : UInt64 := 5
+
+/-- `o`'s value, or the reason `r`. -/
+def got {α : Type} (o : Option α) (r : UInt64) : Except UInt64 α :=
+  match o with
+  | some a => .ok a
+  | none => .error r
+
+/-- Go on when `c` holds, give up for the reason `r` otherwise. -/
+def need (c : Bool) (r : UInt64) : Except UInt64 Unit :=
+  if c then .ok () else .error r
+
 section
 variable [Interrupt]
 
-/-- The reply when the observations decode, or `none` when the export gives up. -/
+/-- The reply when the observations decode, or the reason word when the
+export gives up. -/
 def answer (sig : Theory.Signature) (p : Theory.Packet) (extra : Array (Array UInt64)) (roots : Array UInt64)
     (w : Array (Array UInt64)) (fuel : Nat) (module : Array (Array UInt64)) (sides : Array UInt64) :
-    Option (Array (Array UInt64)) := do
+    Except UInt64 (Array (Array UInt64)) := do
   let lay := layout sig
   -- the module's equations, the query and the rules of the table, as dags
-  let mod ← decodeRows lay module
-  let eqs ← sidePairs mod sides.toList
-  let ex ← decodeRows lay extra
-  let args ← roots.toList.mapM fun r => ex[r.toNat]?
-  let tn ← decodeRows lay p.ns
-  let rules ← sidePairs tn p.es.toList
+  let mod ← got (decodeRows lay module) otherReason
+  let eqs ← got (sidePairs mod sides.toList) otherReason
+  let ex ← got (decodeRows lay extra) otherReason
+  let args ← got (roots.toList.mapM fun r => ex[r.toNat]?) otherReason
+  let tn ← got (decodeRows lay p.ns) otherReason
+  let rules ← got (sidePairs tn p.es.toList) otherReason
   let rt := rankTable lay w
   let eqns := eqs.toArray.zipIdx.map fun ((l, r), i) =>
     match numbered lay [l, r] with
@@ -223,42 +272,45 @@ def answer (sig : Theory.Signature) (p : Theory.Packet) (extra : Array (Array UI
       | _ => mkEqn rt 0 #[] #[] l r
     Tuple.make #[e.lhs, e.rhs] e.sorts
   -- what the proof assumes of the module
-  guard (sortedB lay.syms && goodEqns th && coherent th && sameRules th ruleTuples)
+  need (sortedB lay.syms && goodEqns th) otherReason
+  need (coherent th) notCoherent
+  need (sameRules th ruleTuples) notSameRules
   -- no equation has a fact wrapper at the top of its left side
-  guard (th.eqs.all fun e => match topKey e.lhs with
+  need (th.eqs.all fun e => match topKey e.lhs with
     | some (0, f) => f < lay.wrap
-    | _ => true)
-  guard (args.all fun a => match msortW (fun i => (sortOfCode (i % 8)).getD .msg) a with
+    | _ => true) checkFailed
+  need (args.all fun a => match msortW (fun i => (sortOfCode (i % 8)).getD .msg) a with
     | .top | .kind => false
-    | _ => true)
-  let (q, qsorts, qnames) ← match numbered lay [wrapArgs lay args] with
+    | _ => true) notCoherent
+  let (q, qsorts, qnames) ← got (match numbered lay [wrapArgs lay args] with
     | ([q], qsorts, qnames) => some (q, qsorts, qnames)
-    | _ => none
+    | _ => none) otherReason
   -- the search
-  let (out, order, st) ← search th fuel fuel qsorts qnames q
-  guard (st.folder.all fun e => e.expanded && e.listed)
-  guard (st.orphans.all fun o => st.folder.any fun e => e.tup.subsumesChecked th.vr o)
+  let (out, order, st) ← got (search th fuel fuel qsorts qnames q) searchGaveUp
+  need (st.folder.all fun e => e.expanded && e.listed) checkFailed
+  need (st.orphans.all fun o => st.folder.any fun e => e.tup.subsumesChecked th.vr o) checkFailed
   -- the reply, read back as the check reads it
-  guard (out.all fun v => v.sorts.size < idLimit)
-  let (more, family) ← encode lay.wrap qsorts qnames order extra.size out
+  need (out.all fun v => v.sorts.size < idLimit) checkFailed
+  let (more, family) ← got (encode lay.wrap qsorts qnames order extra.size out) checkFailed
   let whole := extra ++ more
-  guard (p.ns.size + whole.size < UInt64.size)
-  let ⟨_, rs, q', members⟩ ← SessionVariantCheckWire.input p.ds p.ns p.es (Theory.moveRows p.ns.size whole)
-    (roots.map (Theory.place p.ns.size whole.size)) (family.map (·.map (Theory.place p.ns.size whole.size)))
+  need (p.ns.size + whole.size < UInt64.size) checkFailed
+  let ⟨_, rs, q', members⟩ ← got (SessionVariantCheckWire.input p.ds p.ns p.es (Theory.moveRows p.ns.size whole)
+    (roots.map (Theory.place p.ns.size whole.size)) (family.map (·.map (Theory.place p.ns.size whole.size))))
+    checkFailed
   let lifted := TableAmbient.liftRules rs
-  guard (CheckedReduction.rangeBound lifted && lifted.all fun r => CheckedVariants.nonvar r.lhs)
+  need (CheckedReduction.rangeBound lifted && lifted.all fun r => CheckedVariants.nonvar r.lhs) checkFailed
   let keys := (q'.flatMap Term.variables).eraseDups
-  guard (members.all fun σ => VariantCertificate.normalOn lifted keys σ)
+  need (members.all fun σ => VariantCertificate.normalOn lifted keys σ) checkFailed
   -- what the proof of the closure of the family asks of the listed variants; where a
   -- variant's term is not the normal form of its query instance (equations that are not
   -- confluent), the variant check decides
   let qroot := rootInput th qsorts qnames q order
-  guard (out.all (fits lay th fuel args.length qsorts order qroot) ||
-    VariantCertificate.check lifted q' members fuel 0 == .accepted)
+  need (out.all (fits lay th fuel args.length qsorts order qroot) ||
+    VariantCertificate.check lifted q' members fuel 0 == .accepted) checkFailed
   return #[#[1, more.size.toUInt64]] ++ more ++ family
 
-/-- The give-up reply. -/
-def gaveUp : Array (Array UInt64) := #[#[3]]
+/-- The give-up reply for the reason `r`. -/
+def gaveUp (r : UInt64) : Array (Array UInt64) := #[#[3, r]]
 
 /-- The export: `#[#[0]]` for a request whose observations do not decode. -/
 def run (flags : UInt64) (free : Array UInt64) (ac : UInt64) (nodes : Array (Array UInt64)) (rules : Array UInt64)
@@ -271,7 +323,10 @@ def run (flags : UInt64) (free : Array UInt64) (ac : UInt64) (nodes : Array (Arr
   | some _ =>
     match Theory.Signature.ofWire flags free ac with
     | none => #[#[0]]
-    | some sig => (answer sig p extra roots w fuel.toNat module sides).getD gaveUp
+    | some sig =>
+      match answer sig p extra roots w fuel.toNat module sides with
+      | .ok reply => reply
+      | .error r => gaveUp r
 
 end
 

@@ -129,7 +129,7 @@ theorem answer_reply [Interrupt] {sig : Theory.Signature} {nodes : Array (Array 
     (decoded : checkIn sig nodes rules extra roots #[] = some ⟨d, rs, q, members0⟩)
     {reply : Array (Array UInt64)}
     (h : answer sig (Theory.wirePacket sig.flags sig.free sig.ac nodes rules) extra roots w fuel module sides =
-      some reply) :
+      .ok reply) :
     ∃ (more family : Array (Array UInt64)) (members : List (Substitution (TableAmbient.sig d))),
       reply = #[#[1, more.size.toUInt64]] ++ more ++ family ∧
       checkIn sig nodes rules (extra ++ more) roots family = some ⟨d, rs, q, members⟩ ∧
@@ -181,7 +181,8 @@ give-up word or a family that the variant check decodes, on the same table
 and observations, to the members of a complete set of variants. -/
 theorem run_correct {T : Theory.Table} {extra roots d rs q}
     (decoded : T.checkInput extra roots #[] = some ⟨d, rs, q, []⟩) (ranks fuel module sides) :
-    @run Interrupt.never T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module sides = #[#[3]] ∨
+    (∃ r, @run Interrupt.never T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module sides =
+      #[#[3, r]]) ∨
       ∃ (more family : Array (Array UInt64)) (members : List (Substitution (TableAmbient.sig d))),
         @run Interrupt.never T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module sides =
           #[#[1, more.size.toUInt64]] ++ more ++ family ∧
@@ -205,8 +206,8 @@ theorem run_correct {T : Theory.Table} {extra roots d rs q}
     dsimp only
     cases ha : answer sig (Theory.wirePacket T.flags T.free T.ac T.nodes T.rules) extra roots ranks
       fuel.toNat module sides with
-    | none => exact .inl rfl
-    | some reply =>
+    | error r => exact .inl ⟨r, rfl⟩
+    | ok reply =>
       right
       have fields : sig.flags = T.flags ∧ sig.free = T.free ∧ sig.ac = T.ac := by
         unfold Theory.Signature.ofWire at hsig
@@ -255,10 +256,10 @@ theorem run_answers (flags free ac nodes rules extra roots ranks fuel module sid
       subst hf hfr ha
       cases hans : answer sig (Theory.wirePacket sig.flags sig.free sig.ac nodes rules) extra roots ranks
         fuel.toNat module sides with
-      | none => rw [hans] at reply; cases reply
-      | some r =>
+      | error r => rw [hans] at reply; cases reply
+      | ok r =>
         rw [hans] at reply
-        simp only [Option.getD_some] at reply
+        dsimp only at reply
         obtain ⟨more, family, _, shape, _⟩ :=
           answer_reply (sig := sig) (by unfold checkIn; simpa using hd) hans
         rw [reply] at shape

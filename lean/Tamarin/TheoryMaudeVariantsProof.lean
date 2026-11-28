@@ -68,7 +68,7 @@ theorem answer_reply_of (narrowS : NarrowSpec) {sig : Theory.Signature} {nodes :
     (decoded : checkAt sig nodes rules extra roots #[] = some ⟨d, rs, q, members0⟩)
     {reply : Array (Array UInt64)}
     (h : answer sig (Theory.wirePacket sig.flags sig.free sig.ac nodes rules) extra roots w fuel module sides =
-      some reply) :
+      .ok reply) :
     ∃ (more family : Array (Array UInt64)) (members : List (Substitution (TableAmbient.sig d))),
       reply = #[#[1, more.size.toUInt64]] ++ more ++ family ∧
       checkAt sig nodes rules (extra ++ more) roots family = some ⟨d, rs, q, members⟩ ∧

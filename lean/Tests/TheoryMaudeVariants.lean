@@ -92,7 +92,7 @@ the rule `plus(f(Z), a) = g(Z)` and the observation `plus(f(c), b, X)`.
 Narrowing at the product finds no unifier, so Maude lists the identity
 alone, but `X = a` makes a factor of the instance a redex: the family is not
 complete for the rewrite relation of the table. The table fails `coherent`,
-and the search gives up. With the remainder rule
+and the export gives up for that reason (`2`). With the remainder rule
 `plus(f(Z), a, Y) = plus(g(Z), Y)` the table passes, and the family is
 `X --> #1`, `X --> plus(#1, a)`, `X --> a`. -/
 
@@ -111,7 +111,10 @@ private def bare : Array (Array UInt64) := #[#[0, 5, 2], #[2, 16, 0], #[1, 1, 0]
 
 private def extended : Array (Array UInt64) := bare ++ #[#[0, 6, 2], #[4, 16, 1, 2, 5], #[4, 16, 4, 5]]
 
-#guard kernel 0 #[1, 1] 1 bare #[3, 4] acQuery #[4] acRanks fuel bare #[3, 4] == #[#[3]]
+#guard kernel 0 #[1, 1] 1 bare #[3, 4] acQuery #[4] acRanks fuel bare #[3, 4] == #[#[3, 2]]
+
+-- the remainder rule in the module but not in the table: not the same rules
+#guard kernel 0 #[1, 1] 1 bare #[3, 4] acQuery #[4] acRanks fuel extended #[3, 4, 6, 7] == #[#[3, 3]]
 
 #guard kernel 0 #[1, 1] 1 extended #[3, 4, 6, 7] acQuery #[4] acRanks fuel extended #[3, 4, 6, 7] == #[#[1, 8],
   #[0, 0, 2], #[0, 9223372036854775808, 2], #[0, 0, 2], #[0, 9223372036854775808, 2], #[1, 1, 0],
@@ -124,7 +127,7 @@ One user AC symbol `merge` (id 16), one user constant `red` (id 16), the rule
 `merge(red, red) = red` and the observation `merge(X, red)`, as in the AC
 marker fixture. A product with a third factor, `merge(red, red, Y)`, is not
 an instance of a left side, so the table is not coherent and the export gives
-up. With the remainder rule `merge(red, red, Y) = merge(red, Y)` it lists
+up (`2`). With the remainder rule `merge(red, red, Y) = merge(red, Y)` it lists
 `X --> #1`, `X --> red`, `X --> merge(red, #1)`. -/
 
 private def mergeRanks : Array (Array UInt64) := #[
@@ -142,7 +145,7 @@ private def mergeBare : Array (Array UInt64) := #[#[2, 16], #[2, 16], #[4, 16, 0
 private def mergeExtended : Array (Array UInt64) :=
   mergeBare ++ #[#[0, 0, 2], #[4, 16, 0, 1, 4], #[4, 16, 3, 4]]
 
-#guard kernel 0 #[0] 1 mergeBare #[2, 3] mergeQuery #[2] mergeRanks fuel mergeBare #[2, 3] == #[#[3]]
+#guard kernel 0 #[0] 1 mergeBare #[2, 3] mergeQuery #[2] mergeRanks fuel mergeBare #[2, 3] == #[#[3, 2]]
 
 #guard kernel 0 #[0] 1 mergeExtended #[2, 3, 5, 6] mergeQuery #[2] mergeRanks fuel mergeExtended #[2, 3, 5, 6] ==
   #[#[1, 8],
@@ -152,10 +155,10 @@ private def mergeExtended : Array (Array UInt64) :=
 
 /-! #### Other replies
 
-Out of fuel, an observation root outside the further rows (malformed),
+Out of fuel (the give-up reason `1`), an observation root outside the further rows (malformed),
 arguments that are no signature (foreign), and a caller that says stop. -/
 
-#guard kernel 2 xorFree 0 xorNodes xorRules (xorNodes.extract 0 4) #[0, 3] xorRanks 0 xorNodes xorSides == #[#[3]]
+#guard kernel 2 xorFree 0 xorNodes xorRules (xorNodes.extract 0 4) #[0, 3] xorRanks 0 xorNodes xorSides == #[#[3, 1]]
 #guard kernel 2 xorFree 0 xorNodes xorRules (xorNodes.extract 0 4) #[0, 9] xorRanks fuel xorNodes xorSides ==
   #[#[0]]
 #guard kernel 32 xorFree 0 xorNodes xorRules (xorNodes.extract 0 4) #[0, 3] xorRanks fuel xorNodes xorSides ==

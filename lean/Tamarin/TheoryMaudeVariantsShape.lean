@@ -38,17 +38,23 @@ def ruleTuplesOf (sig : Theory.Signature) (w : Array (Array UInt64))
     Tuple.make #[e.lhs, e.rhs] e.sorts
 
 omit [Interrupt] in
-private theorem guard_some {c : Prop} [Decidable c] {u : Unit} (h : (guard c : Option Unit) = some u) : c := by
-  unfold guard at h
-  split at h
-  · assumption
-  · cases h
+private theorem bind_ok {ε α β : Type} {x : Except ε α} {f : α → Except ε β} {b : β} :
+    (x >>= f) = .ok b ↔ ∃ a, x = .ok a ∧ f a = .ok b := by
+  cases x <;> simp [bind, Except.bind]
+
+omit [Interrupt] in
+private theorem got_ok {α : Type} {o : Option α} {r : UInt64} {a : α} : got o r = .ok a ↔ o = some a := by
+  cases o <;> simp [got]
+
+omit [Interrupt] in
+private theorem need_ok {c : Bool} {r : UInt64} {u : Unit} : need c r = .ok u ↔ c = true := by
+  cases c <;> simp [need]
 
 /-- Every value of a reply of `answer` and every check it passed. -/
 theorem answer_some {sig : Theory.Signature} {p : Theory.Packet} {extra : Array (Array UInt64)}
     {roots : Array UInt64} {w : Array (Array UInt64)} {fuel : Nat} {module : Array (Array UInt64)}
     {sides : Array UInt64} {reply : Array (Array UInt64)}
-    (h : answer sig p extra roots w fuel module sides = some reply) :
+    (h : answer sig p extra roots w fuel module sides = .ok reply) :
     ∃ (mod : Array (D (layout sig).syms)) (eqs : List (D (layout sig).syms × D (layout sig).syms))
       (ex : Array (D (layout sig).syms)) (args : List (D (layout sig).syms)) (tn : Array (D (layout sig).syms))
       (rules : List (D (layout sig).syms × D (layout sig).syms))
@@ -92,28 +98,23 @@ theorem answer_some {sig : Theory.Signature} {p : Theory.Packet} {extra : Array 
         VariantCertificate.check (TableAmbient.liftRules rs') q' members fuel 0 = .accepted) ∧
       reply = #[#[1, more.size.toUInt64]] ++ more ++ family := by
   unfold answer at h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨mod, hmod, eqs, heqs, ex, hex, args, hargs, tn, htn, rules, hrules, u1, g1, h⟩ := h
-  have g1 := guard_some g1
-  obtain ⟨u2, g2, h⟩ := h
-  have g2 := guard_some g2
-  obtain ⟨u3, g3, h⟩ := h
-  have g3 := guard_some g3
-  split at h
-  · next q qsorts qnames hq =>
-    simp only [Option.bind_eq_some_iff, Option.bind_some] at h
-    obtain ⟨⟨out, order, st⟩, hs, u4, g4, u5, g5, u6, g6, ⟨more, family⟩, henc, u7, g7, ⟨d', rs', q', members⟩,
-      hin, u8, g8, u9, g9, u10, g10, h⟩ := h
-    simp only [Option.pure_def, Option.some.injEq] at h
-    simp only [Bool.and_eq_true] at g1
-    obtain ⟨⟨⟨s1, s2⟩, s3⟩, s4⟩ := g1
-    refine ⟨mod, eqs, ex, args, tn, rules, q, qsorts, qnames, out, order, st, more, family, d', rs', q', members,
-      hmod, heqs, hex, hargs, htn, hrules, s1, s2, s3, s4, g2, g3, hq, hs, guard_some g4, guard_some g5,
-      guard_some g6, henc, guard_some g7, hin, guard_some g8, guard_some g9, ?_, h.symm⟩
-    have g10 := guard_some g10
+  simp only [bind_ok, got_ok, need_ok] at h
+  obtain ⟨mod, hmod, eqs, heqs, ex, hex, args, hargs, tn, htn, rules, hrules, u1, g1, u2, s3, u3, s4, u4, g2, u5,
+    g3, ⟨q, qsorts, qnames⟩, hq, ⟨out, order, st⟩, hs, u6, g4, u7, g5, u8, g6, ⟨more, family⟩, henc, u9, g7,
+    ⟨d', rs', q', members⟩, hin, u10, g8, u11, g9, u12, g10, h⟩ := h
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  simp only [Bool.and_eq_true] at g1
+  obtain ⟨s1, s2⟩ := g1
+  split at hq
+  · next q0 qsorts0 qnames0 hq0 =>
+    simp only [Option.some.injEq, Prod.mk.injEq] at hq
+    obtain ⟨rfl, rfl, rfl⟩ := hq
+    refine ⟨mod, eqs, ex, args, tn, rules, q0, qsorts0, qnames0, out, order, st, more, family, d', rs', q', members,
+      hmod, heqs, hex, hargs, htn, hrules, s1, s2, s3, s4, g2, g3, hq0, hs, g4, g5, g6, henc, of_decide_eq_true g7, hin, g8, g9, ?_,
+      h.symm⟩
     simp only [Bool.or_eq_true, beq_iff_eq] at g10
     exact g10
-  · simp at h
+  · cases hq
 
 /-- The decoding of the check on the table of the theory: `checkIn` of
 `Tamarin.TheoryMaudeVariantsContract`, with the same body. -/
@@ -133,7 +134,7 @@ theorem answer_checkIn {sig : Theory.Signature} {nodes : Array (Array UInt64)} {
     (decoded : checkAt sig nodes rules extra roots #[] = some ⟨d, rs, q, members0⟩)
     {reply : Array (Array UInt64)}
     (h : answer sig (Theory.wirePacket sig.flags sig.free sig.ac nodes rules) extra roots w fuel module sides =
-      some reply) :
+      .ok reply) :
     ∃ (mod : Array (D (layout sig).syms)) (eqs : List (D (layout sig).syms × D (layout sig).syms))
       (ex : Array (D (layout sig).syms)) (args : List (D (layout sig).syms)) (tn : Array (D (layout sig).syms))
       (tableRules : List (D (layout sig).syms × D (layout sig).syms))

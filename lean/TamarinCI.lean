@@ -1092,14 +1092,15 @@ rank words and fuel for the generator of Maude's listings and the equations of
 the Maude module (node rows `module` and the two sides of each equation,
 `sides`), which decide the order of the listing. The statements hold for every
 value of the ranks, the fuel and the module. The reply is the give-up word
-`#[#[3]]`, or `#[1, n]`, `n` rows that extend `extra`, and a family that
+`#[#[3, r]]`, or `#[1, n]`, `n` rows that extend `extra`, and a family that
 `theoryVariantCheck` decodes, on the same table and observations, to the
 members of a complete set of variants. The export gives up when its fuel or
 its work runs out, when the module's equations are not AC-coherent (an
 AC-headed left side does not absorb one more factor), on a kind-level
 observation, when the module's equations and the table's rules are not
 instances of each other, and when a structural check of the search or of its
-family fails. -/
+family fails. The reason word `r` says which (`Tamarin.TheoryMaudeVariants`);
+it is advice to the caller, and no statement depends on it. -/
 
 theorem theoryMaudeVariants_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
     (foreign : Theory.Signature.ofWire flags free ac = none) (nodes rules extra roots ranks fuel module sides) :
@@ -1122,8 +1123,8 @@ conclusion of `theoryVariantCheck_correct` for an accepted family. -/
 theorem theoryMaudeVariants_correct {poll : Unit → Bool} (quiet : poll () = false)
     {T : Theory.Table} {extra roots d rs q} (decoded : T.checkInput extra roots #[] = some ⟨d, rs, q, []⟩)
     (ranks fuel module sides) :
-    Executable.theoryMaudeVariants poll T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module
-        sides = #[#[3]] ∨
+    (∃ r, Executable.theoryMaudeVariants poll T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module
+        sides = #[#[3, r]]) ∨
       ∃ (more family : Array (Array UInt64)) (members : List (Substitution (TableAmbient.sig d))),
         Executable.theoryMaudeVariants poll T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module
             sides =

@@ -137,7 +137,7 @@ signature (`_foreign`) and to a query or table that does not decode (`_malformed
 | `tamarin_theory_reduce` | On a table `theory_certify` accepted for the same arguments: the unique normal form of the term (`theoryReduce_certified`). | `#[#[3]]` only while some rewrite path from the term has at least `n` steps (`theoryReduce_complete`, stated with `CheckedReduction.Within`). `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
 | `tamarin_theory_path_reduce` | Status 1: an irreducible reduct that keeps the sorts of the input, on any table. Not known to be unique. | 2 only if the table is not range restricted or an irreducible reduct lost a sort, 3 only while a rewrite path has at least `n` steps (`theoryPathReduce_correct`). `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
 | `tamarin_theory_variant_check` | Status 1 on a canonical presentation: the proposed family is closed, hence a complete set of variants with exactly the proposed substitutions (`theoryVariantCheck_correct`, `_certified`). A rejection names the clause of closedness that fails (`_decides`). | Status 3 only if a term the check has to normalize (`VariantCertificate.Demand`: a term of the query, its instance by a member, or a value of a most general narrowing successor of a member) has a rewrite path at least as long as the depth, or the work limit is nonzero and below the positions of the narrowing layers (`VariantCertificate.Overcharged`); see `_decides`, `_complete` and `variantDemand_bounded`. `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
-| `tamarin_theory_maude_variants` | The table and observations of `tamarin_theory_variant_check`, with rank words and fuel for the generator of Maude's listings and the equations of the Maude module as Maude reads them (node rows and the two sides of each equation, in module order; `Tamarin.TheoryMaudeVariants`). For every value of the ranks, the fuel and the module: `#[1, n]`, `n` rows that extend the call's further rows, and a family that `theory_variant_check` decodes, on the same table and observations, to members that, on a canonical presentation, are a complete set of variants of the observations with exactly those substitutions on the observed variables (`theoryMaudeVariants_correct`: the conclusion of `theoryVariantCheck_correct` for an accepted family, without running the check). With Maude's ranks and module the family is Maude's listing in Maude's order; this is checked on the corpus, not proved. | `#[#[3]]` when the search runs out of fuel or work, the module's equations are not AC-coherent (an AC-headed left side does not absorb one more factor), an observation is kind-level, the module's equations and the table's rules are not instances of each other, or a structural check of the search or of its family fails: not limited by a theorem. `#[#[0]]` on arguments that are no signature or observations that do not decode (`_foreign`, `_malformed`). `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
+| `tamarin_theory_maude_variants` | The table and observations of `tamarin_theory_variant_check`, with rank words and fuel for the generator of Maude's listings and the equations of the Maude module as Maude reads them (node rows and the two sides of each equation, in module order; `Tamarin.TheoryMaudeVariants`). For every value of the ranks, the fuel and the module: `#[1, n]`, `n` rows that extend the call's further rows, and a family that `theory_variant_check` decodes, on the same table and observations, to members that, on a canonical presentation, are a complete set of variants of the observations with exactly those substitutions on the observed variables (`theoryMaudeVariants_correct`: the conclusion of `theoryVariantCheck_correct` for an accepted family, without running the check). With Maude's ranks and module the family is Maude's listing in Maude's order; this is checked on the corpus, not proved. | `#[#[3, r]]` when the search runs out of fuel or work, the module's equations are not AC-coherent (an AC-headed left side does not absorb one more factor), an observation is kind-level, the module's equations and the table's rules are not instances of each other, or a structural check of the search or of its family fails: not limited by a theorem. The reason word `r` is advice and not specified: `1` the search ran out of fuel or work, `2` not AC-coherent or a kind-level observation, `3` not the same rules, `4` a structural or end check failed, `5` anything else. `#[#[0]]` on arguments that are no signature or observations that do not decode (`_foreign`, `_malformed`). `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
 
 Nine of the ten theory exports are, by definition, the functions `totalUnify`, `maudeUnify`, `totalUnifyExists`,
 `totalMatch`, `totalMatchExists`, `certifyTable`, `pathReduce`, `sessionReduce` and
@@ -153,7 +153,7 @@ either by a condition on the decoded packet and the rewrite relation, or by a co
 by the caller's `poll`. Apart from the decline of the naming export, three replies are not limited everywhere. One is `false` of `theory_certify`
 outside its class and the builtin-only tables: termination, confluence and the finite variant property
 are undecidable. Another is the give-up word `#[#[3]]` of `theory_maude_unify`, whose caller then
-asks `theory_unify` instead. The third is the give-up word `#[#[3]]` of `theory_maude_variants`,
+asks `theory_unify` instead. The third is the give-up word `#[#[3, r]]` of `theory_maude_variants`,
 after which a caller has to list a family another way and have `theory_variant_check` check it.
 There coverage is guarded by the corpus and the benchmarks.
 
@@ -232,14 +232,20 @@ The same search, with every yes of its matcher checked (`Theory.checked`: a subs
 or a rewrite step is used only once its assignment, instantiated, is the subject), runs behind the
 contract export `tamarin_theory_maude_variants` ([`TheoryMaudeVariants`](Tamarin/TheoryMaudeVariants.lean)),
 which takes the theory and observations of `theory_variant_check` with the module's equations and
-writes its family as that check's family. It gives up (`#[#[3]]`) when the fuel or the work runs
+writes its family as that check's family. It gives up (`#[#[3, r]]`) when the fuel or the work runs
 out, and unless the module's equations and the table's rules are instances of each other, an
 AC-headed left side absorbs one more factor (`coherent`: without that, Maude's narrowing misses
 steps at a part of a product, as for the bare rule above), the observations have sorts, every
 retained variant was narrowed and listed, every variant evicted only for an evicted ancestor is an
-instance of a retained one, and every member is normal on the observed variables. On the corpus it
-gives up on 10 requests (the nine of the AC marker fixture, whose table is not coherent, and one
-kind-level observation) and lists Maude's bindings on the other 4,556.
+instance of a retained one, and every member is normal on the observed variables. The reason word
+`r` says which: `1` the search ran out of fuel or work (the same search with the same bounds gives
+up again), `2` the equations are not AC-coherent or an observation is kind-level, `3` the module's
+equations and the table's rules are not instances of each other, `4` a structural or end check of
+the module, the search or its family failed (a fact wrapper at the top of a left side, a retained
+variant not narrowed and listed, an orphan, the size bounds, a member not normal, a variant that
+does not fit and a family the variant check refuses), `5` anything else. No statement depends on
+it. On the corpus it gives up on 10 requests (the nine of the AC marker fixture, whose table is not
+coherent, and one kind-level observation, all with the reason `2`) and lists Maude's bindings on the other 4,556.
 
 Its four statements (`theoryMaudeVariants_foreign`, `_malformed`, `_correct`, `_interrupted`, in the
 table above) are proved from what
@@ -255,7 +261,8 @@ writes is read back by the check as those variants over the table's signature
 ([`TheoryMaudeVariantsProof`](Tamarin/TheoryMaudeVariantsProof.lean)). So a family it lists needs no
 run of `theory_variant_check`. On native the Rust backend asks this export first; where it gives
 up, the backend calls the proposer `tamarin_maude_variants` and has the checker check its family,
-as described above.
+as described above, except after the reason `1`: the proposer would repeat the same search with
+the same fuel, so the backend goes straight to its own path.
 
 The folding proposer uses the narrowing layer and the subsumption test of the certificate
 checker: a successor that is an instance of a retained variant is dropped, a successor that is
