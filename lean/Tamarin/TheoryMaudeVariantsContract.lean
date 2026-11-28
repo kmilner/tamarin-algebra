@@ -87,10 +87,12 @@ def Descent (th : Theory y) (v : Variant y) (kids : Array (Variant y)) : Prop :=
           EquivB (Dag.eval δ v.subst[j]) (Dag.eval η k.subst[j])) ∧
         Reduces (ruleRoot th.rules) u (Dag.eval η k.term)
 
-/-- **To prove.** The narrowing step of a good, coherent theory: with a memo
+/-- **To prove.** The narrowing step of a good, coherent theory whose every
+equation is found under the symbol at the top of its left side: with a memo
 that satisfies an invariant the step preserves, the children of a good
 variant are good and descend from it. -/
-theorem narrow_spec [Interrupt] {th : Theory y} (g : th.Good) (coh : Coherent th) (fuel : Nat) :
+theorem narrow_spec [Interrupt] {th : Theory y} (g : th.Good) (coh : Coherent th)
+    (indexed : ∀ e ∈ th.eqs, ∃ k, topKey e.lhs = some k ∧ e ∈ th.at (some k)) (fuel : Nat) :
     ∃ Ok : UCache y → Prop, Ok {} ∧ (∀ c v kids c', Ok c → narrow th fuel c v = some (kids, c') → Ok c') ∧
       ∀ c v kids c', Ok c → GoodVariant v → narrow th fuel c v = some (kids, c') →
         Descent th v kids ∧ ∀ k ∈ kids.toList, GoodVariant k := by
