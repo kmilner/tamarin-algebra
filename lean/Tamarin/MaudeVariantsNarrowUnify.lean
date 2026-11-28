@@ -107,4 +107,96 @@ theorem unifyFree_map (r : Ranks (Sig y)) (k : Nat) (sorts : List SortId) (eqs :
       | fail => rfl
       | gaveUp => rfl
 
+
+/-! ### Renaming and Maude's normal form keep well-formedness and variables -/
+
+theorem rename_wf (σ : Nat → Nat) : ∀ d : D y, d.Wf → (rename σ d).Wf := by
+  intro d
+  induction d using Dag.induct' with
+  | var => intro; simp [rename, Dag.Wf]
+  | atom => intro; simp [rename, Dag.Wf]
+  | free f args ih =>
+    intro h; simp only [Dag.Wf] at h; rw [rename]; simp only [Dag.Wf, List.length_map, List.length_attach]
+    refine ⟨h.1, fun d hd => ?_⟩
+    obtain ⟨⟨e, he⟩, -, rfl⟩ := List.mem_map.mp hd
+    exact ih e he (h.2 e he)
+  | comm f a b ia ib => intro h; simp only [Dag.Wf] at h; rw [rename]; simp only [Dag.Wf]; exact ⟨ia h.1, ib h.2⟩
+  | ac f args ih =>
+    intro h; simp only [Dag.Wf] at h; rw [rename]; simp only [Dag.Wf, List.length_map, List.length_attach]
+    refine ⟨h.1, fun d hd => ?_⟩
+    obtain ⟨⟨e, he⟩, -, rfl⟩ := List.mem_map.mp hd
+    exact ih e he (h.2 e he)
+
+theorem mem_vars_rename (σ : Nat → Nat) : ∀ (d : D y) (x : Nat), x ∈ (rename σ d).vars ↔ ∃ j ∈ d.vars, x = σ j := by
+  intro d
+  induction d using Dag.induct' with
+  | var i => intro x; simp [rename, Dag.vars]
+  | atom => intro x; simp [rename, Dag.vars]
+  | free f args ih =>
+    intro x; rw [rename, Dag.vars_free, Dag.vars_free]
+    simp only [List.mem_flatMap, List.mem_map, List.mem_attach, true_and, Subtype.exists]
+    constructor
+    · rintro ⟨_, ⟨e, he, rfl⟩, hx⟩
+      obtain ⟨j, hj, rfl⟩ := (ih e he x).mp hx
+      exact ⟨j, ⟨e, he, hj⟩, rfl⟩
+    · rintro ⟨j, ⟨e, he, hj⟩, rfl⟩
+      exact ⟨_, ⟨e, he, rfl⟩, (ih e he _).mpr ⟨j, hj, rfl⟩⟩
+  | comm f a b ia ib =>
+    intro x; simp only [rename, Dag.vars, List.mem_append, ia, ib]
+    constructor
+    · rintro (⟨j, hj, rfl⟩ | ⟨j, hj, rfl⟩)
+      · exact ⟨j, .inl hj, rfl⟩
+      · exact ⟨j, .inr hj, rfl⟩
+    · rintro ⟨j, hj | hj, rfl⟩
+      · exact .inl ⟨j, hj, rfl⟩
+      · exact .inr ⟨j, hj, rfl⟩
+  | ac f args ih =>
+    intro x; rw [rename, Dag.vars_ac, Dag.vars_ac]
+    simp only [List.mem_flatMap, List.mem_map, List.mem_attach, true_and, Subtype.exists]
+    constructor
+    · rintro ⟨_, ⟨e, he, rfl⟩, hx⟩
+      obtain ⟨j, hj, rfl⟩ := (ih e he x).mp hx
+      exact ⟨j, ⟨e, he, hj⟩, rfl⟩
+    · rintro ⟨j, ⟨e, he, hj⟩, rfl⟩
+      exact ⟨_, ⟨e, he, rfl⟩, (ih e he _).mpr ⟨j, hj, rfl⟩⟩
+
+theorem norm_wf (r : Ranks (Sig y)) (so : Nat → Option SortId) : ∀ d : D y, d.Wf → (norm r so d).Wf := by
+  intro d
+  induction d using Dag.induct' with
+  | var => intro; simp [norm, Dag.Wf]
+  | atom => intro; simp [norm, Dag.Wf]
+  | free f args ih =>
+    intro h; simp only [Dag.Wf] at h; rw [norm]; simp only [Dag.Wf, List.length_map, List.length_attach]
+    refine ⟨h.1, fun d hd => ?_⟩
+    obtain ⟨⟨e, he⟩, -, rfl⟩ := List.mem_map.mp hd
+    exact ih e he (h.2 e he)
+  | comm f a b ia ib => intro h; simp only [Dag.Wf] at h; rw [norm]; exact Dag.wf_mkComm r so f (ia h.1) (ib h.2)
+  | ac f args ih =>
+    intro h; simp only [Dag.Wf] at h; rw [norm]
+    refine Dag.wf_normAC r so f (by simpa using h.1) fun d hd => ?_
+    obtain ⟨⟨e, he⟩, -, rfl⟩ := List.mem_map.mp hd
+    exact ih e he (h.2 e he)
+
+theorem mem_vars_norm (r : Ranks (Sig y)) (so : Nat → Option SortId) :
+    ∀ (d : D y) {x : Nat}, x ∈ (norm r so d).vars → x ∈ d.vars := by
+  intro d
+  induction d using Dag.induct' with
+  | var => intro x h; simpa [norm] using h
+  | atom => intro x h; simpa [norm] using h
+  | free f args ih =>
+    intro x h; rw [norm, Dag.vars_free] at h; rw [Dag.vars_free]
+    obtain ⟨_, he, hx⟩ := List.mem_flatMap.mp h
+    obtain ⟨⟨e, hm⟩, -, rfl⟩ := List.mem_map.mp he
+    exact List.mem_flatMap.mpr ⟨e, hm, ih e hm hx⟩
+  | comm f a b ia ib =>
+    intro x h; rw [norm] at h
+    rcases Dag.mem_vars_mkComm h with h | h
+    · simp [Dag.vars, ia h]
+    · simp [Dag.vars, ib h]
+  | ac f args ih =>
+    intro x h; rw [norm] at h; rw [Dag.vars_ac]
+    obtain ⟨_, he, hx⟩ := Dag.mem_vars_normAC h
+    obtain ⟨⟨e, hm⟩, -, rfl⟩ := List.mem_map.mp he
+    exact List.mem_flatMap.mpr ⟨e, hm, ih e hm hx⟩
+
 end Tamarin.MaudeVariants
