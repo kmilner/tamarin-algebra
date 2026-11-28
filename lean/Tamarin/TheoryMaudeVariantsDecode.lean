@@ -504,6 +504,59 @@ theorem table_agree (ag : Agree d lay) {ds : Array UInt64} {ns : Array (Array UI
   subst hu'
   exact hr
 
+private theorem moveRows_row (off k : Nat) (row : Array UInt64) :
+    (match row.toList with
+      | kind :: id :: children =>
+        if kind ≤ 1 then row else (kind :: id :: children.map (Theory.place off k)).toArray
+      | _ => row).toList = moved (Theory.place off k) row.toList := by
+  split
+  · next kind id children heq =>
+    unfold moved
+    by_cases hk : kind ≤ 1 <;> simp [hk, heq]
+  · next h =>
+    unfold moved
+    split
+    · next kind id cs heq => exact absurd heq (h kind id cs)
+    · rfl
+
+private theorem moveRows_get (off : Nat) (rows : Array (Array UInt64)) (i : Nat) (h1 : i < rows.size)
+    (h2 : i < (Theory.moveRows off rows).size) :
+    (Theory.moveRows off rows)[i].toList = moved (Theory.place off i) rows[i].toList := by
+  simp only [Theory.moveRows, Array.getElem_mapIdx]
+  exact moveRows_row off i rows[i]
+
+/-- The further rows as both decoders read them, below `2^64` rows in all. -/
+theorem extra_agree (ag : Agree d lay) {base : Array (Term d.sig)} {extra : Array (Array UInt64)}
+    {ex : Array (D lay.syms)} {more : Array (Term (TableAmbient.sig d))} (small : base.size + extra.size < UInt64.size)
+    (hG : decodeRows lay extra = some ex)
+    (hC : SessionWire.extend base (Theory.moveRows base.size extra) = some more) :
+    BlockAgree d lay id ex more := by
+  unfold decodeRows at hG
+  unfold SessionWire.extend at hC
+  rw [← Array.foldlM_toList] at hG hC
+  have msize : (Theory.moveRows base.size extra).size = extra.size := by simp [Theory.moveRows]
+  refine fold2 (decodeRow lay) (SessionWire.node base) (BlockAgree d lay id)
+    (fun k x y => k < extra.size ∧ y.toList = moved (Theory.place base.size k) x.toList) ?_ extra.toList
+    (Theory.moveRows base.size extra).toList #[] #[] ex more (by simp [msize]) (fun i h1 h2 => ?_)
+    ⟨rfl, fun i h => by simp at h⟩ hG hC
+  · intro aG aC x y g c hp ⟨hk, hxy⟩ hg hc
+    refine blockAgree_push hp (row_agree ag hxy hg hc ?_)
+    intro r g' u' hg' hu'
+    obtain ⟨hi, rfl, hr⟩ := blockAgree_get hp hg'
+    have hpl : (Theory.place base.size aG.size r).toNat = base.size + r.toNat := by
+      unfold Theory.place
+      rw [Nat.min_eq_left (by rw [hp.1]; exact Nat.le_of_lt hi)]
+      exact UInt64.toNat_ofNat_of_lt' (by rw [hp.1] at hk; omega)
+    rw [hpl] at hu'
+    simp only [SessionWire.fetch, show ¬ base.size + r.toNat < base.size by omega, ↓reduceDIte,
+      Nat.add_sub_cancel_left, Array.getElem?_eq_getElem hi, Option.some.injEq] at hu'
+    subst hu'
+    exact hr
+  · simp only [Array.length_toList, Array.getElem_toList] at h1 h2 ⊢
+    have := moveRows_get base.size extra i h1 h2
+    simp only [List.size_toArray, List.length_nil, Nat.zero_add]
+    exact ⟨h1, this⟩
+
 example : True := trivial
 
 end Rows
