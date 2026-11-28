@@ -142,6 +142,9 @@ theorem backAtom_embAtom (a : (TableAmbient.sig d).Atom) : backAtom d (embAtom d
       have h3 : 2 * n / 2 = n := by omega
       simp only [ite_eq_right hn, ite_eq_right h1, ite_eq_left h2, h3]
 
+theorem embAtom_injective {a b : (TableAmbient.sig d).Atom} (h : embAtom d a = embAtom d b) : a = b := by
+  rw [← backAtom_embAtom a, h, backAtom_embAtom]
+
 /-- The generator atom of a name as the decoder reads it. -/
 theorem embAtom_name {k : Nat} (hk : k < UInt64.size) (s : SortId) :
     embAtom d (SessionWire.name d k.toUInt64 s) = 8 * k + codeOfSort s := by
@@ -298,6 +301,10 @@ theorem backT_embT (ag : Agree d lay) (a : Term (TableAmbient.sig d)) : backT d 
     · simp only [embT]
       rw [backT_ac_some (backSym_val f), ha, hb]
     · exact f.elim
+
+theorem embT_injective (ag : Agree d lay) {a b : Term (TableAmbient.sig d)} (h : embT d lay a = embT d lay b) :
+    a = b := by
+  rw [← backT_embT ag a, h, backT_embT ag]
 
 theorem embT_occurs (ag : Agree d lay) (a : Term (TableAmbient.sig d)) (v : Variable) :
     (embT d lay a).Occurs v ↔ a.Occurs v := by
