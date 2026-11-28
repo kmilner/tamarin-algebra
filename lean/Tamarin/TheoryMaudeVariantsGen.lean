@@ -1178,6 +1178,8 @@ theorem gen_descends [Interrupt] {lay : Layout} {th : Theory lay.syms} (g : th.G
 theorem gen_reach [Interrupt] (narrowS : NarrowSpec) {lay : Layout} {th : Theory lay.syms} (g : th.Good)
     (coh : NarrowCoherent th) (indexed : ∀ e ∈ th.eqs, ∃ k, topKey e.lhs = some k ∧ e ∈ th.at (some k))
     (inert : ∀ e ∈ th.eqs, ∀ f, topKey e.lhs = some (0, f) → f < lay.wrap)
+    (inj : ∀ e ∈ th.eqs, ∀ e' ∈ th.eqs, e.idx = e'.idx → e = e')
+    (slots : ∀ e ∈ th.eqs, ∀ j ∈ e.lhs.vars, j < e.sorts.size)
     {args : List (D lay.syms)} (argsOk : ∀ a ∈ args, cleanD lay a = true ∧ a.Wf ∧ ∀ s ∈ a.vars, s % 8 ≤ 4)
     {qn : D lay.syms} {qsorts : Array SortId} {qnames : Array Nat}
     (hnum : numbered lay [wrapArgs lay args] = ([qn], qsorts, qnames))
@@ -1191,7 +1193,7 @@ theorem gen_reach [Interrupt] (narrowS : NarrowSpec) {lay : Layout} {th : Theory
       EquivB ((σ i).image (qvar qsorts qnames order j)) (Dag.eval (slotTerm out[i]) out[i].subst[j])) :
     Reach th.rules (fun i : Fin args.length => Dag.eval rawTerm args[i])
       (List.ofFn fun i : Fin out.size => (⟨σ i, valuesOf lay.wrap args.length out[i]⟩ : Point _ _)) := by
-  obtain ⟨Ok, empty, pres, spec⟩ := narrowS g coh indexed fuel
+  obtain ⟨Ok, empty, pres, spec⟩ := narrowS g coh indexed inj slots fuel
   obtain ⟨r, seen, hroot, rseen, outseen, cover⟩ := search_spec g empty pres hs narrowed orphans
   have cover' : ∀ c ∈ seen, ∃ v ∈ out.toList, v.tuple.Inst c.tuple ∧
       (NarrowGood v → ∃ kids : Array (Variant lay.syms), NarrowDescent th v kids ∧ ∀ k ∈ kids.toList, k ∈ seen) := by

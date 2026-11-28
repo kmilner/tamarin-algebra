@@ -48,7 +48,9 @@ def NarrowDescent (th : Theory y) (v : Variant y) (kids : Array (Variant y)) : P
 /-- The statement of `TheoryMaudeVariants.narrow_spec`. -/
 def NarrowSpec [Interrupt] : Prop :=
   ∀ {y : Syms} {th : Theory y}, th.Good → NarrowCoherent th →
-    (∀ e ∈ th.eqs, ∃ k, topKey e.lhs = some k ∧ e ∈ th.at (some k)) → ∀ fuel : Nat,
+    (∀ e ∈ th.eqs, ∃ k, topKey e.lhs = some k ∧ e ∈ th.at (some k)) →
+    (∀ e ∈ th.eqs, ∀ e' ∈ th.eqs, e.idx = e'.idx → e = e') →
+    (∀ e ∈ th.eqs, ∀ j ∈ e.lhs.vars, j < e.sorts.size) → ∀ fuel : Nat,
     ∃ Ok : UCache y → Prop, Ok {} ∧ (∀ c v kids c', Ok c → narrow th fuel c v = some (kids, c') → Ok c') ∧
       ∀ c v kids c', Ok c → NarrowGood v → narrow th fuel c v = some (kids, c') →
         NarrowDescent th v kids ∧ ∀ k ∈ kids.toList, NarrowGood k
