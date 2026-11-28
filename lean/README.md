@@ -253,9 +253,9 @@ step for every reducible instance of a variant that keeps its bindings normal
 ([`MaudeVariantsNarrowProofs`](Tamarin/MaudeVariantsNarrowProofs.lean)); and the family the export
 writes is read back by the check as those variants over the table's signature
 ([`TheoryMaudeVariantsProof`](Tamarin/TheoryMaudeVariantsProof.lean)). So a family it lists needs no
-run of `theory_variant_check`. The Rust backend does not call this export yet: on native it still
-calls the proposer `tamarin_maude_variants` and has the checker check its family, as described
-above. The proposer stays for now.
+run of `theory_variant_check`. On native the Rust backend asks this export first; where it gives
+up, the backend calls the proposer `tamarin_maude_variants` and has the checker check its family,
+as described above.
 
 The folding proposer uses the narrowing layer and the subsumption test of the certificate
 checker: a successor that is an instance of a retained variant is dropped, a successor that is
