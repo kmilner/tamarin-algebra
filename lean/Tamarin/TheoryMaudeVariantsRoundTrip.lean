@@ -579,6 +579,138 @@ theorem outer_spec (rd : Reads ts R M) (ag : Agree d lay) (qsorts : Array SortId
 
 end Emit
 
+theorem lookup_at {s : Signature} :
+    ∀ (bs : List (Variable × Term s)) (j : Nat) (hj : j < bs.length) (w : Variable), bs[j].1 = w →
+      (∀ k (hk : k < j), bs[k].1 ≠ w) → Substitution.lookupBinding bs w = bs[j].2
+  | [], _, hj, _, _, _ => by simp at hj
+  | (v, t) :: rest, 0, _, w, hw, _ => by
+    simp only [List.getElem_cons_zero] at hw ⊢
+    subst hw
+    simp [Substitution.lookupBinding]
+  | (v, t) :: rest, j + 1, hj, w, hw, earlier => by
+    have h0 := earlier 0 (by omega)
+    simp only [List.getElem_cons_zero] at h0
+    simp only [List.getElem_cons_succ] at hw ⊢
+    rw [Substitution.lookupBinding, ite_eq_right (fun e => h0 e.symm)]
+    exact lookup_at rest j (by simpa using hj) w hw fun k hk => by
+      have := earlier (k + 1) (by omega)
+      simpa using this
+
+theorem binding_some {s : Signature} {e : Equation s} {b : Variable × Term s}
+    (h : (match e.lhs with
+      | .var v => if e.rhs.checkSort v.sort then some (v, e.rhs) else none
+      | _ => none) = some b) : ∃ v, e.lhs = .var v ∧ b = (v, e.rhs) := by
+  split at h
+  · next v hv =>
+    split at h
+    · exact ⟨v, hv, (Option.some.inj h).symm⟩
+    · cases h
+  · cases h
+
+/-- The image of a variable under the substitution `assign` makes of
+equations: the right side of the first equation with that variable on the left. -/
+theorem assign_image {s : Signature} {eqs : Problem s} {σ : Substitution s}
+    (h : VariantCheckWire.assign eqs = some σ) {w : Variable} {j : Nat} (hj : j < eqs.length)
+    (hw : eqs[j].lhs = .var w) (earlier : ∀ k (hk : k < j), eqs[k].lhs ≠ .var w) : σ.image w = eqs[j].rhs := by
+  unfold VariantCheckWire.assign at h
+  split at h
+  · cases h
+  · next bs hbs =>
+    obtain rfl := Option.some.inj h
+    unfold VariantCheckWire.bindings at hbs
+    obtain ⟨len, each⟩ := mapM_index _ _ hbs
+    have hj' : j < bs.length := by omega
+    obtain ⟨v, hv, eb⟩ := binding_some (each j hj hj')
+    rw [hw, Term.var.injEq] at hv
+    subst hv
+    show Substitution.lookupBinding bs w = _
+    rw [lookup_at bs j hj' w (by rw [eb]) fun k hk => ?_, eb]
+    obtain ⟨u, hu, ek⟩ := binding_some (each k (by omega) (by omega))
+    rw [ek]
+    intro e
+    simp only at e
+    subst e
+    exact earlier k hk hu
+
 end RoundTrip
+
+open RoundTrip in
+/-- The family `encode` writes, read back by the check: one member per listed
+variant, whose image of the query variable of binding `j` is, through `embT`,
+the binding `j` of the variant with its slot `k` the variable `base + k`. -/
+theorem members_roundtrip {sig : Theory.Signature} {nodes : Array (Array UInt64)} {rules : Array UInt64}
+    {extra : Array (Array UInt64)} {roots : Array UInt64} {qsorts : Array SortId} {qnames order : Array Nat}
+    {out : Array (MaudeVariants.Variant (MaudeVariantsExport.layout sig).syms)} {more family : Array (Array UInt64)}
+    {d : TotalUnifyWire.Dictionary} {rs : Problem d.sig} {q : List (Term (TableAmbient.sig d))}
+    {members : List (Substitution (TableAmbient.sig d))}
+    (henc : encode (MaudeVariantsExport.layout sig).wrap qsorts qnames order extra.size out = some (more, family))
+    (hdec : checkAt sig nodes rules (extra ++ more) roots family = some ⟨d, rs, q, members⟩)
+    (small : (Theory.wirePacket sig.flags sig.free sig.ac nodes rules).ns.size + (extra ++ more).size < UInt64.size)
+    (ag : TheoryMaudeVariants.Agree d (MaudeVariantsExport.layout sig))
+    (sizes : ∀ v ∈ out.toList, v.sorts.size < MaudeVariantsExport.idLimit)
+    (fit : ∀ v ∈ out.toList, v.subst.size = order.size ∧
+      ∀ b ∈ v.subst, cleanD (MaudeVariantsExport.layout sig) b = true ∧ ∀ k ∈ b.vars, k < v.sorts.size)
+    (inj : ∀ j₁ j₂, j₁ < order.size → j₂ < order.size →
+      (⟨qnames.getD (order.getD j₁ 0) 0, qsorts.getD (order.getD j₁ 0) .msg⟩ : Variable) =
+        ⟨qnames.getD (order.getD j₂ 0) 0, qsorts.getD (order.getD j₂ 0) .msg⟩ → j₁ = j₂)
+    (names : ∀ j < order.size, qnames.getD (order.getD j 0) 0 < UInt64.size) :
+    members.length = out.size ∧ ∀ (i : Nat) (hi : i < out.size) (hm : i < members.length) (j : Nat)
+      (hj : j < out[i].subst.size),
+      EquivB (embT d (MaudeVariantsExport.layout sig)
+          (members[i].image ⟨qnames.getD (order.getD j 0) 0, qsorts.getD (order.getD j 0) .msg⟩))
+        (Dag.eval (fun k => .var ⟨base + k, out[i].sortFn k⟩) out[i].subst[j]) := by
+  unfold checkAt SessionVariantCheckWire.input at hdec
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hdec
+  obtain ⟨⟨d0, ts⟩, hg, rules0, hr, M, he, obs, ho, mem, hmem, heq⟩ := hdec
+  simp only [Sigma.mk.injEq] at heq
+  obtain ⟨rfl, heq⟩ := heq
+  simp only [heq_eq_eq, Prod.mk.injEq] at heq
+  obtain ⟨rfl, rfl, rfl⟩ := heq
+  dsimp only at he hmem
+  have tsize := SessionVariantCheckWire.graph_size hg
+  obtain ⟨_, Mrows⟩ := extend_spec he
+  have rd : Reads ts (extra ++ more) M := by
+    refine ⟨by rw [tsize]; exact small, fun k hk => ?_⟩
+    have hk' : k < (Theory.moveRows (Theory.wirePacket sig.flags sig.free sig.ac nodes rules).ns.size
+        (extra ++ more)).size := by simpa [Theory.moveRows] using hk
+    obtain ⟨t, ht, hn⟩ := Mrows k hk'
+    refine ⟨t, ht, ?_⟩
+    have e := moveRows_get? (Theory.wirePacket sig.flags sig.free sig.ac nodes rules).ns.size (extra ++ more) k
+    rw [Array.getElem?_eq_getElem hk', Array.getElem?_eq_getElem hk] at e
+    simp only [Option.map_some, Option.some.injEq] at e
+    rw [tsize, ← e]
+    exact hn
+  rw [encode_eq] at henc
+  have pre : Pre (extra ++ more) extra.size more := fun m hm => by
+    rw [Array.getElem?_append_right (by omega)]
+    simp [hm]
+  obtain ⟨_, nf, hfam, hsize, each⟩ := outer_spec rd ag qsorts qnames order extra.size out.toList _ _ _ _ henc
+    (fun v hv => ⟨sizes v hv, (fit v hv).2, fun j hj => names j (by rw [← (fit v hv).1]; exact hj)⟩) pre
+  simp only [Array.empty_append] at hfam
+  subst hfam
+  obtain ⟨len, hrow⟩ := mapM_index _ _ hmem
+  simp only [Array.length_toList, Array.size_map] at len hsize
+  refine ⟨by rw [len, hsize], fun i hi hm j hj => ?_⟩
+  have hrow := hrow i (by simp only [Array.length_toList, Array.size_map]; omega) hm
+  obtain ⟨eqs, hp, hb⟩ := each i (by simpa using hi) (by omega)
+  simp only [List.getElem_map, Array.getElem_toList, Array.toList_map, ← tsize] at hrow hp hb
+  rw [hp, Option.bind_some] at hrow
+  obtain ⟨blen, bget⟩ := Both.get hb
+  simp only [List.length_zipIdx, Array.length_toList] at blen
+  have hje : j < eqs.length := by omega
+  have hjl : j < out[i].subst.toList.zipIdx.length := by simpa using hj
+  have ord : out[i].subst.size = order.size := (fit out[i] (by simp)).1
+  obtain ⟨lhs_j, rhs_j⟩ := bget j hje hjl
+  simp only [List.getElem_zipIdx, Array.getElem_toList, Nat.zero_add] at lhs_j rhs_j
+  have img := assign_image hrow hje lhs_j fun k hk => by
+    obtain ⟨lk, _⟩ := bget k (by omega) (by simp; omega)
+    simp only [List.getElem_zipIdx, Nat.zero_add] at lk
+    rw [lk]
+    intro e
+    have := inj k j (by omega) (by omega) (Term.var.inj e)
+    omega
+  show EquivB (embT d0 (layout sig) (mem[i].image (qvar qsorts qnames order j))) _
+  rw [img, rhs_j]
+  exact EquivB.refl _
 
 end Tamarin.TheoryMaudeVariants
