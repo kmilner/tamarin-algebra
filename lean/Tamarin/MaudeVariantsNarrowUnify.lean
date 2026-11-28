@@ -1,0 +1,110 @@
+import Tamarin.MaudeVariantsNarrowFacts
+import Std.Data.HashMap.Lemmas
+
+/-!
+# The unifiers of a narrowing problem
+
+`unifyFree` is `MaudeUnify.unify` with the free slots of each answer, and the
+answers of the canonical problems that the step caches are sound and complete
+(`canonical_spec`).
+-/
+namespace Tamarin.MaudeVariants
+open MaudeUnify Rewriting
+
+variable {y : Syms}
+
+theorem range_append_drop {n m : Nat} (h : n ≤ m) : List.range n ++ (List.range m).drop n = List.range m := by
+  have := List.take_append_drop n (List.range m)
+  rw [List.take_range, Nat.min_eq_left h] at this
+  exact this
+
+theorem finishFree_match_eq.{u} : @finishFree.match_1.{u} y = @finish.match_1.{u} (Sig y) := by
+  funext motive a b h1 h2
+  cases a <;> cases b <;> rfl
+
+theorem finishFree_match4_eq.{u} : @finishFree.match_4.{u} y = @MaudeUnify.constCsf.match_1.{u} (Sig y) := by
+  funext motive a h1 h2
+  cases a <;> rfl
+
+theorem finishFree_map (r : Ranks (Sig y)) (k nOrig : Nat) (st : MaudeUnify.St (Sig y))
+    (h : nOrig ≤ st.vals.size) :
+    (finishFree r k nOrig st).map (fun o => (o.map Prod.fst).toList) = (finish r k nOrig st).map Option.toList := by
+  unfold finishFree finish
+  rw [Nat.max_eq_right h, range_append_drop h]
+  simp only [finishFree_match_eq, finishFree_match4_eq]
+  cases exploreAll st k (List.range st.vals.size) with
+  | gaveUp => rfl
+  | cycle c => dsimp only; split <;> rfl
+  | done status order =>
+    dsimp only
+    split
+    · rfl
+    · split
+      · rename_i heq1
+        split
+        · rfl
+        · rename_i ub heq2
+          exact absurd (heq1.symm.trans heq2) (by simp)
+      · rename_i ub heq1
+        split
+        · rename_i heq2
+          exact absurd (heq1.symm.trans heq2) (by simp)
+        · rename_i ub' heq2
+          have : ub = ub' := Option.some.inj (heq1.symm.trans heq2)
+          subst this; rfl
+
+theorem concatMap_map {α β γ : Type} (f : α → Res (List β)) (g : β → γ) :
+    ∀ l : List α, (Res.concatMap f l).map (List.map g) = Res.concatMap (fun a => (f a).map (List.map g)) l
+  | [] => rfl
+  | a :: as => by
+    have ih := concatMap_map f g as
+    simp only [Res.concatMap]
+    cases f a with
+    | gaveUp => rfl
+    | fail => exact ih
+    | ok bs =>
+      simp only [Res.map] at ih ⊢
+      rw [← ih]
+      cases Res.concatMap f as <;> simp
+
+theorem concatMap_congr {α β : Type} {f g : α → Res (List β)} :
+    ∀ l : List α, (∀ a ∈ l, f a = g a) → Res.concatMap f l = Res.concatMap g l
+  | [], _ => rfl
+  | a :: as, h => by
+    simp only [Res.concatMap]
+    rw [h a List.mem_cons_self, concatMap_congr as fun b hb => h b (List.mem_cons_of_mem _ hb)]
+
+/-- The answers of `unifyFree` are those of `unify`, each with its free
+slots. -/
+theorem unifyFree_map (r : Ranks (Sig y)) (k : Nat) (sorts : List SortId) (eqs : List (D y × D y))
+    (fit : ∀ p ∈ eqs, p.1.Fit sorts.length ∧ p.2.Fit sorts.length) :
+    (unifyFree r k sorts eqs).map (List.map Prod.fst) = MaudeUnify.unify r k sorts eqs := by
+  have fit0 : ∀ p ∈ eqs, p.1.Fit (start (s := Sig y) sorts).vals.size ∧
+      p.2.Fit (start (s := Sig y) sorts).vals.size := by
+    rw [start_size]; exact fit
+  unfold unifyFree MaudeUnify.unify
+  split
+  · next h => rw [h]; rfl
+  · next h => rw [h]; rfl
+  · next st h =>
+    rw [h]
+    obtain ⟨b1, g1, -, -⟩ := solveAll_wf r k eqs _ (start_bounded sorts) fit0 h
+    dsimp only
+    cases hr : MaudeUnify.run r k st with
+    | gaveUp => rfl
+    | fail => rfl
+    | ok L =>
+      simp only [Res.bind]
+      rw [concatMap_map]
+      apply concatMap_congr
+      intro st2 h2
+      obtain ⟨-, g2, -, -⟩ := run_wf r k st b1 hr st2 h2
+      have nle : sorts.length ≤ st2.vals.size := by
+        have := (g1.trans g2).1; rw [start_size] at this; exact this
+      rw [← finishFree_map r k sorts.length st2 nle]
+      cases finishFree r k sorts.length st2 with
+      | ok o => cases o <;> rfl
+      | fail => rfl
+      | gaveUp => rfl
+
+end Tamarin.MaudeVariants
