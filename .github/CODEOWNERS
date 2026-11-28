@@ -61,7 +61,8 @@
 # procedure, so the unifier, the matcher, the table classifier, the reducers
 # and the proposers can all be changed in place, except reference code of a
 # behaviour statement (the port of Maude's unification behind
-# tamarin_theory_maude_unify), which is listed in lean/BehaviourManifest.txt. The audit can follow a
+# tamarin_theory_maude_unify and the generator of Maude's variants behind
+# tamarin_theory_maude_variants), which is listed in lean/BehaviourManifest.txt. The audit can follow a
 # listed constant by type only (`contractTyped`); the list is empty.
 #
 # What the gate does not enforce: anything no theorem of lean/TamarinCI.lean

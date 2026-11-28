@@ -42,6 +42,7 @@ import Tamarin.TheoryBuiltin
 import Tamarin.TheoryRules
 import Tamarin.TheoryMaudeVariantsContract
 import Tamarin.MaudeUnifyReference
+import Tamarin.TheoryMaudeVariantsReference
 import Lean
 
 /-!
@@ -1156,6 +1157,17 @@ theorem theoryMaudeVariants_correct {poll : Unit → Bool} (quiet : poll () = fa
             ∀ pair ∈ members.zip rows, ∀ v, Observed q v → pair.2.subst.image v = pair.1.image v) := by
   rw [theoryMaudeVariants_quiet quiet]
   exact TheoryMaudeVariants.run_correct decoded ranks fuel module sides
+
+/-- Which variants, in which order, with which names, and when and why the
+give-up word: when the caller's `poll` says go on, the reply is exactly that of
+the frozen reference (`Tamarin.TheoryMaudeVariantsReference`, recorded in
+`BehaviourManifest.txt`). -/
+theorem theoryMaudeVariants_behaviour {poll : Unit → Bool} (quiet : poll () = false)
+    (flags free ac nodes rules extra roots ranks fuel module sides) :
+    Executable.theoryMaudeVariants poll flags free ac nodes rules extra roots ranks fuel module sides =
+      TheoryMaudeVariants.Reference.run flags free ac nodes rules extra roots ranks fuel module sides := by
+  rw [theoryMaudeVariants_quiet quiet]
+  rfl
 
 /-- The interrupted reply `#[#[4]]` is given exactly when the caller's `poll`
 says stop. -/

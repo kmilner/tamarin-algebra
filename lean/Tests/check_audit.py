@@ -238,6 +238,13 @@ EXPORT_MUTATIONS = [
      "theorem theoryMaudeVariants_quiet"),  # theoryMaudeVariants_malformed
     ("maude_variants_lists_nothing", VARIANTS_RUN, "#[#[1, 0]]",
      "theorem theoryMaudeVariants_quiet"),  # theoryMaudeVariants_correct
+    # The give-up word with any reason satisfies the correctness statements;
+    # the behaviour statement pins when the export gives up, and why.
+    ("maude_variants_always_gives_up", VARIANTS_RUN, "#[#[3, 0]]",
+     "theorem theoryMaudeVariants_quiet"),  # theoryMaudeVariants_behaviour
+    ("maude_variants_misreports_reason", VARIANTS_RUN,
+     f"(let r := {VARIANTS_RUN}; if (r[0]?.bind (·[0]?)) == some 3 then #[#[3, 0]] else r)",
+     "theorem theoryMaudeVariants_quiet"),  # theoryMaudeVariants_behaviour
     ("maude_variants_ignores_its_caller",
      "Interrupt.run poll #[#[4]] fun i => theoryMaudeVariantsFor i flags free ac nodes rules extra roots ranks fuel\n"
      "    module sides",
