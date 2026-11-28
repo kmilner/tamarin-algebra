@@ -853,6 +853,114 @@ theorem slot_sorted (δ : Substitution (Sig y)) (v : Variant y) (k : Nat) :
     HasSort (δ.apply (slotTerm v k)) (v.sortFn k) :=
   δ.sorted _
 
+/-! ### What `fits` checks -/
+
+/-- What `fits` checks of a listed variant, as propositions. -/
+structure Fit [Interrupt] (lay : Layout) (th : Theory lay.syms) (fuel n : Nat) (order : Array Nat)
+    (qroot : D lay.syms) (v : Variant lay.syms) : Prop where
+  term_wf : v.term.Wf
+  subst_wf : ∀ d ∈ v.subst, d.Wf
+  term_in : ∀ k ∈ v.term.vars, k < v.sorts.size
+  subst_in : ∀ d ∈ v.subst, ∀ k ∈ d.vars, k < v.sorts.size
+  covered : ∀ k ∈ v.term.vars, ∃ d ∈ v.subst, k ∈ d.vars
+  size : v.subst.size = order.size
+  comps : ∃ cs, components lay.wrap n v.term = some cs ∧ ∀ c ∈ cs, ∃ S, msortW v.sortFn c = MS.ofSort S
+  reach : nf th v.sortFn fuel (norm th.rt.vranks (fun j => v.sorts[j]?)
+    (subst (fun j => v.subst.getD j (.var 0)) qroot)) = some v.term
+
+theorem ms_ofSort {m : MS} (ht : m ≠ .top) (hk : m ≠ .kind) : ∃ S, m = MS.ofSort S := by
+  cases m
+  · exact ⟨.pub, rfl⟩
+  · exact ⟨.fresh, rfl⟩
+  · exact ⟨.msg, rfl⟩
+  · exact ⟨.node, rfl⟩
+  · exact ⟨.nat, rfl⟩
+  · exact absurd rfl ht
+  · exact absurd rfl hk
+
+theorem fits_spec [Interrupt] {lay : Layout} {th : Theory lay.syms} {fuel n : Nat} {qsorts : Array SortId}
+    {order : Array Nat} {qroot : D lay.syms} {v : Variant lay.syms}
+    (h : fits lay th fuel n qsorts order qroot v = true) : Fit lay th fuel n order qroot v := by
+  simp only [fits, Bool.and_eq_true] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, _⟩, h8⟩, h9⟩ := h
+  refine ⟨wfD_sound _ h1, fun d hd => wfD_sound _ (Array.all_eq_true'.mp h2 d hd), ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simpa using h3
+  · intro d hd
+    simpa using Array.all_eq_true'.mp h4 d hd
+  · intro k hk
+    obtain ⟨d, hd, hc⟩ := Array.any_eq_true'.mp (List.all_eq_true.mp h5 k hk)
+    exact ⟨d, hd, by simpa using hc⟩
+  · simpa using h6
+  · split at h8
+    · next cs hcs =>
+      refine ⟨cs, hcs, fun c hc => ?_⟩
+      have := (Bool.and_eq_true _ _).mp (List.all_eq_true.mp h8 c hc)
+      revert this
+      split
+      · simp
+      · simp
+      · intro h
+        exact ms_ofSort (by assumption) (by assumption)
+    · cases h8
+  · simpa using h9
+
+/-! ### Unpacking instances and members -/
+
+theorem inst_unpack {a b : Variant y} (h : a.tuple.Inst b.tuple) (ρ : Nat → Term (Sig y))
+    (hρ : ∀ j, HasSort (ρ j) (b.sortFn j)) :
+    ∃ κ : Nat → Term (Sig y), (∀ j, HasSort (κ j) (a.sortFn j)) ∧
+      EquivB (Dag.eval κ a.term) (Dag.eval ρ b.term) ∧
+      ∀ j (ha : j < a.subst.size) (hb : j < b.subst.size),
+        EquivB (Dag.eval κ a.subst[j]) (Dag.eval ρ b.subst[j]) := by
+  obtain ⟨_, f⟩ := h
+  obtain ⟨κ, hκ, eqs⟩ := f ρ hρ
+  refine ⟨κ, hκ, ?_, fun j ha hb => ?_⟩
+  · have := eqs 0 (by simp [Variant.tuple, Tuple.make]; omega)
+    simp only [Variant.tuple, Tuple.make] at this
+    rw [Array.getElem_append_left (by simp), Array.getD_eq_getD_getElem?,
+      Array.getElem?_append_left (by simp)] at this
+    simpa using this
+  · have := eqs (j + 1) (by simp [Variant.tuple, Tuple.make]; omega)
+    simp only [Variant.tuple, Tuple.make] at this
+    rw [Array.getElem_append_right (by simp), Array.getD_eq_getD_getElem?,
+      Array.getElem?_append_right (by simp)] at this
+    simpa [hb] using this
+
+theorem mem_out {α : Type} {out : Array α} {v : α} (h : v ∈ out.toList) : ∃ i : Fin out.size, out[i] = v := by
+  obtain ⟨k, hk, e⟩ := List.getElem_of_mem h
+  exact ⟨⟨k, by simpa using hk⟩, by simpa using e⟩
+
+theorem both_ofFn {α β : Type} {R : α → β → Prop} {n : Nat} {f : Fin n → α} {g : Fin n → β}
+    (h : Both R (List.ofFn f) (List.ofFn g)) (a : Fin n) : R (f a) (g a) := by
+  simpa using h.get a.val (by simp) (by simp)
+
+theorem replace_eq_set {n : Nat} (f : Fin n → Term (Sig y)) (j : Fin n) (u : Term (Sig y)) (a : Fin n) :
+    TupleNarrowingFrontier.replace f j u a = ((List.ofFn f).set j.val u)[a.val]'(by simp) := by
+  simp only [TupleNarrowingFrontier.replace, List.getElem_set, List.getElem_ofFn, Fin.ext_iff]
+  by_cases e : a.val = j.val
+  · simp [e]
+  · simp [e, Ne.symm e]
+
+/-- The shape of a listed variant that `fits` accepted. -/
+theorem fit_shape [Interrupt] {lay : Layout} {th : Theory lay.syms} {fuel n : Nat} {order : Array Nat}
+    {qroot : D lay.syms} {v : Variant lay.syms} (F : Fit lay th fuel n order qroot v) :
+    ∃ cs, v.term = wrapD lay.wrap cs ∧ cs.length = n ∧ (Sig lay.syms).arity lay.wrap = 1 ∧
+      (Sig lay.syms).arity (lay.wrap + 2) = 0 ∧ (0 < n → (Sig lay.syms).arity (lay.wrap + 1) = 2) ∧
+      (∀ c ∈ cs, c.Wf ∧ (∀ k ∈ c.vars, k < v.sorts.size) ∧ ∃ S, msortW v.sortFn c = MS.ofSort S) ∧
+      List.ofFn (valuesOf lay.wrap n v) = cs.map (Dag.eval (slotTerm v)) := by
+  obtain ⟨cs, hcs, sorted⟩ := F.comps
+  obtain ⟨e, hl⟩ := components_spec hcs
+  have wf := F.term_wf
+  rw [e] at wf
+  obtain ⟨h1, h0, h2, cwf⟩ := wf_wrapD _ _ wf
+  refine ⟨cs, e, hl, h1, h0, hl ▸ h2, fun c hc => ⟨cwf c hc, fun k hk => F.term_in k ?_, sorted c hc⟩, ?_⟩
+  · rw [e, vars_wrapD]; exact List.mem_flatMap.mpr ⟨c, hc, hk⟩
+  · apply List.ext_getElem (by simp [hl])
+    intro a h1 h2
+    simp only [List.getElem_ofFn, List.getElem_map, valuesOf, hcs, Option.getD_some,
+      List.getD_eq_getElem?_getD]
+    rw [List.getElem?_eq_getElem (by simpa using h2), Option.getD_some]
+
 theorem gen_reach [Interrupt] (narrowS : NarrowSpec) {lay : Layout} {th : Theory lay.syms} (g : th.Good)
     (coh : NarrowCoherent th) (indexed : ∀ e ∈ th.eqs, ∃ k, topKey e.lhs = some k ∧ e ∈ th.at (some k))
     (inert : ∀ e ∈ th.eqs, ∀ f, topKey e.lhs = some (0, f) → f < lay.wrap)
