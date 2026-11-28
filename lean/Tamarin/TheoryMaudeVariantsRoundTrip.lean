@@ -271,6 +271,158 @@ theorem app_ac (ag : Agree d lay) {ρ : Nat → Term (Sig lay.syms)} {f : Nat}
     rw [embT_fold]
     rfl
 
+/-- The rows of the arguments of an application, written one after the other. -/
+theorem fold_spec (vs : Array SortId) (off : Nat) (args : List (D lay.syms))
+    (ih : ∀ x ∈ args, ∀ rows rows' c, emitD lay.wrap vs off x rows = some (rows', c) → cleanD lay x = true →
+      (∀ k ∈ x.vars, k < vs.size) → Pre R off rows' →
+      (∃ new, rows' = rows ++ new) ∧ c.toNat < off + rows'.size ∧
+        ∃ t, M[c.toNat]? = some t ∧ embT d lay t = Dag.eval (slotVal lay vs) x) :
+    ∀ (L : List {x // x ∈ args}) (rows rows' : Array (Array UInt64)) (cs cs' : Array UInt64),
+      L.foldlM (fun acc y => (emitD lay.wrap vs off y.val acc.1).bind fun r => some (r.1, acc.2.push r.2))
+        (rows, cs) = some (rows', cs') →
+      (∀ y ∈ L, cleanD lay y.val = true) → (∀ y ∈ L, ∀ k ∈ y.val.vars, k < vs.size) → Pre R off rows' →
+      (∃ new, rows' = rows ++ new) ∧ ∃ (ncs : Array UInt64) (tl : List (Term (sig d))), cs' = cs ++ ncs ∧
+        ncs.toList.mapM (fun c => M[c.toNat]?) = some tl ∧
+        tl.map (embT d lay) = L.map (fun y => Dag.eval (slotVal lay vs) y.val) ∧
+        ∀ c ∈ ncs.toList, c.toNat < off + rows'.size
+  | [], rows, rows', cs, cs', h, _, _, _ => by
+    simp only [List.foldlM_nil, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨⟨#[], by simp⟩, #[], [], by simp, rfl, rfl, by simp⟩
+  | y :: L, rows, rows', cs, cs', h, hc, hv, pre => by
+    simp only [List.foldlM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨acc, ⟨⟨r1, c1⟩, h1, rfl⟩, hl⟩ := h
+    obtain ⟨⟨new2, rfl⟩, ncs, tl, rfl, hm, hmap, hlt⟩ := fold_spec vs off args ih L _ _ _ _ hl
+      (fun z hz => hc z (List.mem_cons_of_mem _ hz)) (fun z hz => hv z (List.mem_cons_of_mem _ hz)) pre
+    obtain ⟨⟨new1, rfl⟩, lt1, t, ht, he⟩ := ih y.val y.property _ _ _ h1 (hc y List.mem_cons_self)
+      (hv y List.mem_cons_self) pre.left
+    refine ⟨⟨new1 ++ new2, by simp⟩, #[c1] ++ ncs, t :: tl, by simp, ?_, ?_, ?_⟩
+    · rw [show (#[c1] ++ ncs).toList = c1 :: ncs.toList by simp, List.mapM_cons, ht]
+      simp [hm]
+    · simp [hmap, he]
+    · intro c hc'
+      simp only [Array.toList_append, List.mem_append] at hc'
+      rcases hc' with hc' | hc'
+      · simp only [List.mem_singleton] at hc'
+        subst hc'
+        simp only [Array.size_append] at lt1 ⊢
+        omega
+      · exact hlt c hc'
+
+theorem push_ext {α : Type} (rows new : Array α) (r : α) : ∃ n, (rows ++ new).push r = rows ++ n :=
+  ⟨new.push r, by rw [Array.push_eq_append, Array.push_eq_append, Array.append_assoc]⟩
+
+theorem small_code {a : Nat} (h : a % 8 ≤ 4) : (a % 8).toUInt64 ≤ 4 := by
+  have : a % 8 = 0 ∨ a % 8 = 1 ∨ a % 8 = 2 ∨ a % 8 = 3 ∨ a % 8 = 4 := by omega
+  rcases this with e | e | e | e | e <;> rw [e] <;> decide
+
+/-- The rows `emitD` writes for a clean binding, read back: the term at the
+root's index is, through `embT`, the binding with its slot `k` the variable
+`base + k`. -/
+theorem emit_spec (rd : Reads ts R M) (ag : Agree d lay) (vs : Array SortId) (hvs : vs.size < idLimit)
+    (off : Nat) (x : D lay.syms) :
+    ∀ rows rows' c, emitD lay.wrap vs off x rows = some (rows', c) → cleanD lay x = true →
+      (∀ k ∈ x.vars, k < vs.size) → Pre R off rows' →
+      (∃ new, rows' = rows ++ new) ∧ c.toNat < off + rows'.size ∧
+        ∃ t, M[c.toNat]? = some t ∧ embT d lay t = Dag.eval (slotVal lay vs) x := by
+  have hu := rd.1
+  have h64 : UInt64.size = 18446744073709551616 := rfl
+  induction x using Dag.induct' with
+  | var k =>
+    intro rows rows' c h _ hv pre
+    simp only [emitD, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨e, lt⟩ := pre.last
+    obtain ⟨t, ht, hn⟩ := rd.at e
+    rw [node_var] at hn
+    obtain rfl := Option.some.inj hn
+    have hk : k < vs.size := hv k (by simp [Dag.vars])
+    rw [toNat_toUInt64 (by omega)]
+    refine ⟨⟨_, Array.push_eq_append⟩, by simp, _, ht, ?_⟩
+    rw [Dag.eval_var, toNat_toUInt64 (by rw [base_eq]; rw [idLimit_eq] at hvs; omega)]
+    rfl
+  | atom a =>
+    intro rows rows' c h hc _ pre
+    simp only [emitD, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp only [cleanD, Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨e, lt⟩ := pre.last
+    obtain ⟨t, ht, hn⟩ := rd.at e
+    rw [node_atom _ _ _ _ (small_code hc.1)] at hn
+    obtain rfl := Option.some.inj hn
+    rw [toNat_toUInt64 (by omega)]
+    refine ⟨⟨_, Array.push_eq_append⟩, by simp, _, ht, ?_⟩
+    rw [Dag.eval_atom]
+    simp only [embT]
+    rw [atomArg, embAtom_name hc.2, codeOfSort_sortOf hc.1]
+    congr 1
+    exact Nat.div_add_mod a 8
+  | free f args ih =>
+    intro rows rows' c h hc hv pre
+    simp only [emitD, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def] at h
+    obtain ⟨_, hg, ⟨rows1, cs⟩, hf, h⟩ := h
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp only [cleanD, Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨⟨hw, hok⟩, _⟩, hall⟩ := hc
+    obtain ⟨e, lt⟩ := pre.last
+    obtain ⟨⟨new, rfl⟩, ncs, tl, ecs, hm, hmap, hcs⟩ := fold_spec vs off args ih args.attach rows rows1 #[] cs hf
+      (fun y _ => List.all_eq_true.mp hall ⟨y.val, y.property⟩ (List.mem_attach _ _))
+      (fun y _ k hk => hv k (by rw [Dag.vars_free]; exact List.mem_flatMap.mpr ⟨y.val, y.property, hk⟩)) pre.pop
+    simp only [Array.empty_append] at ecs
+    subst ecs
+    obtain ⟨t, ht, hn⟩ := rd.at e
+    rw [node_app _ _ _ _ (by decide), rd.mapM (Nat.le_of_lt lt) _ hcs, hm, Option.bind_some] at hn
+    rw [toNat_toUInt64 (by omega)]
+    refine ⟨push_ext _ _ _, by simp, _, ht, ?_⟩
+    exact app_free ag hw hok (by simpa using hmap) hn
+  | comm f a b iha ihb =>
+    intro rows rows' c h hc hv pre
+    simp only [emitD, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def] at h
+    obtain ⟨⟨rows1, ca⟩, ha, ⟨rows2, cb⟩, hb, h⟩ := h
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp only [cleanD, Bool.and_eq_true] at hc
+    obtain ⟨⟨hok, hca⟩, hcb⟩ := hc
+    obtain ⟨e, lt⟩ := pre.last
+    obtain ⟨⟨new2, rfl⟩, lt2, tb, htb, eb⟩ := ihb _ _ _ hb hcb
+      (fun k hk => hv k (by simp [Dag.vars, hk])) pre.pop
+    obtain ⟨⟨new1, rfl⟩, lt1, ta, hta, ea⟩ := iha _ _ _ ha hca
+      (fun k hk => hv k (by simp [Dag.vars, hk])) pre.pop.left
+    dsimp only at e lt2
+    obtain ⟨t, ht, hn⟩ := rd.at e
+    rw [show (#[3, f.toUInt64, ca, cb] : Array UInt64) = #[3, f.toUInt64] ++ #[ca, cb] from rfl,
+      node_app _ _ _ _ (by decide)] at hn
+    rw [rd.mapM (Nat.le_of_lt lt) _ (by
+      intro c hc
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+      simp only [Array.size_append] at lt1 lt2 ⊢
+      rcases hc with rfl | rfl <;> omega)] at hn
+    simp only [List.mapM_cons, List.mapM_nil, hta, htb] at hn
+    rw [toNat_toUInt64 (by omega)]
+    obtain ⟨n, hn'⟩ := push_ext (rows ++ new1) new2 #[3, f.toUInt64, ca, cb]
+    refine ⟨⟨new1 ++ n, by rw [hn', Array.append_assoc]⟩, by simp, _, ht, ?_⟩
+    exact app_comm ag hok ea eb hn
+  | ac f args ih =>
+    intro rows rows' c h hc hv pre
+    simp only [emitD, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def] at h
+    obtain ⟨⟨rows1, cs⟩, hf, h⟩ := h
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp only [cleanD, Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨hok, _⟩, hall⟩ := hc
+    obtain ⟨e, lt⟩ := pre.last
+    obtain ⟨⟨new, rfl⟩, ncs, tl, ecs, hm, hmap, hcs⟩ := fold_spec vs off args ih args.attach rows rows1 #[] cs hf
+      (fun y _ => List.all_eq_true.mp hall ⟨y.val, y.property⟩ (List.mem_attach _ _))
+      (fun y _ k hk => hv k (by rw [Dag.vars_ac]; exact List.mem_flatMap.mpr ⟨y.val, y.property, hk⟩)) pre.pop
+    simp only [Array.empty_append] at ecs
+    subst ecs
+    obtain ⟨t, ht, hn⟩ := rd.at e
+    rw [node_app _ _ _ _ (by decide), rd.mapM (Nat.le_of_lt lt) _ hcs, hm, Option.bind_some] at hn
+    rw [toNat_toUInt64 (by omega)]
+    refine ⟨push_ext _ _ _, by simp, _, ht, ?_⟩
+    exact app_ac ag hok (by simpa using hmap) hn
+
 end Emit
 
 end RoundTrip
