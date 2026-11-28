@@ -557,8 +557,101 @@ theorem extra_agree (ag : Agree d lay) {base : Array (Term d.sig)} {extra : Arra
     simp only [List.size_toArray, List.length_nil, Nat.zero_add]
     exact ⟨h1, this⟩
 
-example : True := trivial
+private theorem decodeRows_size {rows : Array (Array UInt64)} {ex : Array (D lay.syms)}
+    (h : decodeRows lay rows = some ex) : ex.size = rows.size := by
+  unfold decodeRows at h
+  rw [← Array.foldlM_toList] at h
+  suffices ∀ (l : List (Array UInt64)) (acc out : Array (D lay.syms)),
+      l.foldlM (fun done row => (decodeRow lay done row).map done.push) acc = some out →
+        out.size = acc.size + l.length by
+    simpa using this _ _ _ h
+  intro l
+  induction l with
+  | nil => intro acc out h; simp only [List.foldlM_nil, Option.pure_def, Option.some.injEq] at h; subst h; simp
+  | cons x xs ih =>
+    intro acc out h
+    simp only [List.foldlM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨_, ⟨g, _, rfl⟩, h⟩ := h
+    rw [ih _ _ h]
+    simp only [Array.size_push, List.length_cons]
+    omega
 
 end Rows
+
+/-! ### What the check decodes -/
+
+section Check
+variable {sig : Theory.Signature} {nodes : Array (Array UInt64)} {rules : Array UInt64}
+
+/-- The parts of a decoding of the check. -/
+theorem checkAt_parts {extra : Array (Array UInt64)} {roots : Array UInt64} {fam : Array (Array UInt64)}
+    {d : Dictionary} {rs : Problem d.sig} {q : List (Term (TableAmbient.sig d))}
+    {ms : List (Substitution (TableAmbient.sig d))} (h : checkAt sig nodes rules extra roots fam = some ⟨d, rs, q, ms⟩) :
+    ∃ (ts : Array (Term d.sig)) (more : Array (Term (TableAmbient.sig d))),
+      TotalUnifyWire.graph (Theory.wirePacket sig.flags sig.free sig.ac nodes rules).ds
+        (Theory.wirePacket sig.flags sig.free sig.ac nodes rules).ns = some ⟨d, ts⟩ ∧
+      ts.size = (Theory.wirePacket sig.flags sig.free sig.ac nodes rules).ns.size ∧
+      TotalUnifyWire.equations ts (Theory.wirePacket sig.flags sig.free sig.ac nodes rules).es.toList = some rs ∧
+      SessionWire.extend ts (Theory.moveRows ts.size extra) = some more ∧
+      (roots.map (Theory.place ts.size extra.size)).toList.mapM (fun id => SessionWire.fetch ts more id.toNat) =
+        some q := by
+  unfold checkAt SessionVariantCheckWire.input at h
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+  obtain ⟨⟨d0, ts⟩, hg, rules0, hr, more, he, terms, ho, mem, _, heq⟩ := h
+  simp only [Sigma.mk.injEq] at heq
+  obtain ⟨rfl, heq⟩ := heq
+  simp only [heq_eq_eq, Prod.mk.injEq] at heq
+  obtain ⟨rfl, rfl, rfl⟩ := heq
+  have size := SessionVariantCheckWire.graph_size hg
+  refine ⟨ts, more, hg, size, hr, ?_, ?_⟩
+  · rw [size]; exact he
+  · rw [size]; exact ho
+
+private theorem idLimit_eq : idLimit = 2 ^ 40 := rfl
+
+private theorem fetch_place {d : Dictionary} {ts : Array (Term d.sig)} {more : Array (Term (TableAmbient.sig d))}
+    {n : Nat} {r : UInt64} (hr : r.toNat < n) (small : ts.size + n < UInt64.size) :
+    SessionWire.fetch ts more (Theory.place ts.size n r).toNat = more[r.toNat]? := by
+  have hpl : (Theory.place ts.size n r).toNat = ts.size + r.toNat := by
+    unfold Theory.place
+    rw [Nat.min_eq_left (Nat.le_of_lt hr)]
+    exact UInt64.toNat_ofNat_of_lt' (by omega)
+  rw [hpl]
+  simp only [SessionWire.fetch, show ¬ ts.size + r.toNat < ts.size by omega, ↓reduceDIte, Nat.add_sub_cancel_left]
+
+/-- The roots of the query as both decoders read them: as many arguments as
+observations, each argument at the raw variables the image of its observation
+modulo AC and C, and each argument clean and well formed over slots with a sort
+code and an identifier below `2^40`. -/
+theorem query_agree {extra : Array (Array UInt64)} {roots : Array UInt64} {fam : Array (Array UInt64)}
+    {ex : Array (D (layout sig).syms)} {args : List (D (layout sig).syms)} {d : Dictionary} {rs : Problem d.sig}
+    {q : List (Term (TableAmbient.sig d))} {ms : List (Substitution (TableAmbient.sig d))}
+    (small : (Theory.wirePacket sig.flags sig.free sig.ac nodes rules).ns.size + extra.size < UInt64.size)
+    (hex : decodeRows (layout sig) extra = some ex)
+    (hargs : roots.toList.mapM (fun r => ex[r.toNat]?) = some args)
+    (hin : checkAt sig nodes rules extra roots fam = some ⟨d, rs, q, ms⟩) (ag : Agree d (layout sig)) :
+    args.length = q.length ∧
+    (∀ i (h1 : i < q.length) (h2 : i < args.length),
+      EquivB (embT d (layout sig) q[i]) (Dag.eval (fun s => .var (rawVarOf s)) args[i])) ∧
+    ∀ a ∈ args, cleanD (layout sig) a = true ∧ a.Wf ∧ ∀ s ∈ a.vars, s % 8 ≤ 4 ∧ s / 8 < 2 ^ 40 := by
+  obtain ⟨ts, more, _, size, _, he, ho⟩ := checkAt_parts hin
+  rw [← size] at small
+  have hb := extra_agree ag small hex he
+  have exs := decodeRows_size hex
+  rw [Array.toList_map] at ho
+  have both := mapM_both (d := d) (lay := layout sig) (done := ex) (pl := Theory.place ts.size extra.size)
+    (look := fun id => SessionWire.fetch ts more id.toNat) (fun r g u hg hu => by
+      obtain ⟨hi, rfl, hr⟩ := blockAgree_get hb hg
+      have hr' : r.toNat < extra.size := by rw [← exs, hb.1]; exact hi
+      simp only [fetch_place hr' small, Array.getElem?_eq_getElem hi, Option.some.injEq] at hu
+      subst hu
+      exact hr) roots.toList args q hargs ho
+  refine ⟨both.length, fun i h1 h2 => ?_, fun a ha => ?_⟩
+  · rw [(both.get i h2 h1).1]
+    exact .refl _
+  · rw [← idLimit_eq]
+    exact both_facts both a ha
+
+end Check
 
 end Tamarin.TheoryMaudeVariants
