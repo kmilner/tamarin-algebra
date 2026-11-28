@@ -980,20 +980,20 @@ theorem gen_reached [Interrupt] {lay : Layout} {th : Theory lay.syms} (g : th.Go
         (p.value a) := by
   intro p hp a
   obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hp
-  show Reduces _ ((σ i).apply (Dag.eval rawTerm args[a])) (valuesOf lay.wrap args.length out[i] a)
+  show Reduces _ ((σ i).apply (Dag.eval rawTerm args[a])) (valuesOf lay.wrap args.length (out[i]'i.2) a)
   obtain ⟨cs, he, hl, h1, h0, h2, hc, hvals⟩ := fit_shape (F i)
-  have red := nf_sound g (ρ := slotTerm out[i]) (fun j => .var _) fuel _ _ (F i).reach
-  have e1 := eval_norm th.rt.vranks (fun j => out[i].sorts[j]?) (slotTerm out[i])
-    (subst (fun j => out[i].subst.getD j (.var 0)) qroot)
+  have red := nf_sound g (ρ := slotTerm (out[i]'i.2)) (fun j => .var _) fuel _ _ (F i).reach
+  have e1 := eval_norm th.rt.vranks (fun j => (out[i]'i.2).sorts[j]?) (slotTerm (out[i]'i.2))
+    (subst (fun j => (out[i]'i.2).subst.getD j (.var 0)) qroot)
   rw [eval_subst] at e1
-  have e2 := Q1 (fun j => Dag.eval (slotTerm out[i]) (out[i].subst.getD j (.var 0)))
+  have e2 := Q1 (fun j => Dag.eval (slotTerm (out[i]'i.2)) ((out[i]'i.2).subst.getD j (.var 0)))
   rw [show wrapArgs lay args = wrapD lay.wrap args from rfl, eval_wrapD] at e2
-  have e3 : EquivB (Dag.eval (fun s => Dag.eval (slotTerm out[i]) (out[i].subst.getD (jOf s) (.var 0)))
+  have e3 : EquivB (Dag.eval (fun s => Dag.eval (slotTerm (out[i]'i.2)) ((out[i]'i.2).subst.getD (jOf s) (.var 0)))
       (wrapD lay.wrap args)) (Dag.eval (fun s => (σ i).image (rawVar s)) (wrapD lay.wrap args)) := by
     apply Dag.eval_equiv
     intro s hs
     obtain ⟨lt, eq⟩ := Q2 s hs
-    have lt' : jOf s < out[i].subst.size := (F i).size ▸ lt
+    have lt' : jOf s < (out[i]'i.2).subst.size := (F i).size ▸ lt
     rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem lt', Option.getD_some, ← eq]
     exact (agree i (jOf s) lt').symm
   rw [eval_wrapD, eval_wrapD] at e3
@@ -1007,7 +1007,7 @@ theorem gen_reached [Interrupt] {lay : Layout} {th : Theory lay.syms} (g : th.Go
   rw [qi] at e3
   have total : Reduces (ruleRoot th.rules)
       (wrapT lay.wrap (List.ofFn (fun a : Fin args.length => (σ i).apply (Dag.eval rawTerm args[a]))))
-      (wrapT lay.wrap (cs.map (Dag.eval (slotTerm out[i])))) := by
+      (wrapT lay.wrap (cs.map (Dag.eval (slotTerm (out[i]'i.2))))) := by
     rw [he, eval_wrapD] at red
     exact (Reduces.basis (e3.symm.trans (e2.symm.trans e1.symm))).trans red
   obtain ⟨ys, hys, both⟩ := (reduces_wrap_inv nr h1 h0 total).2 _ (by simpa using h2) rfl
@@ -1036,13 +1036,13 @@ theorem gen_start [Interrupt] {lay : Layout} {th : Theory lay.syms} {args : List
   rw [← hm] at inst
   obtain ⟨κ, hκ, _, hsub⟩ := inst_unpack inst (fun j => .var ⟨(qvar qsorts qnames order j).id, r.sortFn j⟩)
     (fun j => .var _)
-  refine ⟨_, List.mem_ofFn.mpr ⟨m, rfl⟩, subOf out[m] κ hκ, fun k => ?_⟩
+  refine ⟨_, List.mem_ofFn.mpr ⟨m, rfl⟩, subOf (out[m]'m.2) κ hκ, fun k => ?_⟩
   obtain ⟨j, hj, hk⟩ := keyq k.val k.property
-  show EquivB (.var k.val) ((subOf out[m] κ hκ).apply ((σ m).image k.val))
+  show EquivB (.var k.val) ((subOf (out[m]'m.2) κ hκ).apply ((σ m).image k.val))
   rw [hk]
-  have hjm : j < out[m].subst.size := (F m).size ▸ hj
-  have a1 : EquivB ((subOf out[m] κ hκ).apply ((σ m).image (qvar qsorts qnames order j)))
-      ((subOf out[m] κ hκ).apply (Dag.eval (slotTerm out[m]) out[m].subst[j])) := (agree m j hjm).subst _
+  have hjm : j < (out[m]'m.2).subst.size := (F m).size ▸ hj
+  have a1 : EquivB ((subOf (out[m]'m.2) κ hκ).apply ((σ m).image (qvar qsorts qnames order j)))
+      ((subOf (out[m]'m.2) κ hκ).apply (Dag.eval (slotTerm (out[m]'m.2)) (out[m]'m.2).subst[j])) := (agree m j hjm).subst _
   rw [subOf_eval ((F m).subst_wf _ (Array.getElem_mem hjm)) ((F m).subst_in _ (Array.getElem_mem hjm))] at a1
   have hjr : j < r.subst.size := hrz ▸ hj
   have a2 := hsub j hjm hjr
@@ -1052,7 +1052,6 @@ theorem gen_start [Interrupt] {lay : Layout} {th : Theory lay.syms} {args : List
   rw [a3] at a2
   exact a2.symm.trans a1.symm
 
-set_option maxHeartbeats 2000000 in
 /-- An instance of a listed variant with normal images whose values are not
 all normal descends to a listed variant. -/
 theorem gen_descends [Interrupt] {lay : Layout} {th : Theory lay.syms} (g : th.Good)
@@ -1079,45 +1078,45 @@ theorem gen_descends [Interrupt] {lay : Layout} {th : Theory lay.syms} (g : th.G
         (List.ofFn fun i : Fin out.size => (⟨σ i, valuesOf lay.wrap args.length out[i]⟩ : Point _ _)) p δ := by
   intro p hp δ hnorm hred
   obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hp
-  have mi : out[i] ∈ out.toList := by simp
+  have mi : (out[i]'i.2) ∈ out.toList := by simp
   obtain ⟨v1, v1out, inst, kidsOf⟩ := cover _ (outseen _ mi)
   obtain ⟨i1, hi1⟩ := mem_out v1out
   subst hi1
   obtain ⟨cs, he, hl, h1, h0, h2, hc, hvals⟩ := fit_shape (F i)
   obtain ⟨cs1, he1, _, _, _, _, hc1, _⟩ := fit_shape (F i1)
-  obtain ⟨κ, hκ, eT, eS⟩ := inst_unpack inst (fun k => δ.apply (slotTerm out[i] k)) (slot_sorted δ out[i])
-  have good : NarrowGood out[i1] := ⟨(F i1).term_wf, (F i1).subst_wf, (F i1).covered⟩
+  obtain ⟨κ, hκ, eT, eS⟩ := inst_unpack inst (fun k => δ.apply (slotTerm (out[i]'i.2) k)) (slot_sorted δ (out[i]'i.2))
+  have good : NarrowGood (out[i1]'i1.2) := ⟨(F i1).term_wf, (F i1).subst_wf, (F i1).covered⟩
   obtain ⟨kids, desc, hkids⟩ := kidsOf good
-  have hV : List.ofFn (fun a => δ.apply (valuesOf lay.wrap args.length out[i] a)) =
-      cs.map (Dag.eval fun k => δ.apply (slotTerm out[i] k)) := by
-    rw [show (fun a => δ.apply (valuesOf lay.wrap args.length out[i] a)) =
-      δ.apply ∘ valuesOf lay.wrap args.length out[i] from rfl, ← List.map_ofFn, hvals, List.map_map]
+  have hV : List.ofFn (fun a => δ.apply (valuesOf lay.wrap args.length (out[i]'i.2) a)) =
+      cs.map (Dag.eval fun k => δ.apply (slotTerm (out[i]'i.2) k)) := by
+    rw [show (fun a => δ.apply (valuesOf lay.wrap args.length (out[i]'i.2) a)) =
+      δ.apply ∘ valuesOf lay.wrap args.length (out[i]'i.2) from rfl, ← List.map_ofFn, hvals, List.map_map]
     apply List.map_congr_left
     intro c hcm
-    exact apply_eval_slot δ out[i] (hc c hcm).1
-  have tV : Dag.eval (fun k => δ.apply (slotTerm out[i] k)) out[i].term =
-      wrapT lay.wrap (List.ofFn fun a => δ.apply (valuesOf lay.wrap args.length out[i] a)) := by
+    exact apply_eval_slot δ (out[i]'i.2) (hc c hcm).1
+  have tV : Dag.eval (fun k => δ.apply (slotTerm (out[i]'i.2) k)) (out[i]'i.2).term =
+      wrapT lay.wrap (List.ofFn fun a => δ.apply (valuesOf lay.wrap args.length (out[i]'i.2) a)) := by
     rw [he, eval_wrapD, hV]
   rw [tV] at eT
-  have nb : ∀ d ∈ out[i1].subst, Normal (ruleRoot th.rules) (Dag.eval κ d) := by
+  have nb : ∀ d ∈ (out[i1]'i1.2).subst, Normal (ruleRoot th.rules) (Dag.eval κ d) := by
     intro d hd
     obtain ⟨j, hj1, rfl⟩ := Array.getElem_of_mem hd
     have hjo : j < order.size := (F i1).size ▸ hj1
-    have hji : j < out[i].subst.size := (F i).size ▸ hjo
+    have hji : j < (out[i]'i.2).subst.size := (F i).size ▸ hjo
     have n0 : Normal (ruleRoot th.rules) (δ.apply ((σ i).image (qvar qsorts qnames order j))) :=
       hnorm ⟨_, qkey j hjo⟩
     have c1 : EquivB (δ.apply ((σ i).image (qvar qsorts qnames order j)))
-        (δ.apply (Dag.eval (slotTerm out[i]) out[i].subst[j])) := (agree i j hji).subst _
-    rw [apply_eval_slot δ out[i] ((F i).subst_wf _ (Array.getElem_mem hji))] at c1
+        (δ.apply (Dag.eval (slotTerm (out[i]'i.2)) (out[i]'i.2).subst[j])) := (agree i j hji).subst _
+    rw [apply_eval_slot δ (out[i]'i.2) ((F i).subst_wf _ (Array.getElem_mem hji))] at c1
     exact (normal_equiv _ (c1.trans (eS j hj1 hji).symm)).mp n0
-  have sp : SortedProducts (Dag.eval κ out[i1].term) := by
+  have sp : SortedProducts (Dag.eval κ (out[i1]'i1.2).term) := by
     rw [he1, eval_wrapD]
     apply sortedProducts_wrapT
     intro x hx
     obtain ⟨c, hcm, rfl⟩ := List.mem_map.mp hx
     obtain ⟨S, hS⟩ := (hc1 c hcm).2.2
     exact sortedProducts_of_hasSort (msortW_sound g.sorted hκ c S hS)
-  have nn : ¬ Normal (ruleRoot th.rules) (Dag.eval κ out[i1].term) := by
+  have nn : ¬ Normal (ruleRoot th.rules) (Dag.eval κ (out[i1]'i1.2).term) := by
     rw [normal_equiv _ eT]
     intro hn'
     apply hred
@@ -1125,7 +1124,7 @@ theorem gen_descends [Interrupt] {lay : Layout} {th : Theory lay.syms} (g : th.G
     exact hn' _ (stepModulo_wrap_lift h1 h0 _ (by simpa using h2) a.val (by simp) (u := u) (by simpa using st))
   obtain ⟨k, hk, u, step, η, hη, ksize, kb, kred⟩ := desc κ hκ nb sp nn
   have step' : StepModulo (ruleRoot th.rules)
-      (wrapT lay.wrap (List.ofFn fun a => δ.apply (valuesOf lay.wrap args.length out[i] a))) u := by
+      (wrapT lay.wrap (List.ofFn fun a => δ.apply (valuesOf lay.wrap args.length (out[i]'i.2) a))) u := by
     obtain ⟨a', b', ea, st, eb⟩ := step
     exact ⟨a', b', eT.symm.trans ea, st, eb⟩
   obtain ⟨j, hj, u', st', ys, rfl, hys⟩ := stepModulo_wrap nr h1 h0 _ (by simpa using h2) step'
@@ -1140,10 +1139,10 @@ theorem gen_descends [Interrupt] {lay : Layout} {th : Theory lay.syms} (g : th.G
   have ysl : ys.length = args.length := by rw [← hys.length]; simp
   obtain ⟨zs, hzs, both⟩ := (reduces_wrap_inv nr h1 h0 total).2 ys (by rw [ysl]; exact h2) rfl
   have hz := wrapT_inj h1 (by rw [List.length_map, hl2]; exact h2) hzs
-  have hV2 : List.ofFn (fun a => (subOf out[i2] κ' hκ').apply (valuesOf lay.wrap args.length out[i2] a)) =
+  have hV2 : List.ofFn (fun a => (subOf (out[i2]'i2.2) κ' hκ').apply (valuesOf lay.wrap args.length (out[i2]'i2.2) a)) =
       cs2.map (Dag.eval κ') := by
-    rw [show (fun a => (subOf out[i2] κ' hκ').apply (valuesOf lay.wrap args.length out[i2] a)) =
-      (subOf out[i2] κ' hκ').apply ∘ valuesOf lay.wrap args.length out[i2] from rfl, ← List.map_ofFn, hvals2,
+    rw [show (fun a => (subOf (out[i2]'i2.2) κ' hκ').apply (valuesOf lay.wrap args.length (out[i2]'i2.2) a)) =
+      (subOf (out[i2]'i2.2) κ' hκ').apply ∘ valuesOf lay.wrap args.length (out[i2]'i2.2) from rfl, ← List.map_ofFn, hvals2,
       List.map_map]
     apply List.map_congr_left
     intro c hcm
@@ -1153,26 +1152,26 @@ theorem gen_descends [Interrupt] {lay : Layout} {th : Theory lay.syms} (g : th.G
     (fun _ _ _ a b => Reduces.trans (.basis a) b) hys both
   have hjn : j < args.length := by simpa using hj
   show ∃ j u, _
-  refine ⟨⟨j, hjn⟩, u', by simpa using st', _, List.mem_ofFn.mpr ⟨i2, rfl⟩, subOf out[i2] κ' hκ', ?_, ?_⟩
+  refine ⟨⟨j, hjn⟩, u', by simpa using st', _, List.mem_ofFn.mpr ⟨i2, rfl⟩, subOf (out[i2]'i2.2) κ' hκ', ?_, ?_⟩
   · intro x
     obtain ⟨jj, hjo, hx⟩ := keyq x.val x.property
-    show EquivB (δ.apply ((σ i).image x.val)) ((subOf out[i2] κ' hκ').apply ((σ i2).image x.val))
+    show EquivB (δ.apply ((σ i).image x.val)) ((subOf (out[i2]'i2.2) κ' hκ').apply ((σ i2).image x.val))
     rw [hx]
-    have hi : jj < out[i].subst.size := (F i).size ▸ hjo
-    have hi1' : jj < out[i1].subst.size := (F i1).size ▸ hjo
+    have hi : jj < (out[i]'i.2).subst.size := (F i).size ▸ hjo
+    have hi1' : jj < (out[i1]'i1.2).subst.size := (F i1).size ▸ hjo
     have hk' : jj < k.subst.size := ksize ▸ hi1'
-    have hi2' : jj < out[i2].subst.size := (F i2).size ▸ hjo
+    have hi2' : jj < (out[i2]'i2.2).subst.size := (F i2).size ▸ hjo
     have c1 : EquivB (δ.apply ((σ i).image (qvar qsorts qnames order jj)))
-        (δ.apply (Dag.eval (slotTerm out[i]) out[i].subst[jj])) := (agree i jj hi).subst _
-    rw [apply_eval_slot δ out[i] ((F i).subst_wf _ (Array.getElem_mem hi))] at c1
-    have c5 : EquivB ((subOf out[i2] κ' hκ').apply ((σ i2).image (qvar qsorts qnames order jj)))
-        ((subOf out[i2] κ' hκ').apply (Dag.eval (slotTerm out[i2]) out[i2].subst[jj])) := (agree i2 jj hi2').subst _
+        (δ.apply (Dag.eval (slotTerm (out[i]'i.2)) (out[i]'i.2).subst[jj])) := (agree i jj hi).subst _
+    rw [apply_eval_slot δ (out[i]'i.2) ((F i).subst_wf _ (Array.getElem_mem hi))] at c1
+    have c5 : EquivB ((subOf (out[i2]'i2.2) κ' hκ').apply ((σ i2).image (qvar qsorts qnames order jj)))
+        ((subOf (out[i2]'i2.2) κ' hκ').apply (Dag.eval (slotTerm (out[i2]'i2.2)) (out[i2]'i2.2).subst[jj])) := (agree i2 jj hi2').subst _
     rw [subOf_eval ((F i2).subst_wf _ (Array.getElem_mem hi2')) ((F i2).subst_in _ (Array.getElem_mem hi2'))] at c5
     exact c1.trans ((eS jj hi1' hi).symm.trans ((kb jj hi1' hk').trans ((eS2 jj hi2' hk').symm.trans c5.symm)))
   · intro a
     show Reduces _ (TupleNarrowingFrontier.replace
-        (fun a => δ.apply (valuesOf lay.wrap args.length out[i] a)) ⟨j, hjn⟩ u' a)
-      ((subOf out[i2] κ' hκ').apply (valuesOf lay.wrap args.length out[i2] a))
+        (fun a => δ.apply (valuesOf lay.wrap args.length (out[i]'i.2) a)) ⟨j, hjn⟩ u' a)
+      ((subOf (out[i2]'i2.2) κ' hκ').apply (valuesOf lay.wrap args.length (out[i2]'i2.2) a))
     rw [replace_eq_set]
     simpa using all.get a.val (by simp) (by simp)
 
