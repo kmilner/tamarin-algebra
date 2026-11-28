@@ -840,6 +840,109 @@ theorem pairEqn_spec (rt : RankTable) (lay : Layout) (l r : D lay.syms) :
     Option.getD_some, e]
   exact ⟨trivial, trivial⟩
 
+private theorem mem_normShallow' (r : Ranks (Sig y)) (so : Nat → Option SortId) (d : D y) :
+    ∀ x, x ∈ (normShallow r so d).vars ↔ x ∈ d.vars := by
+  induction d using Dag.induct' with
+  | var i => simp [normShallow]
+  | atom a => simp [normShallow]
+  | free f args ih =>
+    intro x
+    simp only [normShallow, Dag.vars_free, List.mem_flatMap, List.mem_map, List.mem_attach, true_and,
+      Subtype.exists]
+    constructor
+    · rintro ⟨_, ⟨d, hd, rfl⟩, hx⟩
+      exact ⟨d, hd, (ih d hd x).mp hx⟩
+    · rintro ⟨d, hd, hx⟩
+      exact ⟨_, ⟨d, hd, rfl⟩, (ih d hd x).mpr hx⟩
+  | comm f a b ia ib =>
+    intro x
+    simp only [normShallow, Dag.mkComm]
+    split
+    · simp only [Dag.vars, List.mem_append, ia, ib]; exact or_comm
+    · simp only [Dag.vars, List.mem_append, ia, ib]
+  | ac f args ih =>
+    intro x
+    simp only [normShallow, Dag.vars_ac, List.mem_flatMap, List.attach_map_val]
+    constructor
+    · rintro ⟨d', hd', hx⟩
+      obtain ⟨d, hd, rfl⟩ := List.mem_map.mp ((List.mergeSort_perm _ _).mem_iff.mp hd')
+      exact ⟨d, hd, (ih d hd x).mp hx⟩
+    · rintro ⟨d, hd, hx⟩
+      exact ⟨_, (List.mergeSort_perm _ _).mem_iff.mpr (List.mem_map_of_mem hd), (ih d hd x).mpr hx⟩
+
+private theorem flatMap_congr'' {α β : Type} {f g : α → List β} : ∀ {l : List α}, (∀ x ∈ l, f x = g x) →
+    l.flatMap f = l.flatMap g
+  | [], _ => rfl
+  | x :: l, h => by
+    rw [List.flatMap_cons, List.flatMap_cons, h x List.mem_cons_self,
+      flatMap_congr'' fun z hz => h z (List.mem_cons_of_mem _ hz)]
+
+private theorem vars_rename' (θ : Nat → Nat) (d : D y) : (rename θ d).vars = d.vars.map θ := by
+  induction d using Dag.induct' with
+  | var i => simp [rename, Dag.vars]
+  | atom a => simp [rename, Dag.vars]
+  | free f args ih =>
+    simp only [rename, Dag.vars_free, List.map_flatMap, List.attach_map_val, List.flatMap_map]
+    exact flatMap_congr'' fun d hd => ih d hd
+  | comm f a b ia ib => simp [rename, Dag.vars, ia, ib]
+  | ac f args ih =>
+    simp only [rename, Dag.vars_ac, List.map_flatMap, List.attach_map_val, List.flatMap_map]
+    exact flatMap_congr'' fun d hd => ih d hd
+
+private theorem foldl_dfsVars_nodup (args : List (D y))
+    (ih : ∀ d ∈ args, ∀ acc : Array Nat, acc.toList.Nodup → (dfsVars acc d).toList.Nodup) :
+    ∀ acc : Array Nat, acc.toList.Nodup → (args.foldl dfsVars acc).toList.Nodup := by
+  induction args with
+  | nil => intro acc h; exact h
+  | cons d ds ihs =>
+    intro acc h
+    rw [List.foldl_cons]
+    exact ihs (fun d' hd' => ih d' (List.mem_cons_of_mem _ hd')) _ (ih d List.mem_cons_self acc h)
+
+/-- `dfsVars` lists each slot once. -/
+theorem dfsVars_nodup (d : D y) : ∀ acc : Array Nat, acc.toList.Nodup → (dfsVars acc d).toList.Nodup := by
+  induction d using Dag.induct' with
+  | var i =>
+    intro acc h
+    simp only [dfsVars]
+    split
+    · exact h
+    · next hc =>
+      have hi : i ∉ acc.toList := fun m => hc (Array.contains_iff_mem.mpr (Array.mem_toList_iff.mp m))
+      rw [Array.toList_push, List.nodup_append]
+      exact ⟨h, by simp, fun a ha b hb => by
+        rw [List.mem_singleton] at hb; subst hb; exact fun e => hi (e ▸ ha)⟩
+  | atom a => intro acc h; simp only [dfsVars]; exact h
+  | free f args ih =>
+    intro acc h
+    simp only [dfsVars, List.foldl_attach]
+    exact foldl_dfsVars_nodup args ih acc h
+  | comm f a b ia ib =>
+    intro acc h
+    simp only [dfsVars]
+    exact ib _ (ia acc h)
+  | ac f args ih =>
+    intro acc h
+    simp only [dfsVars, List.foldl_attach]
+    exact foldl_dfsVars_nodup args ih acc h
+
+/-- `numbered` on one root: a renaming of the slots into the raw slots it lists. -/
+theorem numbered_one (lay : Layout) (g : D lay.syms) :
+    ∃ (sl : Nat → Nat) (vs : Array Nat),
+      numbered lay [g] = ([rename sl g], vs.map (fun v => (sortOfCode (v % 8)).getD .msg), vs.map (· / 8)) ∧
+      ∀ s ∈ g.vars, ∃ h : sl s < vs.size, vs[sl s] = s := by
+  refine ⟨_, _, rfl, fun s hs => ?_⟩
+  simp only [List.foldl_cons, List.foldl_nil]
+  have hv : s ∈ dfsVars #[] g := (mem_dfsVars' g #[] s).mpr (.inr hs)
+  obtain ⟨p, hp, rfl⟩ := Array.mem_iff_getElem.mp hv
+  have hin : (dfsVars #[] g)[p] ∈ (dfsVars #[] g).zipIdx.toList.map Prod.fst :=
+    List.mem_map.mpr ⟨((dfsVars #[] g)[p], p), by
+      rw [Array.toList_zipIdx]; exact List.mem_zipIdx_iff_getElem?.mpr (by simp), rfl⟩
+  have mem := hashFold_mem' (dfsVars #[] g).zipIdx.toList {} _ hin
+  rw [Array.foldl_toList] at mem
+  obtain ⟨lt, eq⟩ := Array.mem_zipIdx' (Array.mem_def.mpr mem)
+  exact ⟨lt, eq.symm⟩
+
 end Numbering
 
 /-! ### The rules of the table and the equations of the module -/
@@ -859,7 +962,7 @@ private theorem occurs_fold {s : Signature} (f : s.ACSym) {v : Variable} :
       · exact .inr ⟨w, List.mem_cons_of_mem _ hw, h⟩
 
 /-- A variable of the value of a well-formed dag is a variable of the value of one of its slots. -/
-theorem occurs_eval {s : Signature} {ρ : Nat → Term s} {v : Variable} (g : Dag s) (hg : g.Wf)
+theorem occurs_of_eval {s : Signature} {ρ : Nat → Term s} {v : Variable} (g : Dag s) (hg : g.Wf)
     (h : (Dag.eval ρ g).Occurs v) : ∃ i ∈ g.vars, (ρ i).Occurs v := by
   induction g using Dag.induct' with
   | var i => exact ⟨i, by simp [Dag.vars], by simpa [Dag.eval_var] using h⟩
@@ -969,7 +1072,7 @@ theorem side_backward (ag : Agree d lay) {l : D lay.syms} {u : Term (TableAmbien
   refine Term.subst_equiv _ _ u fun v hv => ?_
   have occ : (Dag.eval (fun s => .var (rawVarOf s)) l).Occurs v := by
     rw [hra.1]; exact (embT_occurs ag u v).mpr hv
-  obtain ⟨s, hs, hv'⟩ := occurs_eval l hra.2.2.1 occ
+  obtain ⟨s, hs, hv'⟩ := occurs_of_eval l hra.2.2.1 occ
   have e : v = rawVarOf s := hv'
   subst e
   rw [hθ s hs]
@@ -1092,5 +1195,91 @@ theorem rules_match {w : Array (Array UInt64)} {eqs : List (D (layout sig).syms 
       exact side_backward ag rar (fun s => μ (jOf s)) θ fun s hs => hθ s (.inr hs) (rar.2.2.2 s hs).1
 
 end RulesMatch
+
+/-! ### The query variables of the root -/
+
+section Order
+variable {lay : Layout}
+
+private theorem vars_wrapArgs {args : List (D lay.syms)} {s : Nat} (h : s ∈ (wrapArgs lay args).vars) :
+    ∃ a ∈ args, s ∈ a.vars := by
+  unfold wrapArgs at h
+  rw [Dag.vars_free, List.flatMap_cons, List.flatMap_nil, List.append_nil] at h
+  induction args with
+  | nil => simp [Dag.vars_free] at h
+  | cons a as ih =>
+    rw [List.foldr_cons, Dag.vars_free, List.flatMap_cons, List.flatMap_cons, List.flatMap_nil, List.append_nil,
+      List.mem_append] at h
+    rcases h with h | h
+    · exact ⟨a, List.mem_cons_self, h⟩
+    · obtain ⟨b, hb, h⟩ := ih h
+      exact ⟨b, List.mem_cons_of_mem _ hb, h⟩
+
+/-- The query variables of the root's slots: distinct slots of the root are
+distinct query variables, and each has a name below `2^64`. -/
+theorem order_facts [Interrupt] {th : Theory lay.syms} {fuel layers : Nat} {args : List (D lay.syms)}
+    {qd : D lay.syms} {qsorts : Array SortId} {qnames : Array Nat} {out : Array (Variant lay.syms)}
+    {order : Array Nat} {st : SearchSt lay.syms}
+    (hnum : numbered lay [wrapArgs lay args] = ([qd], qsorts, qnames))
+    (hs : search th fuel layers qsorts qnames qd = some (out, order, st))
+    (slots : ∀ a ∈ args, ∀ s ∈ a.vars, s % 8 ≤ 4 ∧ s / 8 < 2 ^ 40) :
+    (∀ j k, j < order.size → k < order.size →
+      (⟨qnames.getD (order.getD j 0) 0, qsorts.getD (order.getD j 0) .msg⟩ : Variable) =
+        ⟨qnames.getD (order.getD k 0) 0, qsorts.getD (order.getD k 0) .msg⟩ → j = k) ∧
+    ∀ j < order.size, qnames.getD (order.getD j 0) 0 < UInt64.size := by
+  unfold search at hs
+  obtain ⟨⟨r, order'⟩, hroot, h⟩ := Option.bind_eq_some_iff.mp hs
+  obtain ⟨⟨out1, st1⟩, _, h⟩ := Option.bind_eq_some_iff.mp h
+  simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨-, rfl, -⟩ := h
+  unfold root at hroot
+  obtain ⟨term, _, heq⟩ := Option.map_eq_some_iff.mp hroot
+  simp only [Prod.mk.injEq] at heq
+  obtain ⟨-, rfl⟩ := heq
+  obtain ⟨sl, vs, hnum', hvs⟩ := numbered_one lay (wrapArgs lay args)
+  rw [hnum'] at hnum
+  simp only [Prod.mk.injEq, List.cons.injEq, and_true] at hnum
+  obtain ⟨rfl, rfl, rfl⟩ := hnum
+  generalize hord : dfsVars #[] (normShallow (th.rt.ranks fun x => (vs.map (· / 8)).getD x 0)
+    (fun i => (vs.map fun v => (sortOfCode (v % 8)).getD .msg)[i]?) (rename sl (wrapArgs lay args))) = order
+  have nodup : order.toList.Nodup := hord ▸ dfsVars_nodup _ #[] List.nodup_nil
+  have key : ∀ j (hj : j < order.size), ∃ s ∈ (wrapArgs lay args).vars, order[j] = sl s ∧
+      (vs.map (· / 8)).getD (order.getD j 0) 0 = s / 8 ∧
+      (vs.map fun v => (sortOfCode (v % 8)).getD .msg).getD (order.getD j 0) .msg = (sortOfCode (s % 8)).getD .msg ∧
+      s % 8 ≤ 4 ∧ s / 8 < 2 ^ 40 := by
+    intro j hj
+    obtain ⟨x, hm, ex⟩ : ∃ x, x ∈ order ∧ order[j] = x := ⟨_, Array.getElem_mem hj, rfl⟩
+    rw [← hord, mem_dfsVars'] at hm
+    rcases hm with hm | hm
+    · simp at hm
+    rw [mem_normShallow', vars_rename'] at hm
+    obtain ⟨s, hs, e⟩ := List.mem_map.mp hm
+    rw [← ex] at e
+    obtain ⟨lt, ev⟩ := hvs s hs
+    obtain ⟨a, ha, hsa⟩ := vars_wrapArgs hs
+    refine ⟨s, hs, e.symm, ?_, ?_, slots a ha s hsa⟩ <;>
+      simp only [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hj, Option.getD_some, Array.getElem?_map,
+        ← e, Array.getElem?_eq_getElem lt, Option.map_some, ev]
+  refine ⟨fun j k hj hk hv => ?_, fun j hj => ?_⟩
+  · obtain ⟨s, _, ej, nj, sj, cj, -⟩ := key j hj
+    obtain ⟨t, _, ek, nk, sk, ck, -⟩ := key k hk
+    simp only [Variable.mk.injEq] at hv
+    rw [nj, nk, sj, sk] at hv
+    have c := congrArg codeOfSort hv.2
+    rw [codeOfSort_sortOfCode cj, codeOfSort_sortOfCode ck] at c
+    have st : s = t := by
+      have := Nat.div_add_mod s 8
+      have := Nat.div_add_mod t 8
+      omega
+    subst st
+    have e : order.toList[j]'(by simpa using hj) = order.toList[k]'(by simpa using hk) := by
+      simp only [Array.getElem_toList, ej, ek]
+    exact (nodup.getElem_inj).mp e
+  · obtain ⟨s, _, _, nj, _, _, lt⟩ := key j hj
+    rw [nj]
+    have : (2 : Nat) ^ 40 < UInt64.size := by decide
+    omega
+
+end Order
 
 end Tamarin.TheoryMaudeVariants
