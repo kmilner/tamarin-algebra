@@ -592,4 +592,14 @@ theorem narrow_spec' {th : Theory y} (g : th.Good) (coh : CoherentTh th)
       obtain ⟨-, hwf, hsf, hsl⟩ := Variant.ok_spec (child_ok g hu)
       exact ⟨hwf, hsf, hsl⟩
 
+/-- Equations numbered by their places have distinct numbers. -/
+theorem eqs_inj_of_idx {th : Theory y} (h : ∀ i (hi : i < th.eqs.size), th.eqs[i].idx = i) :
+    ∀ e ∈ th.eqs, ∀ e' ∈ th.eqs, e.idx = e'.idx → e = e' := by
+  intro e he e' he' hidx
+  obtain ⟨i, hi, rfl⟩ := Array.getElem_of_mem he
+  obtain ⟨j, hj, rfl⟩ := Array.getElem_of_mem he'
+  rw [h i hi, h j hj] at hidx
+  subst hidx
+  rfl
+
 end Tamarin.MaudeVariants
