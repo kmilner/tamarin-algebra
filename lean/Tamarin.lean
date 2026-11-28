@@ -140,3 +140,4 @@ import Tamarin.MaudeVariantsMatch
 import Tamarin.MaudeVariantsNarrow
 import Tamarin.MaudeVariantsSearch
 import Tamarin.MaudeVariantsExport
+import Tamarin.MaudeVariantsClosure
