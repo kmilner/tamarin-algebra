@@ -55,19 +55,24 @@ def ancestors (folder : Array (Retained y)) : Nat → Option Nat → List Nat
   | n + 1, some i => i :: ancestors folder n ((folder.find? (·.idx == i)).bind (·.parent))
 
 /-- `VariantFolder::insertVariant`: the folder with `v` retained, or `none`
-when a retained variant subsumes it. -/
+when a retained variant subsumes it. Besides, the tuples of the variants it
+evicts only because an ancestor of theirs was evicted, not because `v`
+subsumes them: what such a variant subsumed loses its witness in the folder
+(the *orphans*). Maude has no such list; it changes nothing in the folder. -/
 def insertVariant (folder : Array (Retained y)) (v : Variant y) (idx : Nat) (parent : Option Nat) :
-    Option (Array (Retained y)) :=
+    Option (Array (Retained y) × Array (Tuple y)) :=
   let tup := v.tuple
   if folder.any fun r => subsumesV r.tup tup then none else
   let anc := ancestors folder (folder.size + 1) parent
-  let (_, kept) := folder.foldl (fun (evicted, kept) r =>
-    Interrupt.guard (evicted, kept) fun _ =>
-    if anc.contains r.idx then (evicted, kept.push r) else
+  let (_, kept, orphans) := folder.foldl (fun (evicted, kept, orphans) r =>
+    Interrupt.guard (evicted, kept, orphans) fun _ =>
+    if anc.contains r.idx then (evicted, kept.push r, orphans) else
     let parentGone := match r.parent with | some q => evicted.contains q | none => false
-    if parentGone || subsumesV tup r.tup then (r.idx :: evicted, kept) else (evicted, kept.push r))
-    (([] : List Nat), (#[] : Array (Retained y)))
-  some (kept.push { idx, parent, v, tup })
+    if parentGone then
+      (r.idx :: evicted, kept, if subsumesV tup r.tup then orphans else orphans.push r.tup)
+    else if subsumesV tup r.tup then (r.idx :: evicted, kept, orphans) else (evicted, kept.push r, orphans))
+    (([] : List Nat), (#[] : Array (Retained y)), (#[] : Array (Tuple y)))
+  some (kept.push { idx, parent, v, tup }, orphans)
 
 /-- The state of the search between layers. -/
 structure SearchSt (y : Syms) where
@@ -75,6 +80,8 @@ structure SearchSt (y : Syms) where
   frontier : Array Nat
   next : Nat
   cache : UCache y
+  /-- The orphans of every insertion so far (`insertVariant`). -/
+  orphans : Array (Tuple y) := #[]
 
 /-- Offer the children of the frontier member `i` to the folder. -/
 def offerKids (i : Nat) (kids : List (Variant y)) (st : SearchSt y) : SearchSt y :=
@@ -82,7 +89,9 @@ def offerKids (i : Nat) (kids : List (Variant y)) (st : SearchSt y) : SearchSt y
     let idx := st.next
     let st := { st with next := idx + 1 }
     match insertVariant st.folder kv idx (some i) with
-    | some f => { st with folder := f, frontier := st.frontier.push idx }
+    | some (f, orphans) =>
+      { st with folder := f, frontier := st.frontier.push idx,
+                orphans := if orphans.isEmpty then st.orphans else st.orphans ++ orphans }
     | none => st) st
 
 /-- Expand a layer: each member of `frontier` that is still retained is
@@ -96,16 +105,17 @@ def expandLayer (th : Theory y) (fuel : Nat) (frontier : List Nat) (st : SearchS
       offerKids i kids.toList { st with cache }) st
 
 /-- The layers from `st` on, at most `layers` of them: the variants listed
-after each, appended to `out`. `none` when a step gave up or the layers ran
-out. -/
-def layersFrom (th : Theory y) (fuel : Nat) : Nat → Nat → SearchSt y → Array (Variant y) → Option (Array (Variant y))
+after each, appended to `out`, and the state after the last layer. `none`
+when a step gave up or the layers ran out. -/
+def layersFrom (th : Theory y) (fuel : Nat) : Nat → Nat → SearchSt y → Array (Variant y) →
+    Option (Array (Variant y) × SearchSt y)
   | 0, _, _, _ => none
   | n + 1, last, st, out =>
-    if st.frontier.isEmpty then some out else
+    if st.frontier.isEmpty then some (out, st) else
     Interrupt.guard none fun _ =>
     (expandLayer th fuel st.frontier.toList { st with frontier := #[] }).bind fun st' =>
       let listed := st'.folder.filter (·.idx > last)
-      if listed.isEmpty then some out else
+      if listed.isEmpty then some (out, st') else
       layersFrom th fuel n (listed.foldl (fun m r => max m r.idx) last) st' (out ++ listed.map (·.v))
 
 end
@@ -125,17 +135,23 @@ def root [Interrupt] (th : Theory y) (fuel : Nat) (qsorts : Array SortId) (qname
   (nf th vs fuel (norm th.rt.vranks (fun j => sorts[j]?) (rename (slotOf.getD · 0) q0))).map fun term =>
     ({ subst := (Array.range order.size).map .var, term, sorts }, order)
 
+/-- The search of `variants`: the variants in order, the query variable each
+binding is for, and the state after the last layer. -/
+def search [Interrupt] (th : Theory y) (fuel layers : Nat) (qsorts : Array SortId) (qnames : Array Nat)
+    (query : D y) : Option (Array (Variant y) × Array Nat × SearchSt y) := do
+  let (r, order) ← root th fuel qsorts qnames query
+  let st : SearchSt y :=
+    { folder := #[{ idx := 0, parent := none, v := r, tup := r.tuple }], frontier := #[0], next := 1, cache := {} }
+  let (out, st) ← layersFrom th fuel layers 0 st #[r]
+  return (out, order, st)
+
 /-- Maude's listing of the variants of `query`, whose slot `i` is a query
 variable of sort `qsorts[i]` and name code `qnames[i]`: the variants in order,
 and the query variable each binding is for. `none` when the search gave up:
 a unification or a reduction ran out of `fuel`, or there were more than
 `layers` layers. -/
 def variants [Interrupt] (th : Theory y) (fuel layers : Nat) (qsorts : Array SortId) (qnames : Array Nat)
-    (query : D y) : Option (Array (Variant y) × Array Nat) := do
-  let (r, order) ← root th fuel qsorts qnames query
-  let st : SearchSt y :=
-    { folder := #[{ idx := 0, parent := none, v := r, tup := r.tuple }], frontier := #[0], next := 1, cache := {} }
-  let out ← layersFrom th fuel layers 0 st #[r]
-  return (out, order)
+    (query : D y) : Option (Array (Variant y) × Array Nat) :=
+  (search th fuel layers qsorts qnames query).map fun (out, order, _) => (out, order)
 
 end Tamarin.MaudeVariants
