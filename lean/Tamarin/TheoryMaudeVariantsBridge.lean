@@ -249,4 +249,287 @@ def RulesMatch (d : Dictionary) (lay : Layout) (rs : Problem d.sig)
       EquivB (backT d lay (Dag.eval κ e.lhs)) (θ.apply r.lhs) ∧
       EquivB (backT d lay (Dag.eval κ e.rhs)) (θ.apply r.rhs))
 
+namespace Agree
+variable {d : Dictionary} {lay : Layout} (ag : Agree d lay)
+include ag
+
+theorem arity (f : Symbol d.decls 2) : (Sig lay.syms).arity f.val.toNat = d.sig.arity f :=
+  (ag.free f.val (info f) (decl_info f)).2.2.1
+
+theorem inputSort (f : Symbol d.decls 2) (i : Fin ((Sig lay.syms).arity f.val.toNat)) :
+    (Sig lay.syms).inputSort f.val.toNat i = d.sig.inputSort f (Fin.cast (ag.arity f) i) :=
+  (ag.free f.val (info f) (decl_info f)).2.2.2.1 (Fin.cast (ag.arity f) i)
+
+theorem outputSort (f : Symbol d.decls 2) : (Sig lay.syms).outputSort f.val.toNat = d.sig.outputSort f :=
+  (ag.free f.val (info f) (decl_info f)).2.2.2.2
+
+theorem cSort (f : Symbol d.decls 3) : (Sig lay.syms).cSort f.val.toNat = d.sig.cSort f :=
+  (ag.comm f.val (info f) (decl_info f)).2
+
+theorem acSort (f : Symbol d.decls 4) : (Sig lay.syms).acSort f.val.toNat = d.sig.acSort f :=
+  (ag.ac f.val (info f) (decl_info f)).2
+
+theorem backFree_val (f : Symbol d.decls 2) : backFree d lay f.val.toNat = some ⟨f, ag.arity f⟩ :=
+  backFree_of_backSym (backSym_val f) _
+
+end Agree
+
+section Terms
+variable {d : Dictionary} {lay : Layout}
+
+theorem back_emb (ag : Agree d lay) (a : Term (TableAmbient.sig d)) : backT d lay (embT d lay a) = a := by
+  induction a with
+  | var => rfl
+  | atom a => exact congrArg Term.atom (backAtom_embAtom a)
+  | free f args ih =>
+    rcases f with f | f
+    · rw [embT_free (ag.arity f), backT_free_some (ag.backFree_val f)]
+      congr 1
+      funext i
+      exact ih _
+    · exact f.elim
+  | comm f a b ha hb =>
+    rcases f with f | f
+    · simp only [embT]
+      rw [backT_comm_some (backSym_val f), ha, hb]
+    · exact f.elim
+  | ac f a b ha hb =>
+    rcases f with f | f
+    · simp only [embT]
+      rw [backT_ac_some (backSym_val f), ha, hb]
+    · exact f.elim
+
+theorem emb_occurs (ag : Agree d lay) (a : Term (TableAmbient.sig d)) (v : Variable) :
+    (embT d lay a).Occurs v ↔ a.Occurs v := by
+  induction a with
+  | var => rfl
+  | atom => exact Iff.rfl
+  | free f args ih =>
+    rcases f with f | f
+    · rw [embT_free (ag.arity f)]
+      constructor
+      · rintro ⟨i, hi⟩
+        exact ⟨_, (ih _).mp hi⟩
+      · rintro ⟨i, hi⟩
+        exact ⟨Fin.cast (ag.arity f).symm i, (ih i).mpr hi⟩
+    · exact f.elim
+  | comm f a b ha hb | ac f a b ha hb =>
+    rcases f with f | f
+    · simp only [embT]
+      exact or_congr ha hb
+    · exact f.elim
+
+theorem emb_subst (ag : Agree d lay) (σ : Variable → Term (TableAmbient.sig d)) (a : Term (TableAmbient.sig d)) :
+    embT d lay (a.subst σ) = (embT d lay a).subst fun v => embT d lay (σ v) := by
+  induction a with
+  | var => rfl
+  | atom => rfl
+  | free f args ih =>
+    rcases f with f | f
+    · simp only [Term.subst, embT_free (ag.arity f), ih]
+    · exact f.elim
+  | comm f a b ha hb | ac f a b ha hb =>
+    rcases f with f | f
+    · simp only [Term.subst, embT, ha, hb]
+    · exact f.elim
+
+theorem back_subst (σ : Variable → Term (Sig lay.syms)) (a : Term (Sig lay.syms)) :
+    backT d lay (a.subst σ) = (backT d lay a).subst fun v => backT d lay (σ v) := by
+  induction a with
+  | var => rfl
+  | atom => rfl
+  | free f args ih =>
+    cases hb : backFree d lay f with
+    | none => simp only [Term.subst, backT_free_none hb, junk]
+    | some g => simp only [Term.subst, backT_free_some hb, ih]
+  | comm f a b ha hb =>
+    cases hg : backSym d 3 f with
+    | none => simp only [Term.subst, backT_comm_none hg, junk]
+    | some g => simp only [Term.subst, backT_comm_some hg, ha, hb]
+  | ac f a b ha hb =>
+    cases hg : backSym d 4 f with
+    | none => simp only [Term.subst, backT_ac_none hg, junk]
+    | some g => simp only [Term.subst, backT_ac_some hg, ha, hb]
+
+theorem emb_sort (ag : Agree d lay) {a : Term (TableAmbient.sig d)} {k : SortId} (h : HasSort a k) :
+    HasSort (embT d lay a) k := by
+  induction h with
+  | var v => exact .var v
+  | atom a =>
+    have := HasSort.atom (sig := Sig lay.syms) (embAtom d a)
+    rw [embAtom_sort] at this
+    exact this
+  | free f args _ ih =>
+    rcases f with f | f
+    · rw [embT_free (ag.arity f)]
+      have := HasSort.free (sig := Sig lay.syms) f.val.toNat (fun i => embT d lay (args (Fin.cast (ag.arity f) i)))
+        (fun i => by rw [ag.inputSort]; exact ih _)
+      rw [ag.outputSort] at this
+      exact this
+    · exact f.elim
+  | comm f a b _ _ ha hb =>
+    rcases f with f | f
+    · have := HasSort.comm (sig := Sig lay.syms) f.val.toNat _ _ (by rw [ag.cSort]; exact ha)
+        (by rw [ag.cSort]; exact hb)
+      rw [ag.cSort] at this
+      exact this
+    · exact f.elim
+  | ac f a b _ _ ha hb =>
+    rcases f with f | f
+    · have := HasSort.ac (sig := Sig lay.syms) f.val.toNat _ _ (by rw [ag.acSort]; exact ha)
+        (by rw [ag.acSort]; exact hb)
+      rw [ag.acSort] at this
+      exact this
+    · exact f.elim
+  | widen _ h ih => exact .widen ih h
+
+theorem back_sort (ag : Agree d lay) {a : Term (Sig lay.syms)} {k : SortId} (h : HasSort a k) :
+    HasSort (backT d lay a) k := by
+  induction h with
+  | var v => exact .var v
+  | atom a =>
+    have := HasSort.atom (sig := TableAmbient.sig d) (backAtom d a)
+    rw [backAtom_sort (lay := lay)] at this
+    exact this
+  | free f args _ ih =>
+    cases hb : backFree d lay f with
+    | none => rw [backT_free_none hb]; exact HasSort.atom (sig := TableAmbient.sig d) (Sum.inr (0, _))
+    | some g =>
+      obtain ⟨g, ar⟩ := g
+      have hf : g.val.toNat = f := backFree_some hb
+      subst hf
+      rw [backT_free_some hb]
+      have := HasSort.free (sig := TableAmbient.sig d) (.inl g)
+        (fun i => backT d lay (args (Fin.cast ar.symm i)))
+        (fun i => by have := ih (Fin.cast ar.symm i); rw [ag.inputSort] at this; exact this)
+      rw [ag.outputSort]
+      exact this
+  | comm f a b _ _ ha hb =>
+    cases hg : backSym d 3 f with
+    | none => rw [backT_comm_none hg]; exact HasSort.atom (sig := TableAmbient.sig d) (Sum.inr (0, _))
+    | some g =>
+      have hf : g.val.toNat = f := backSym_some hg
+      subst hf
+      rw [backT_comm_some hg]
+      rw [ag.cSort] at ha hb ⊢
+      exact HasSort.comm (sig := TableAmbient.sig d) (.inl g) _ _ ha hb
+  | ac f a b _ _ ha hb =>
+    cases hg : backSym d 4 f with
+    | none => rw [backT_ac_none hg]; exact HasSort.atom (sig := TableAmbient.sig d) (Sum.inr (0, _))
+    | some g =>
+      have hf : g.val.toNat = f := backSym_some hg
+      subst hf
+      rw [backT_ac_some hg]
+      rw [ag.acSort] at ha hb ⊢
+      exact HasSort.ac (sig := TableAmbient.sig d) (.inl g) _ _ ha hb
+  | widen _ h ih => exact .widen ih h
+
+theorem emb_equiv (ag : Agree d lay) {a b : Term (TableAmbient.sig d)} (h : EquivB a b) :
+    EquivB (embT d lay a) (embT d lay b) := by
+  induction h with
+  | refl => exact .refl _
+  | symm _ ih => exact ih.symm
+  | trans _ _ ih ik => exact ih.trans ik
+  | free f a b _ ih =>
+    rcases f with f | f
+    · rw [embT_free (ag.arity f), embT_free (ag.arity f)]
+      exact .free _ _ _ fun i => ih _
+    · exact f.elim
+  | comm_congr f _ _ ih ik =>
+    rcases f with f | f
+    · simp only [embT]; exact .comm_congr _ ih ik
+    · exact f.elim
+  | ac_congr f _ _ ih ik =>
+    rcases f with f | f
+    · simp only [embT]; exact .ac_congr _ ih ik
+    · exact f.elim
+  | comm_swap f =>
+    rcases f with f | f
+    · simp only [embT]; exact .comm_swap _ _ _
+    · exact f.elim
+  | ac_swap f =>
+    rcases f with f | f
+    · simp only [embT]; exact .ac_swap _ _ _
+    · exact f.elim
+  | ac_assoc f =>
+    rcases f with f | f
+    · simp only [embT]; exact .ac_assoc _ _ _ _
+    · exact f.elim
+
+theorem back_equiv {a b : Term (Sig lay.syms)} (h : EquivB a b) :
+    EquivB (backT d lay a) (backT d lay b) := by
+  induction h with
+  | refl => exact .refl _
+  | symm _ ih => exact ih.symm
+  | trans _ _ ih ik => exact ih.trans ik
+  | free f a b _ ih =>
+    cases hb : backFree d lay f with
+    | none => rw [backT_free_none hb, backT_free_none hb]; exact .refl _
+    | some g => rw [backT_free_some hb, backT_free_some hb]; exact .free _ _ _ fun i => ih _
+  | comm_congr f _ _ ih ik =>
+    cases hg : backSym d 3 f with
+    | none => rw [backT_comm_none hg, backT_comm_none hg]; exact .refl _
+    | some g => rw [backT_comm_some hg, backT_comm_some hg]; exact .comm_congr _ ih ik
+  | ac_congr f _ _ ih ik =>
+    cases hg : backSym d 4 f with
+    | none => rw [backT_ac_none hg, backT_ac_none hg]; exact .refl _
+    | some g => rw [backT_ac_some hg, backT_ac_some hg]; exact .ac_congr _ ih ik
+  | comm_swap f =>
+    cases hg : backSym d 3 f with
+    | none => rw [backT_comm_none hg, backT_comm_none hg]; exact .refl _
+    | some g => rw [backT_comm_some hg, backT_comm_some hg]; exact .comm_swap _ _ _
+  | ac_swap f =>
+    cases hg : backSym d 4 f with
+    | none => rw [backT_ac_none hg, backT_ac_none hg]; exact .refl _
+    | some g => rw [backT_ac_some hg, backT_ac_some hg]; exact .ac_swap _ _ _
+  | ac_assoc f =>
+    cases hg : backSym d 4 f with
+    | none => rw [backT_ac_none hg, backT_ac_none hg]; exact .refl _
+    | some g => simp only [backT_ac_some hg]; exact .ac_assoc _ _ _ _
+
+theorem tidy_emb (ag : Agree d lay) (a : Term (TableAmbient.sig d)) : Tidy d lay (embT d lay a) := by
+  induction a with
+  | var => trivial
+  | atom => trivial
+  | free f args ih =>
+    rcases f with f | f
+    · rw [embT_free (ag.arity f)]
+      simp only [Tidy]
+      exact ⟨by rw [ag.backFree_val f]; rfl, fun i => ih _⟩
+    · exact f.elim
+  | comm f a b ha hb =>
+    rcases f with f | f
+    · simp only [embT, Tidy]
+      exact ⟨by rw [backSym_val f]; rfl, ha, hb⟩
+    · exact f.elim
+  | ac f a b ha hb =>
+    rcases f with f | f
+    · simp only [embT, Tidy]
+      exact ⟨by rw [backSym_val f]; rfl, ha, hb⟩
+    · exact f.elim
+
+theorem tidy_equiv {a b : Term (Sig lay.syms)} (h : EquivB a b) : Tidy d lay a ↔ Tidy d lay b := by
+  induction h with
+  | refl => exact Iff.rfl
+  | symm _ ih => exact ih.symm
+  | trans _ _ ih ik => exact ih.trans ik
+  | free f a b _ ih =>
+    simp only [Tidy]
+    exact and_congr_right fun _ => forall_congr' ih
+  | comm_congr f _ _ ih ik | ac_congr f _ _ ih ik =>
+    simp only [Tidy]
+    rw [ih, ik]
+  | comm_swap f a b | ac_swap f a b =>
+    simp only [Tidy]
+    exact and_congr_right fun _ => And.comm
+  | ac_assoc f a b c =>
+    simp only [Tidy]
+    constructor
+    · rintro ⟨h, ⟨_, ha, hb⟩, hc⟩
+      exact ⟨h, ha, h, hb, hc⟩
+    · rintro ⟨h, ha, _, hb, hc⟩
+      exact ⟨h, ⟨h, ha, hb⟩, hc⟩
+
+end Terms
+
 end Tamarin.TheoryMaudeVariants
