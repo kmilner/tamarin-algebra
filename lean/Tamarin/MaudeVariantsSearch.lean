@@ -37,6 +37,10 @@ structure Retained (y : Syms) where
   v : Variant y
   /-- The term and the bindings, as a tuple. -/
   tup : Tuple y
+  /-- Whether the variant was narrowed and its children offered. -/
+  expanded : Bool := false
+  /-- Whether the variant was listed. -/
+  listed : Bool := false
 
 /-- The tuple of the folder: the term, then the bindings. -/
 def Variant.tuple (v : Variant y) : Tuple y := Tuple.make (#[v.term] ++ v.subst) v.sorts
@@ -100,10 +104,14 @@ narrowed, in order. `none` when a narrowing step gave up. -/
 def expandLayer (th : Theory y) (fuel : Nat) (frontier : List Nat) (st : SearchSt y) : Option (SearchSt y) :=
   frontier.foldlM (fun st i =>
     Interrupt.guard none fun _ =>
-    match st.folder.find? (·.idx == i) with
+    match st.folder.findIdx? (·.idx == i) with
     | none => some st
-    | some r => (narrow th fuel st.cache r.v).map fun (kids, cache) =>
-      offerKids th i kids.toList { st with cache }) st
+    | some p =>
+      match st.folder[p]? with
+      | none => some st
+      | some r => (narrow th fuel st.cache r.v).map fun (kids, cache) =>
+        offerKids th i kids.toList
+          { st with cache, folder := st.folder.modify p fun e => { e with expanded := true } }) st
 
 /-- The layers from `st` on, at most `layers` of them: the variants listed
 after each, appended to `out`, and the state after the last layer. `none`
@@ -117,7 +125,9 @@ def layersFrom (th : Theory y) (fuel : Nat) : Nat → Nat → SearchSt y → Arr
     (expandLayer th fuel st.frontier.toList { st with frontier := #[] }).bind fun st' =>
       let listed := st'.folder.filter (·.idx > last)
       if listed.isEmpty then some (out, st') else
-      layersFrom th fuel n (listed.foldl (fun m r => max m r.idx) last) st' (out ++ listed.map (·.v))
+      layersFrom th fuel n (listed.foldl (fun m r => max m r.idx) last)
+        { st' with folder := st'.folder.map fun e => if e.idx > last then { e with listed := true } else e }
+        (out ++ listed.map (·.v))
 
 end
 
@@ -142,7 +152,8 @@ def search [Interrupt] (th : Theory y) (fuel layers : Nat) (qsorts : Array SortI
     (query : D y) : Option (Array (Variant y) × Array Nat × SearchSt y) := do
   let (r, order) ← root th fuel qsorts qnames query
   let st : SearchSt y :=
-    { folder := #[{ idx := 0, parent := none, v := r, tup := r.tuple }], frontier := #[0], next := 1, cache := {} }
+    { folder := #[{ idx := 0, parent := none, v := r, tup := r.tuple, listed := true }], frontier := #[0], next := 1,
+      cache := {} }
   let (out, st) ← layersFrom th fuel layers 0 st #[r]
   return (out, order, st)
 
