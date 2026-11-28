@@ -620,6 +620,239 @@ theorem query_spec [Interrupt] {lay : Layout} {th : Theory lay.syms} {d qn : D l
   · obtain ⟨s, hs, e⟩ := (inOrder order[j]).mp (Array.getElem_mem hj)
     exact ⟨s, hs, qv s hs j hj e.symm⟩
 
+/-! ### The shape of the listed terms -/
+
+theorem unwrapList_spec (w : Nat) : ∀ (n : Nat) (d : D y) (cs : List (D y)),
+    unwrapList w n d = some cs → d = spineD w cs ∧ cs.length = n := by
+  intro n
+  induction n with
+  | zero =>
+    intro d cs h
+    cases d with
+    | free f args =>
+      cases args with
+      | nil =>
+        simp only [unwrapList] at h
+        split at h
+        · next e => cases h; subst e; exact ⟨rfl, rfl⟩
+        · cases h
+      | cons a rest => cases rest <;> simp [unwrapList] at h
+    | _ => simp [unwrapList] at h
+  | succ n ih =>
+    intro d cs h
+    cases d with
+    | free f args =>
+      match args, h with
+      | [a, rest], h =>
+        simp only [unwrapList] at h
+        split at h
+        · next e =>
+          obtain ⟨cs', h', rfl⟩ := Option.map_eq_some_iff.mp h
+          obtain ⟨rfl, hl⟩ := ih rest cs' h'
+          subst e
+          exact ⟨rfl, by simp [hl]⟩
+        · cases h
+      | [], h => simp [unwrapList] at h
+      | [_], h => simp [unwrapList] at h
+      | _ :: _ :: _ :: _, h => simp [unwrapList] at h
+    | _ => simp [unwrapList] at h
+
+theorem components_spec {w n : Nat} {d : D y} {cs : List (D y)} (h : components w n d = some cs) :
+    d = wrapD w cs ∧ cs.length = n := by
+  match d, h with
+  | .free f [c], h =>
+    simp only [components] at h
+    split at h
+    · next e =>
+      obtain ⟨rfl, hl⟩ := unwrapList_spec w n c cs h
+      subst e
+      exact ⟨rfl, hl⟩
+    · cases h
+  | .var _, h | .atom _, h | .comm _ _ _, h | .ac _ _, h => simp [components] at h
+  | .free _ [], h | .free _ (_ :: _ :: _), h => simp [components] at h
+
+theorem vars_spineD (w : Nat) : ∀ cs : List (D y), (spineD w cs).vars = cs.flatMap Dag.vars
+  | [] => by simp [spineD, Dag.vars_free]
+  | c :: cs => by
+    show (Dag.free (w + 1) [c, spineD w cs]).vars = _
+    rw [Dag.vars_free]
+    simp [vars_spineD w cs]
+
+theorem vars_wrapD (w : Nat) (cs : List (D y)) : (wrapD w cs).vars = cs.flatMap Dag.vars := by
+  simp [wrapD, Dag.vars_free, vars_spineD]
+
+theorem wf_spineD (w : Nat) : ∀ cs : List (D y), (spineD w cs).Wf →
+    (Sig y).arity (w + 2) = 0 ∧ (0 < cs.length → (Sig y).arity (w + 1) = 2) ∧ ∀ c ∈ cs, c.Wf
+  | [], h => by
+    simp only [spineD, List.foldr_nil, Dag.Wf] at h
+    exact ⟨h.1.symm, by simp, by simp⟩
+  | c :: cs, h => by
+    have h' : (Dag.free (w + 1) [c, spineD w cs]).Wf := h
+    simp only [Dag.Wf, List.mem_cons, forall_eq_or_imp] at h'
+    obtain ⟨h0, h2, rest⟩ := wf_spineD w cs h'.2.2.1
+    refine ⟨h0, fun _ => h'.1.symm, ?_⟩
+    intro d hd
+    rcases List.mem_cons.mp hd with rfl | hd
+    · exact h'.2.1
+    · exact rest d hd
+
+theorem wf_wrapD (w : Nat) (cs : List (D y)) (h : (wrapD w cs).Wf) :
+    (Sig y).arity w = 1 ∧ (Sig y).arity (w + 2) = 0 ∧ (0 < cs.length → (Sig y).arity (w + 1) = 2) ∧
+      ∀ c ∈ cs, c.Wf := by
+  simp only [wrapD, Dag.Wf, List.mem_singleton, forall_eq] at h
+  exact ⟨h.1.symm, wf_spineD w cs h.2⟩
+
+theorem sortedProducts_of_hasSort {s : Signature} {t : Term s} {S : SortId} (h : HasSort t S) :
+    SortedProducts t := by
+  induction h with
+  | var => trivial
+  | atom => trivial
+  | free f args _ ih => exact ih
+  | comm f a b _ _ ia ib => exact ⟨ia, ib⟩
+  | ac f a b ha hb ia ib => exact ⟨.ac f a b ha hb, ia, ib⟩
+  | widen _ _ ih => exact ih
+
+theorem sortedProducts_wrapT (w : Nat) (xs : List (Term (Sig y))) (h : ∀ x ∈ xs, SortedProducts x) :
+    SortedProducts (wrapT w xs) := by
+  have dflt : SortedProducts (Dag.dflt : Term (Sig y)) := trivial
+  have spine : ∀ xs : List (Term (Sig y)), (∀ x ∈ xs, SortedProducts x) → SortedProducts (spineT w xs) := by
+    intro xs
+    induction xs with
+    | nil => intro _ i; simpa using dflt
+    | cons x xs ih =>
+      intro h i
+      show SortedProducts ([x, spineT w xs].getD i.val Dag.dflt)
+      match i.val with
+      | 0 => simpa using h x List.mem_cons_self
+      | 1 => simpa using ih fun z hz => h z (List.mem_cons_of_mem _ hz)
+      | _ + 2 => simpa using dflt
+  intro i
+  show SortedProducts ([spineT w xs].getD i.val Dag.dflt)
+  match i.val with
+  | 0 => simpa using spine xs h
+  | _ + 1 => simpa using dflt
+
+/-! ### Rule left sides have no wrapper at the top -/
+
+theorem root_free_lt [Interrupt] {lay : Layout} {th : Theory lay.syms} (g : th.Good)
+    (indexed : ∀ e ∈ th.eqs, ∃ k, topKey e.lhs = some k ∧ e ∈ th.at (some k))
+    (inert : ∀ e ∈ th.eqs, ∀ f, topKey e.lhs = some (0, f) → f < lay.wrap) :
+    ∀ f x b, ruleRoot th.rules (.free f x) b → f < lay.wrap := by
+  intro f x b ⟨r, hr, σ, ha, _⟩
+  obtain ⟨e, he, rfl⟩ := List.mem_map.mp hr
+  have he' : e ∈ th.eqs := Array.mem_def.mpr he
+  obtain ⟨k, hk, _⟩ := indexed e he'
+  have wf := (g.eqs e he').lhs
+  have top := inert e he'
+  simp only [Eqn.rule, Substitution.apply] at ha
+  revert ha hk wf top
+  cases e.lhs with
+  | var i => intro _ hk; simp [topKey] at hk
+  | atom a => intro _ hk; simp [topKey] at hk
+  | free f' args =>
+    intro ha _ _ top
+    rw [Dag.eval_free, Term.subst] at ha
+    cases ha
+    exact top f rfl
+  | comm f' a c => intro ha; rw [Dag.eval_comm, Term.subst] at ha; cases ha
+  | ac f' args =>
+    intro ha _ wf
+    simp only [Dag.Wf] at wf
+    match args, wf.1 with
+    | [], h => simp at h
+    | [_], h => simp at h
+    | a :: c :: rest, _ =>
+      rw [Dag.eval_ac] at ha
+      simp only [List.map_cons, Dag.product_cons_cons, Term.subst] at ha
+      cases ha
+
+/-! ### Variables of values -/
+
+theorem occurs_fold {s : Signature} (f : s.ACSym) {x : Variable} :
+    ∀ (t : Term s) (ts : List (Term s)) (u : Term s), u ∈ t :: ts → u.Occurs x →
+      (ACRepresentation.fold f t ts).Occurs x
+  | t, [], u, hu, o => by rw [List.mem_singleton.mp hu] at o; exact o
+  | t, v :: vs, u, hu, o => by
+    rcases List.mem_cons.mp hu with rfl | hu
+    · exact Or.inl o
+    · exact Or.inr (occurs_fold f v vs u hu o)
+
+theorem occurs_eval {s : Signature} {ρ : Nat → Term s} {x : Variable} {i : Nat} (hi : ρ i = .var x) :
+    ∀ d : Dag s, d.Wf → i ∈ d.vars → (Dag.eval ρ d).Occurs x := by
+  intro d
+  induction d using Dag.induct' with
+  | var j =>
+    intro _ h
+    simp [Dag.vars] at h
+    subst h
+    rw [Dag.eval_var, hi]
+    rfl
+  | atom a => intro _ h; simp [Dag.vars] at h
+  | free f args ih =>
+    intro wf h
+    simp only [Dag.Wf] at wf
+    rw [Dag.vars_free, List.mem_flatMap] at h
+    obtain ⟨d, hd, hid⟩ := h
+    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hd
+    rw [Dag.eval_free]
+    refine ⟨⟨k, wf.1 ▸ hk⟩, ?_⟩
+    simp only
+    rw [Dag.getD_map_eval ρ args k hk]
+    exact ih _ hd (wf.2 _ hd) hid
+  | comm f a b ia ib =>
+    intro wf h
+    simp only [Dag.Wf] at wf
+    simp only [Dag.vars, List.mem_append] at h
+    rw [Dag.eval_comm]
+    rcases h with h | h
+    · exact Or.inl (ia wf.1 h)
+    · exact Or.inr (ib wf.2 h)
+  | ac f args ih =>
+    intro wf h
+    simp only [Dag.Wf] at wf
+    rw [Dag.vars_ac, List.mem_flatMap] at h
+    obtain ⟨d, hd, hid⟩ := h
+    rw [Dag.eval_ac]
+    have ne : args ≠ [] := by rintro rfl; simp at wf
+    obtain ⟨a, rest, rfl⟩ := List.exists_cons_of_ne_nil ne
+    simp only [List.map_cons, Dag.product]
+    exact occurs_fold f _ _ _ (List.mem_map_of_mem (f := Dag.eval ρ) hd) (ih d hd (wf.2 d hd) hid)
+
+/-! ### Valuations of the slots of a variant and substitutions -/
+
+/-- The substitution that gives the variable `base + k` of each slot `k` of `v`
+the value `κ k`. -/
+def subOf (v : Variant y) (κ : Nat → Term (Sig y)) (hκ : ∀ k, HasSort (κ k) (v.sortFn k)) :
+    Substitution (Sig y) where
+  image x := if x ∈ (List.range v.sorts.size).map (fun k => (⟨base + k, v.sortFn k⟩ : Variable))
+    then κ (x.id - base) else .var x
+  support := (List.range v.sorts.size).map fun k => ⟨base + k, v.sortFn k⟩
+  outside x h := by simp only [h, ite_false]
+  sorted x := by
+    split
+    · next h =>
+      obtain ⟨k, _, rfl⟩ := List.mem_map.mp h
+      simpa using hκ k
+    · exact .var x
+
+theorem subOf_eval {v : Variant y} {κ : Nat → Term (Sig y)} {hκ : ∀ k, HasSort (κ k) (v.sortFn k)}
+    {d : D y} (hd : d.Wf) (within : ∀ k ∈ d.vars, k < v.sorts.size) :
+    (subOf v κ hκ).apply (Dag.eval (slotTerm v) d) = Dag.eval κ d := by
+  rw [Substitution.apply, Dag.eval_subst _ _ d hd]
+  apply Dag.eval_congr
+  intro k hk
+  have : (⟨base + k, v.sortFn k⟩ : Variable) ∈ (List.range v.sorts.size).map
+      (fun k => (⟨base + k, v.sortFn k⟩ : Variable)) := List.mem_map.mpr ⟨k, List.mem_range.mpr (within k hk), rfl⟩
+  simp only [slotTerm, Term.subst, subOf, this, ite_true, Nat.add_sub_cancel_left]
+
+theorem apply_eval_slot (δ : Substitution (Sig y)) (v : Variant y) {d : D y} (hd : d.Wf) :
+    δ.apply (Dag.eval (slotTerm v) d) = Dag.eval (fun k => δ.apply (slotTerm v k)) d :=
+  Dag.eval_subst _ _ d hd
+
+theorem slot_sorted (δ : Substitution (Sig y)) (v : Variant y) (k : Nat) :
+    HasSort (δ.apply (slotTerm v k)) (v.sortFn k) :=
+  δ.sorted _
+
 theorem gen_reach [Interrupt] (narrowS : NarrowSpec) {lay : Layout} {th : Theory lay.syms} (g : th.Good)
     (coh : NarrowCoherent th) (indexed : ∀ e ∈ th.eqs, ∃ k, topKey e.lhs = some k ∧ e ∈ th.at (some k))
     (inert : ∀ e ∈ th.eqs, ∀ f, topKey e.lhs = some (0, f) → f < lay.wrap)
