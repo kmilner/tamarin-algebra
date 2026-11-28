@@ -472,4 +472,135 @@ theorem instEq_sound (σ : Sb y) (ρ : Nat → Term (Sig y)) (ps : Nat → SortI
           · simp only [takeEq, c, Bool.false_eq_true, ite_false] at h
             exact later h
 
+/-- The test `fitsAll` folds: a conjunction over the slots, with their index. -/
+private theorem foldl_fits (P : Nat → Option (D y) → Bool) :
+    ∀ (l : List (Option (D y))) (ok : Bool) (k : Nat),
+      (l.foldl (fun (ok, i) o => (ok && P i o, i + 1)) (ok, k)).1 = true →
+        ok = true ∧ ∀ j (hj : j < l.length), P (k + j) l[j] = true
+  | [], ok, k, h => ⟨h, fun j hj => absurd hj (Nat.not_lt_zero _)⟩
+  | o :: l, ok, k, h => by
+    simp only [List.foldl_cons] at h
+    obtain ⟨both, rest⟩ := foldl_fits P l _ _ h
+    simp only [Bool.and_eq_true] at both
+    refine ⟨both.1, fun j hj => ?_⟩
+    cases j with
+    | zero => simpa using both.2
+    | succ j =>
+      have := rest j (by simpa using hj)
+      rw [show k + (j + 1) = k + 1 + j by omega]
+      exact this
+
+theorem fitsAll_spec {c : MC} {σ : Sb y} (h : fitsAll c σ = true) :
+    ∀ i b, σ.getD i none = some b → fitsW c i b = true := by
+  intro i b hb
+  unfold fitsAll at h
+  rw [← Array.foldl_toList] at h
+  have each := (foldl_fits (fun i o => match o with
+    | some b => fitsW c i b
+    | none => true) σ.toList true 0 h).2
+  by_cases hi : i < σ.size
+  · have at_i := each i (by simpa using hi)
+    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hi, Option.getD_some] at hb
+    simp only [Nat.zero_add, Array.getElem_toList, hb] at at_i
+    exact at_i
+  · rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none (Nat.le_of_not_lt hi)] at hb
+    cases hb
+
+/-- The valuation of an assignment whose dags fit the sorts of their slots
+respects the sorts of the pattern's slots. -/
+theorem Sb.val_sorted (hy : y.Sorted) {c : MC} {σ : Sb y} (fit : ∀ i b, σ.getD i none = some b → fitsW c i b = true)
+    {ρ : Nat → Term (Sig y)} (hρ : ∀ j, HasSort (ρ j) (c.ssort j)) (i : Nat) :
+    HasSort (σ.val ρ c.psort i) (c.psort i) := by
+  unfold Sb.val
+  split
+  · next b hb =>
+    obtain ⟨T, hT, sub⟩ := MS.le_ofSort (fit i b hb)
+    exact .widen (msortW_sound hy hρ b T hT) sub
+  · exact .var _
+
+theorem instIs_sound {r : Ranks (Sig y)} {so : Nat → Option SortId} {σ : Sb y} {p t : D y}
+    (h : instIs r so σ p t = true) (ρ : Nat → Term (Sig y)) (ps : Nat → SortId) :
+    EquivB (Dag.eval (σ.val ρ ps) p) (Dag.eval ρ t) := by
+  unfold instIs at h
+  simp only [Bool.or_eq_true, Bool.and_eq_true] at h
+  rcases h with eq | ⟨bound, same⟩
+  · exact (instEq_sound σ ρ ps _).1 p t eq
+  · rw [← (Dag.beq_iff _ t).mp same]
+    refine EquivB.symm ((eval_norm r so ρ _).trans ?_)
+    rw [instOf, eval_subst]
+    rw [Dag.allVars_eq, List.all_eq_true] at bound
+    rw [Dag.eval_congr p fun i hi => ?_]
+    · exact .refl _
+    · have hb := bound i hi
+      unfold Sb.val
+      cases hσ : σ.getD i none with
+      | none => rw [hσ] at hb; cases hb
+      | some b => rfl
+
+theorem checkFrom_spec {r : Ranks (Sig y)} {so : Nat → Option SortId} {σ : Sb y} {ps ts : Array (D y)} :
+    ∀ k i, ps.size - i = k → checkFrom r so σ ps ts i = true →
+      ∀ j, i ≤ j → (hj : j < ps.size) → instIs r so σ ps[j] (ts.getD j (.var 0)) = true := by
+  intro k
+  induction k with
+  | zero =>
+    intro i hk _ j hij hj
+    omega
+  | succ k ih =>
+    intro i hk h j hij hj
+    rw [checkFrom] at h
+    split at h
+    · next hi =>
+      simp only [Bool.and_eq_true] at h
+      by_cases same : j = i
+      · subst same; exact h.1
+      · exact ih (i + 1) (by omega) h.2 j (by omega) hj
+    · omega
+
+/-- A checked assignment gives an instance: the patterns under the valuation
+it gives are the subjects modulo AC and C, and the valuation respects the
+sorts of the pattern's slots. -/
+theorem checkInst_sound (hy : y.Sorted) {r : Ranks (Sig y)} {so : Nat → Option SortId} {c : MC} {σ : Sb y}
+    {ps ts : Array (D y)} (h : checkInst r so c σ ps ts = true) {ρ : Nat → Term (Sig y)}
+    (hρ : ∀ j, HasSort (ρ j) (c.ssort j)) :
+    ps.size = ts.size ∧ (∀ i, HasSort (σ.val ρ c.psort i) (c.psort i)) ∧
+      ∀ i (hi : i < ps.size), EquivB (Dag.eval (σ.val ρ c.psort) ps[i]) (Dag.eval ρ (ts.getD i (.var 0))) := by
+  unfold checkInst at h
+  simp only [Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨size, fits⟩, from0⟩ := h
+  exact ⟨size, Sb.val_sorted hy (fitsAll_spec fits) hρ,
+    fun i hi => instIs_sound (checkFrom_spec _ 0 rfl from0 i (Nat.zero_le _) hi) ρ c.psort⟩
+
+/-- `b` is an instance of `a`: under every valuation of the slots of `b` that
+respects their sorts, a valuation of the slots of `a` that respects theirs
+makes every component of `a` the component of `b`, modulo AC and C. -/
+def Tuple.Inst (a b : Tuple y) : Prop :=
+  a.items.size = b.items.size ∧ ∀ ρ : Nat → Term (Sig y), (∀ j, HasSort (ρ j) (b.sorts.getD j .msg)) →
+    ∃ κ : Nat → Term (Sig y), (∀ j, HasSort (κ j) (a.sorts.getD j .msg)) ∧
+      ∀ i (hi : i < a.items.size), EquivB (Dag.eval κ a.items[i]) (Dag.eval ρ (b.items.getD i (.var 0)))
+
+theorem Tuple.Inst.refl (a : Tuple y) : a.Inst a :=
+  ⟨rfl, fun ρ hρ => ⟨ρ, hρ, fun i hi => by
+    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hi, Option.getD_some]
+    exact .refl _⟩⟩
+
+theorem Tuple.Inst.trans {a b c : Tuple y} (ab : a.Inst b) (bc : b.Inst c) : a.Inst c := by
+  refine ⟨ab.1.trans bc.1, fun ρ hρ => ?_⟩
+  obtain ⟨κ, hκ, eqb⟩ := bc.2 ρ hρ
+  obtain ⟨μ, hμ, eqa⟩ := ab.2 κ hκ
+  refine ⟨μ, hμ, fun i hi => (eqa i hi).trans ?_⟩
+  have hb : i < b.items.size := ab.1 ▸ hi
+  rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hb, Option.getD_some]
+  exact eqb i hb
+
+theorem Tuple.subsumesChecked_sound [Interrupt] (hy : y.Sorted) {r : Ranks (Sig y)} {a b : Tuple y}
+    (h : a.subsumesChecked r b = true) : a.Inst b := by
+  unfold Tuple.subsumesChecked at h
+  split at h
+  · next σ _ =>
+    refine ⟨(checkInst_sound hy h (ρ := fun j => .var ⟨j, b.sorts.getD j .msg⟩) (fun j => .var _)).1,
+      fun ρ hρ => ?_⟩
+    obtain ⟨_, sorted, each⟩ := checkInst_sound hy h (ρ := ρ) hρ
+    exact ⟨_, sorted, each⟩
+  · cases h
+
 end Tamarin.MaudeVariants
