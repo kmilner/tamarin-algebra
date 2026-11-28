@@ -418,6 +418,208 @@ theorem stepModulo_wrap_lift (h1 : (Sig y).arity w = 1) (h0 : (Sig y).arity (w +
 
 end Inv
 
+/-! ### The slots of the query -/
+
+private theorem mem_foldl_dfsVars (args : List (D y))
+    (ih : ∀ d ∈ args, ∀ acc x, x ∈ dfsVars acc d ↔ x ∈ acc ∨ x ∈ d.vars) :
+    ∀ acc x, x ∈ args.foldl dfsVars acc ↔ x ∈ acc ∨ x ∈ args.flatMap Dag.vars := by
+  induction args with
+  | nil => simp
+  | cons d ds ihs =>
+    intro acc x
+    rw [List.foldl_cons, ihs (fun d' hd' => ih d' (List.mem_cons_of_mem _ hd')), ih d List.mem_cons_self]
+    simp [or_assoc]
+
+theorem mem_dfsVars (d : D y) : ∀ (acc : Array Nat) (x : Nat), x ∈ dfsVars acc d ↔ x ∈ acc ∨ x ∈ d.vars := by
+  induction d using Dag.induct' with
+  | var i =>
+    intro acc x
+    simp only [dfsVars, Dag.vars, List.mem_singleton]
+    split
+    · next h =>
+      have := Array.contains_iff_mem.mp h
+      constructor
+      · exact Or.inl
+      · rintro (h' | rfl)
+        · exact h'
+        · exact this
+    · simp [Array.mem_push]
+  | atom a => simp [dfsVars, Dag.vars]
+  | free f args ih =>
+    intro acc x
+    simp only [dfsVars, List.foldl_attach, Dag.vars_free]
+    exact mem_foldl_dfsVars args ih acc x
+  | comm f a b ia ib =>
+    intro acc x
+    simp only [dfsVars, Dag.vars, List.mem_append]
+    rw [ib, ia, or_assoc]
+  | ac f args ih =>
+    intro acc x
+    simp only [dfsVars, List.foldl_attach, Dag.vars_ac]
+    exact mem_foldl_dfsVars args ih acc x
+
+theorem mem_normShallow (r : Ranks (Sig y)) (so : Nat → Option SortId) (d : D y) :
+    ∀ x, x ∈ (normShallow r so d).vars ↔ x ∈ d.vars := by
+  induction d using Dag.induct' with
+  | var i => simp [normShallow]
+  | atom a => simp [normShallow]
+  | free f args ih =>
+    intro x
+    simp only [normShallow, Dag.vars_free, List.mem_flatMap, List.mem_map, List.mem_attach, true_and,
+      Subtype.exists]
+    constructor
+    · rintro ⟨_, ⟨d, hd, rfl⟩, hx⟩
+      exact ⟨d, hd, (ih d hd x).mp hx⟩
+    · rintro ⟨d, hd, hx⟩
+      exact ⟨_, ⟨d, hd, rfl⟩, (ih d hd x).mpr hx⟩
+  | comm f a b ia ib =>
+    intro x
+    simp only [normShallow, Dag.mkComm]
+    split
+    · simp only [Dag.vars, List.mem_append, ia, ib]; exact or_comm
+    · simp only [Dag.vars, List.mem_append, ia, ib]
+  | ac f args ih =>
+    intro x
+    simp only [normShallow, Dag.vars_ac, List.mem_flatMap, List.attach_map_val]
+    constructor
+    · rintro ⟨d', hd', hx⟩
+      obtain ⟨d, hd, rfl⟩ := List.mem_map.mp ((List.mergeSort_perm _ _).mem_iff.mp hd')
+      exact ⟨d, hd, (ih d hd x).mp hx⟩
+    · rintro ⟨d, hd, hx⟩
+      exact ⟨_, (List.mergeSort_perm _ _).mem_iff.mpr (List.mem_map_of_mem hd), (ih d hd x).mpr hx⟩
+
+private theorem flatMap_congr' {α β : Type} {f g : α → List β} : ∀ {l : List α}, (∀ x ∈ l, f x = g x) →
+    l.flatMap f = l.flatMap g
+  | [], _ => rfl
+  | x :: l, h => by
+    rw [List.flatMap_cons, List.flatMap_cons, h x List.mem_cons_self,
+      flatMap_congr' fun z hz => h z (List.mem_cons_of_mem _ hz)]
+
+theorem vars_rename (θ : Nat → Nat) (d : D y) : (rename θ d).vars = d.vars.map θ := by
+  induction d using Dag.induct' with
+  | var i => simp [rename, Dag.vars]
+  | atom a => simp [rename, Dag.vars]
+  | free f args ih =>
+    simp only [rename, Dag.vars_free, List.map_flatMap, List.attach_map_val, List.flatMap_map]
+    exact flatMap_congr' fun d hd => ih d hd
+  | comm f a b ia ib => simp [rename, Dag.vars, ia, ib]
+  | ac f args ih =>
+    simp only [rename, Dag.vars_ac, List.map_flatMap, List.attach_map_val, List.flatMap_map]
+    exact flatMap_congr' fun d hd => ih d hd
+
+private theorem hashFold_keep (k : Nat) : ∀ (L : List (Nat × Nat)) (m : Std.HashMap Nat Nat),
+    k ∉ L.map Prod.fst → (L.foldl (fun m (x : Nat × Nat) => m.insert x.1 x.2) m).getD k 0 = m.getD k 0
+  | [], _, _ => rfl
+  | (v, j) :: L, m, h => by
+    simp only [List.map_cons, List.mem_cons, not_or] at h
+    rw [List.foldl_cons, hashFold_keep k L _ h.2, Std.HashMap.getD_insert]
+    have : (v == k) = false := by simpa using Ne.symm h.1
+    simp [this]
+
+private theorem hashFold_mem : ∀ (L : List (Nat × Nat)) (m : Std.HashMap Nat Nat) (k : Nat),
+    k ∈ L.map Prod.fst → (k, (L.foldl (fun m (x : Nat × Nat) => m.insert x.1 x.2) m).getD k 0) ∈ L
+  | [], _, _, h => by simp at h
+  | (v, j) :: L, m, k, h => by
+    rw [List.foldl_cons]
+    by_cases hk : k ∈ L.map Prod.fst
+    · exact List.mem_cons_of_mem _ (hashFold_mem L _ k hk)
+    · have hv : k = v ∨ k ∈ L.map Prod.fst := by simpa using h
+      have hv : k = v := hv.resolve_right hk
+      subst hv
+      rw [hashFold_keep k L _ hk]
+      simp
+
+/-- The slots of the numbered query: slot `sl s` for the raw slot `s`. -/
+theorem numbered_spec {lay : Layout} {d qn : D lay.syms} {qsorts : Array SortId} {qnames : Array Nat}
+    (h : numbered lay [d] = ([qn], qsorts, qnames)) :
+    ∃ sl : Nat → Nat, qn = rename sl d ∧ ∀ s ∈ d.vars, sl s < qsorts.size ∧ qnames.getD (sl s) 0 = s / 8 ∧
+      qsorts.getD (sl s) .msg = (sortOfCode (s % 8)).getD .msg := by
+  simp only [numbered, List.foldl_cons, List.foldl_nil, List.map_cons, List.map_nil, Prod.mk.injEq,
+    List.cons.injEq, and_true] at h
+  obtain ⟨rfl, rfl, rfl⟩ := h
+  refine ⟨_, rfl, fun s hs => ?_⟩
+  have hv : s ∈ dfsVars #[] d := (mem_dfsVars d #[] s).mpr (.inr hs)
+  obtain ⟨p, hp, rfl⟩ := Array.mem_iff_getElem.mp hv
+  have hin : (dfsVars #[] d)[p] ∈ (dfsVars #[] d).zipIdx.toList.map Prod.fst :=
+    List.mem_map.mpr ⟨((dfsVars #[] d)[p], p), by
+      rw [Array.toList_zipIdx]; exact List.mem_zipIdx_iff_getElem?.mpr (by simp), rfl⟩
+  have mem := hashFold_mem (dfsVars #[] d).zipIdx.toList {} _ hin
+  rw [Array.foldl_toList] at mem
+  obtain ⟨lt, eq⟩ := Array.mem_zipIdx' (Array.mem_def.mpr mem)
+  refine ⟨by rw [Array.size_map]; exact lt, ?_, ?_⟩ <;>
+    rw [Array.getD_eq_getD_getElem?, Array.getElem?_map, Array.getElem?_eq_getElem lt, Option.map_some,
+      Option.getD_some, ← eq]
+
+private theorem setFold_keep (k : Nat) : ∀ (L : List (Nat × Nat)) (a : Array Nat),
+    k ∉ L.map Prod.fst → (L.foldl (fun a (x : Nat × Nat) => a.setIfInBounds x.1 x.2) a).getD k 0 = a.getD k 0
+  | [], _, _ => rfl
+  | (v, j) :: L, a, h => by
+    simp only [List.map_cons, List.mem_cons, not_or] at h
+    rw [List.foldl_cons, setFold_keep k L _ h.2]
+    simp only [Array.getD_eq_getD_getElem?, Array.getElem?_setIfInBounds, Ne.symm h.1, ite_false]
+
+private theorem setFold_mem (n : Nat) : ∀ (L : List (Nat × Nat)) (a : Array Nat) (k : Nat), a.size = n →
+    (∀ x ∈ L, x.1 < n) → k ∈ L.map Prod.fst →
+    (k, (L.foldl (fun a (x : Nat × Nat) => a.setIfInBounds x.1 x.2) a).getD k 0) ∈ L
+  | [], _, _, _, _, h => by simp at h
+  | (v, j) :: L, a, k, ha, hL, h => by
+    rw [List.foldl_cons]
+    by_cases hk : k ∈ L.map Prod.fst
+    · exact List.mem_cons_of_mem _ (setFold_mem n L _ k (by simp [ha]) (fun x hx => hL x (List.mem_cons_of_mem _ hx)) hk)
+    · have hv : k = v ∨ k ∈ L.map Prod.fst := by simpa using h
+      have hv : k = v := hv.resolve_right hk
+      subst hv
+      rw [setFold_keep k L _ hk]
+      have : k < a.size := ha ▸ hL _ List.mem_cons_self
+      simp [Array.getD_eq_getD_getElem?, this]
+
+/-- The variable of the raw slot `s` of a decoded row (`rawTerm`). -/
+def rawVar (s : Nat) : Variable := ⟨s / 8, (sortOfCode (s % 8)).getD .msg⟩
+
+/-- What the numbering of the query and the root of the search tell about the
+query `d`: the input of the root's normal form is `d` over the bindings, and
+the query variables of the bindings are the variables of `d`. -/
+theorem query_spec [Interrupt] {lay : Layout} {th : Theory lay.syms} {d qn : D lay.syms} {qsorts : Array SortId}
+    {qnames : Array Nat} {order : Array Nat} (hnum : numbered lay [d] = ([qn], qsorts, qnames))
+    (horder : order = dfsVars #[] (normShallow (th.rt.ranks (qnames.getD · 0)) (fun i => qsorts[i]?) qn)) :
+    ∃ jOf : Nat → Nat,
+      (∀ μ, EquivB (Dag.eval μ (rootInput th qsorts qnames qn order)) (Dag.eval (fun s => μ (jOf s)) d)) ∧
+      (∀ s ∈ d.vars, jOf s < order.size ∧ qvar qsorts qnames order (jOf s) = rawVar s) ∧
+      (∀ j < order.size, ∃ s ∈ d.vars, qvar qsorts qnames order j = rawVar s) := by
+  obtain ⟨sl, rfl, hsl⟩ := numbered_spec hnum
+  have inOrder : ∀ p, p ∈ order ↔ ∃ s ∈ d.vars, sl s = p := by
+    intro p
+    rw [horder, mem_dfsVars, mem_normShallow, vars_rename]
+    simp
+  have small : ∀ x ∈ order.zipIdx.toList, x.1 < qsorts.size := by
+    intro x hx
+    obtain ⟨lt, eq⟩ := Array.mem_zipIdx' (x := x.1) (i := x.2) (Array.mem_def.mpr hx)
+    obtain ⟨s, hs, e⟩ := (inOrder x.1).mp (eq ▸ Array.getElem_mem lt)
+    exact e ▸ (hsl s hs).1
+  have qv : ∀ s ∈ d.vars, ∀ j (hj : j < order.size), order[j] = sl s → qvar qsorts qnames order j = rawVar s := by
+    intro s hs j hj e
+    simp only [qvar, rawVar, Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hj, Option.getD_some, e]
+    obtain ⟨_, h1, h2⟩ := hsl s hs
+    simp only [Array.getD_eq_getD_getElem?] at h1 h2
+    rw [h1, h2]
+  refine ⟨fun s => (order.zipIdx.toList.foldl (fun a (x : Nat × Nat) => a.setIfInBounds x.1 x.2)
+    (Array.replicate qsorts.size 0)).getD (sl s) 0, fun μ => ?_, fun s hs => ?_, fun j hj => ?_⟩
+  · simp only [rootInput]
+    refine (eval_norm _ _ _ _).trans ?_
+    rw [eval_rename]
+    refine (eval_norm _ _ _ _).trans ?_
+    rw [eval_rename, ← Array.foldl_toList]
+    exact .refl _
+  · have hin : sl s ∈ order.zipIdx.toList.map Prod.fst := by
+      obtain ⟨p, hp, e⟩ := Array.mem_iff_getElem.mp ((inOrder (sl s)).mpr ⟨s, hs, rfl⟩)
+      exact List.mem_map.mpr ⟨(sl s, p), by
+        rw [Array.toList_zipIdx]; exact List.mem_zipIdx_iff_getElem?.mpr (by simp; rw [Array.getElem?_eq_getElem hp, e]), rfl⟩
+    have mem := setFold_mem qsorts.size _ (Array.replicate qsorts.size 0) _ (by simp) small hin
+    obtain ⟨lt, eq⟩ := Array.mem_zipIdx' (Array.mem_def.mpr mem)
+    exact ⟨lt, qv s hs _ lt eq.symm⟩
+  · obtain ⟨s, hs, e⟩ := (inOrder order[j]).mp (Array.getElem_mem hj)
+    exact ⟨s, hs, qv s hs j hj e.symm⟩
+
 theorem gen_reach [Interrupt] (narrowS : NarrowSpec) {lay : Layout} {th : Theory lay.syms} (g : th.Good)
     (coh : NarrowCoherent th) (indexed : ∀ e ∈ th.eqs, ∃ k, topKey e.lhs = some k ∧ e ∈ th.at (some k))
     (inert : ∀ e ∈ th.eqs, ∀ f, topKey e.lhs = some (0, f) → f < lay.wrap)
