@@ -64,8 +64,8 @@ The theory exports but `theoryMaudeVariants` are the definitions `totalUnify`,
 packet of the theory. Those
 definitions are no exports; the private theorems about them below are lemmas
 of the theory statements and not contract. `theoryMaudeVariants` is the search
-`TheoryMaudeVariants.run` under the caller's `poll`; its statements are proved
-in `Tamarin.TheoryMaudeVariantsContract`.
+`TheoryMaudeVariants.run` under the caller's `poll`; its statements below
+follow from what `Tamarin.TheoryMaudeVariantsContract` proves of that search.
 
 A statement here says what a reply means in terms of the decoded packet and
 the rewrite relation. No statement names a search, a classifier or a
@@ -90,6 +90,11 @@ private theorem totalUnify_quiet {poll : Unit → Bool} (quiet : poll () = false
 private theorem maudeUnify_quiet {poll : Unit → Bool} (quiet : poll () = false) :
     Executable.maudeUnify poll = MaudeUnifyExport.run := by
   funext ds w fuel ns es
+  exact Interrupt.run_quiet quiet _ _
+
+private theorem theoryMaudeVariants_quiet {poll : Unit → Bool} (quiet : poll () = false) :
+    Executable.theoryMaudeVariants poll = @TheoryMaudeVariants.run Interrupt.never := by
+  funext flags free ac nodes rules extra roots ranks fuel module sides
   exact Interrupt.run_quiet quiet _ _
 
 private theorem totalUnifyExists_quiet {poll : Unit → Bool} (quiet : poll () = false) :
@@ -1099,14 +1104,16 @@ family fails. -/
 theorem theoryMaudeVariants_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
     (foreign : Theory.Signature.ofWire flags free ac = none) (nodes rules extra roots ranks fuel module sides) :
     Executable.theoryMaudeVariants poll flags free ac nodes rules extra roots ranks fuel module sides =
-      #[#[0]] :=
-  TheoryMaudeVariants.theoryMaudeVariants_foreign quiet foreign nodes rules extra roots ranks fuel module sides
+      #[#[0]] := by
+  rw [theoryMaudeVariants_quiet quiet]
+  exact TheoryMaudeVariants.run_foreign foreign nodes rules extra roots ranks fuel module sides
 
 theorem theoryMaudeVariants_malformed {poll : Unit → Bool} (quiet : poll () = false)
     {T : Theory.Table} {extra roots} (malformed : T.checkInput extra roots #[] = none) (ranks fuel module sides) :
     Executable.theoryMaudeVariants poll T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module
-      sides = #[#[0]] :=
-  TheoryMaudeVariants.theoryMaudeVariants_malformed quiet malformed ranks fuel module sides
+      sides = #[#[0]] := by
+  rw [theoryMaudeVariants_quiet quiet]
+  exact TheoryMaudeVariants.run_malformed malformed ranks fuel module sides
 
 /-- Whatever the ranks and the fuel, the observations of a decoded call get the
 give-up word or a family that the variant check decodes, on the same table
@@ -1125,17 +1132,26 @@ theorem theoryMaudeVariants_correct {poll : Unit → Bool} (quiet : poll () = fa
         (CanonicalPresentation (ruleRoot (TableAmbient.liftRules rs)) →
           ∃ rows, VariantReply (ruleRoot (TableAmbient.liftRules rs)) q [] rows ∧
             rows.length = members.length ∧
-            ∀ pair ∈ members.zip rows, ∀ v, Observed q v → pair.2.subst.image v = pair.1.image v) :=
-  TheoryMaudeVariants.theoryMaudeVariants_correct quiet decoded ranks fuel module sides
+            ∀ pair ∈ members.zip rows, ∀ v, Observed q v → pair.2.subst.image v = pair.1.image v) := by
+  rw [theoryMaudeVariants_quiet quiet]
+  exact TheoryMaudeVariants.run_correct decoded ranks fuel module sides
 
 /-- The interrupted reply `#[#[4]]` is given exactly when the caller's `poll`
 says stop. -/
 theorem theoryMaudeVariants_interrupted (poll : Unit → Bool) (flags free ac nodes rules extra roots ranks fuel
     module sides) :
     Executable.theoryMaudeVariants poll flags free ac nodes rules extra roots ranks fuel module sides = #[#[4]] ↔
-      poll () = true :=
-  TheoryMaudeVariants.theoryMaudeVariants_interrupted poll flags free ac nodes rules extra roots ranks fuel
-    module sides
+      poll () = true := by
+  constructor
+  · intro reply
+    cases quiet : poll () with
+    | true => rfl
+    | false =>
+      rw [theoryMaudeVariants_quiet quiet] at reply
+      exact absurd reply (TheoryMaudeVariants.run_answers _ _ _ _ _ _ _ _ _ _ _)
+  · intro stop
+    rw [Executable.theoryMaudeVariants]
+    exact Interrupt.run_stopped stop _ _
 
 end Theory
 

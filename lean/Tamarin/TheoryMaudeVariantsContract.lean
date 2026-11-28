@@ -4,15 +4,20 @@ import Tamarin.MaudeVariantsClosure
 import Tamarin.TheoryFacts
 import Tamarin.MaudeVariantsNarrowProofs
 import Tamarin.TheoryMaudeVariantsProof
-import TamarinRuntime
 
 /-!
 # The contract of Maude's variants of a check query
 
-The four statements of the contract export `tamarin_theory_maude_variants`
-(`Executable.theoryMaudeVariants`), which `TamarinCI.lean` restates as
-`theoryMaudeVariants_foreign`, `_malformed`, `_correct` and `_interrupted`,
-proved from two lemmas:
+What the search `run` behind the contract export
+`tamarin_theory_maude_variants` (`Executable.theoryMaudeVariants`, the search
+under the caller's `poll`) replies when its caller never stops it: `#[#[0]]`
+to arguments that are no signature (`run_foreign`) and to observations that do
+not decode (`run_malformed`), the give-up word or a family that the variant
+check decodes to the members of a complete set of variants (`run_correct`),
+and never the interrupted reply (`run_answers`). `TamarinCI.lean` states the
+contract of the export, `theoryMaudeVariants_foreign`, `_malformed`,
+`_correct` and `_interrupted`, from these four. They are proved from two
+lemmas:
 
 * `narrow_spec`: one narrowing step of the generator finds a step for every
   reducible instance of a variant that keeps the variant's bindings normal
@@ -26,13 +31,6 @@ proved from two lemmas:
 -/
 namespace Tamarin.TheoryMaudeVariants
 open Tamarin MaudeUnify MaudeVariants Rewriting MaudeOperations
-
-/-- When the caller's `poll` first says `false`, the export is the search of
-`run` under the caller that never stops it. -/
-theorem export_quiet {poll : Unit → Bool} (quiet : poll () = false) :
-    Executable.theoryMaudeVariants poll = @run Interrupt.never := by
-  funext flags free ac nodes rules extra roots w fuel module sides
-  exact Interrupt.run_quiet quiet _ _
 
 /-! ### The two lemmas -/
 
@@ -154,25 +152,24 @@ theorem answer_reply [Interrupt] {sig : Theory.Signature} {nodes : Array (Array 
       fun k hk => ⟨(kidsGood k hk).term, (kidsGood k hk).subst, (kidsGood k hk).slots⟩⟩
   exact answer_reply_of narrowS decoded h
 
-/-! ### The statements, from the two lemmas above
+/-! ### The replies of the search, from the two lemmas above
 
-`TamarinCI.lean` states these, word for word, as the contract of
-`tamarin_theory_maude_variants`. -/
+`TamarinCI.lean` states the contract of `tamarin_theory_maude_variants` from
+these, through the equation between the export under a `poll` that first
+says `false` and `run` under the caller that never stops it. -/
 
-theorem theoryMaudeVariants_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
-    (foreign : Theory.Signature.ofWire flags free ac = none) (nodes rules extra roots ranks fuel module sides) :
-    Executable.theoryMaudeVariants poll flags free ac nodes rules extra roots ranks fuel module sides =
-      #[#[0]] := by
-  rw [export_quiet quiet]
+/-- Arguments that are not those of a valid signature get the reply to a
+malformed request. -/
+theorem run_foreign {flags free ac} (foreign : Theory.Signature.ofWire flags free ac = none)
+    (nodes rules extra roots ranks fuel module sides) :
+    @run Interrupt.never flags free ac nodes rules extra roots ranks fuel module sides = #[#[0]] := by
   unfold run
   dsimp only
   rw [(Theory.wire_none (nodes := nodes) (rules := rules) foreign).2.2.2]
 
-theorem theoryMaudeVariants_malformed {poll : Unit → Bool} (quiet : poll () = false)
-    {T : Theory.Table} {extra roots} (malformed : T.checkInput extra roots #[] = none) (ranks fuel module sides) :
-    Executable.theoryMaudeVariants poll T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module
-      sides = #[#[0]] := by
-  rw [export_quiet quiet]
+theorem run_malformed {T : Theory.Table} {extra roots} (malformed : T.checkInput extra roots #[] = none)
+    (ranks fuel module sides) :
+    @run Interrupt.never T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module sides = #[#[0]] := by
   unfold run
   dsimp only
   have := (Theory.wire_check T extra roots #[]).trans malformed
@@ -181,23 +178,18 @@ theorem theoryMaudeVariants_malformed {poll : Unit → Bool} (quiet : poll () = 
 
 /-- Whatever the ranks and the fuel, the observations of a decoded call get the
 give-up word or a family that the variant check decodes, on the same table
-and observations, to the members of a complete set of variants: the
-conclusion of `theoryVariantCheck_correct` for an accepted family. -/
-theorem theoryMaudeVariants_correct {poll : Unit → Bool} (quiet : poll () = false)
-    {T : Theory.Table} {extra roots d rs q} (decoded : T.checkInput extra roots #[] = some ⟨d, rs, q, []⟩)
-    (ranks fuel module sides) :
-    Executable.theoryMaudeVariants poll T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module
-        sides = #[#[3]] ∨
+and observations, to the members of a complete set of variants. -/
+theorem run_correct {T : Theory.Table} {extra roots d rs q}
+    (decoded : T.checkInput extra roots #[] = some ⟨d, rs, q, []⟩) (ranks fuel module sides) :
+    @run Interrupt.never T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module sides = #[#[3]] ∨
       ∃ (more family : Array (Array UInt64)) (members : List (Substitution (TableAmbient.sig d))),
-        Executable.theoryMaudeVariants poll T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module
-            sides =
+        @run Interrupt.never T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module sides =
           #[#[1, more.size.toUInt64]] ++ more ++ family ∧
         T.checkInput (extra ++ more) roots family = some ⟨d, rs, q, members⟩ ∧
         (CanonicalPresentation (ruleRoot (TableAmbient.liftRules rs)) →
           ∃ rows, VariantReply (ruleRoot (TableAmbient.liftRules rs)) q [] rows ∧
             rows.length = members.length ∧
             ∀ pair ∈ members.zip rows, ∀ v, Observed q v → pair.2.subst.image v = pair.1.image v) := by
-  rw [export_quiet quiet]
   have wire := (Theory.wire_check T extra roots #[]).trans decoded
   simp only [Array.map_empty] at wire
   unfold run
@@ -236,55 +228,44 @@ theorem theoryMaudeVariants_correct {poll : Unit → Bool} (quiet : poll () = fa
       rw [← (Theory.wire_check T (extra ++ more) roots family), same]
       exact dec
 
-/-- The interrupted reply `#[#[4]]` is given exactly when the caller's `poll`
-says stop. -/
-theorem theoryMaudeVariants_interrupted (poll : Unit → Bool) (flags free ac nodes rules extra roots ranks fuel
-    module sides) :
-    Executable.theoryMaudeVariants poll flags free ac nodes rules extra roots ranks fuel module sides = #[#[4]] ↔
-      poll () = true := by
-  constructor
-  · intro reply
-    cases quiet : poll () with
-    | true => rfl
-    | false =>
-      exfalso
-      rw [export_quiet quiet] at reply
-      unfold run at reply
-      dsimp only at reply
-      split at reply
-      · cases reply
-      · next val hd =>
-        obtain ⟨d, rs, q, members⟩ := val
-        split at reply
-        · cases reply
-        · next sig hsig =>
-          have fields : sig.flags = flags ∧ sig.free = free ∧ sig.ac = ac := by
-            unfold Theory.Signature.ofWire at hsig
-            dsimp only at hsig
-            split at hsig
-            · next hc =>
-              simp only [Option.some.injEq] at hsig
-              subst hsig
-              simp only [Bool.and_eq_true, beq_iff_eq] at hc
-              exact ⟨hc.1, rfl, rfl⟩
-            · cases hsig
-          obtain ⟨hf, hfr, ha⟩ := fields
-          subst hf hfr ha
-          cases hans : answer sig (Theory.wirePacket sig.flags sig.free sig.ac nodes rules) extra roots ranks
-            fuel.toNat module sides with
-          | none => rw [hans] at reply; cases reply
-          | some r =>
-            rw [hans] at reply
-            simp only [Option.getD_some] at reply
-            obtain ⟨more, family, _, shape, _⟩ :=
-              answer_reply (sig := sig) (by unfold checkIn; simpa using hd) hans
-            rw [reply] at shape
-            have := congrArg (fun a : Array (Array UInt64) => a[0]?) shape
-            simp only [Array.append_assoc] at this
-            rw [Array.getElem?_append_left (by simp)] at this
-            simp at this
-  · intro stop
-    unfold Executable.theoryMaudeVariants
-    exact Interrupt.run_stopped stop _ _
+/-- The search never gives the interrupted reply `#[#[4]]`. -/
+theorem run_answers (flags free ac nodes rules extra roots ranks fuel module sides) :
+    @run Interrupt.never flags free ac nodes rules extra roots ranks fuel module sides ≠ #[#[4]] := by
+  intro reply
+  unfold run at reply
+  dsimp only at reply
+  split at reply
+  · cases reply
+  · next val hd =>
+    obtain ⟨d, rs, q, members⟩ := val
+    split at reply
+    · cases reply
+    · next sig hsig =>
+      have fields : sig.flags = flags ∧ sig.free = free ∧ sig.ac = ac := by
+        unfold Theory.Signature.ofWire at hsig
+        dsimp only at hsig
+        split at hsig
+        · next hc =>
+          simp only [Option.some.injEq] at hsig
+          subst hsig
+          simp only [Bool.and_eq_true, beq_iff_eq] at hc
+          exact ⟨hc.1, rfl, rfl⟩
+        · cases hsig
+      obtain ⟨hf, hfr, ha⟩ := fields
+      subst hf hfr ha
+      cases hans : answer sig (Theory.wirePacket sig.flags sig.free sig.ac nodes rules) extra roots ranks
+        fuel.toNat module sides with
+      | none => rw [hans] at reply; cases reply
+      | some r =>
+        rw [hans] at reply
+        simp only [Option.getD_some] at reply
+        obtain ⟨more, family, _, shape, _⟩ :=
+          answer_reply (sig := sig) (by unfold checkIn; simpa using hd) hans
+        rw [reply] at shape
+        have := congrArg (fun a : Array (Array UInt64) => a[0]?) shape
+        simp only [Array.append_assoc] at this
+        rw [Array.getElem?_append_left (by simp)] at this
+        simp at this
+
 
 end Tamarin.TheoryMaudeVariants
