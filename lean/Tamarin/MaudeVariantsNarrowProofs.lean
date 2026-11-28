@@ -288,4 +288,200 @@ theorem child_spec {th : Theory y} (g : th.Good) (fits : ∀ e ∈ th.eqs, ∀ j
       simp only [Array.getElem_map]
       exact (agreeD _ (List.mem_append_left _ (Array.getElem_mem_toList hv))).trans (eval_norm _ _ η _).symm
 
+/-! ### The cache through a whole step -/
+
+theorem eqs_fold_cache {th : Theory y} (g : th.Good)
+    (inj : ∀ e ∈ th.eqs, ∀ e' ∈ th.eqs, e.idx = e'.idx → e = e')
+    (fits : ∀ e ∈ th.eqs, ∀ j ∈ e.lhs.vars, j < e.sorts.size) {fuel : Nat} {site : Site y} :
+    ∀ (es : List (Eqn y)), (∀ e ∈ es, e ∈ th.eqs) → ∀ (st st' : Step y), CacheOk th st.cache →
+      es.foldl (fun acc e => acc.bind fun st => Interrupt.guard none fun _ => offerAt th fuel site e st) (some st) =
+        some st' → CacheOk th st'.cache
+  | [], _, st, st', hc, h => by
+    simp only [List.foldl_nil, Option.some.injEq] at h
+    subst h; exact hc
+  | e :: es, hes, st, st', hc, h => by
+    simp only [List.foldl_cons, Option.bind_some, Interrupt.guard] at h
+    cases h1 : offerAt th fuel site e st with
+    | none => rw [h1, foldl_bind_none] at h; cases h
+    | some st1 =>
+      rw [h1] at h
+      exact eqs_fold_cache g inj fits es (fun e he => hes e (List.mem_cons_of_mem _ he)) st1 st'
+        (offerAt_spec g inj fits (hes e List.mem_cons_self) hc h1).1 h
+
+theorem collect_cache {th : Theory y} (g : th.Good)
+    (inj : ∀ e ∈ th.eqs, ∀ e' ∈ th.eqs, e.idx = e'.idx → e = e')
+    (fits : ∀ e ∈ th.eqs, ∀ j ∈ e.lhs.vars, j < e.sorts.size) {fuel : Nat} {fr : Frame y} :
+    ∀ (ps : List (List Nat × D y)) (st st' : Step y), CacheOk th st.cache → collect th fuel fr ps st = some st' →
+      CacheOk th st'.cache
+  | [], st, st', hc, h => by
+    simp only [collect, Option.some.injEq] at h
+    subst h; exact hc
+  | (path, node) :: rest, st, st', hc, h => by
+    unfold collect at h
+    dsimp only at h
+    split at h
+    · exact collect_cache g inj fits rest st st' hc h
+    · split at h
+      · cases h
+      · obtain ⟨st1, h1, h2⟩ := Option.bind_eq_some_iff.mp h
+        rw [← Array.foldl_toList] at h1
+        exact collect_cache g inj fits rest st1 st'
+          (eqs_fold_cache g inj fits _ (fun e he => g.at_mem _ e (by simpa using he)) st st1 hc h1) h2
+
+/-! ### The children -/
+
+theorem foldlM_children {th : Theory y} {fuel : Nat} {fr : Frame y} :
+    ∀ (l : List (Unifier y)) (acc out : Array (Variant y)),
+      l.foldlM (fun out u => (child th fuel fr u).map fun c => match c with
+        | some w => out.push w
+        | none => out) acc = some out →
+      (∀ w ∈ acc.toList, w ∈ out.toList) ∧
+      (∀ u ∈ l, ∃ c, child th fuel fr u = some c ∧ ∀ w, c = some w → w ∈ out.toList) ∧
+      (∀ w ∈ out.toList, w ∈ acc.toList ∨ ∃ u ∈ l, child th fuel fr u = some (some w))
+  | [], acc, out, h => by
+    simp only [List.foldlM_nil, Option.pure_def, Option.some.injEq] at h
+    subst h
+    exact ⟨fun w hw => hw, fun u hu => absurd hu List.not_mem_nil, fun w hw => .inl hw⟩
+  | u :: l, acc, out, h => by
+    simp only [List.foldlM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨acc1, h1, h2⟩ := h
+    obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h1
+    obtain ⟨keep, all, src⟩ := foldlM_children l _ out h2
+    refine ⟨fun w hw => keep w ?_, fun u' hu' => ?_, fun w hw => ?_⟩
+    · cases c <;> simp [hw]
+    · rcases List.mem_cons.mp hu' with rfl | hu'
+      · exact ⟨c, hc, fun w hw => keep w (by subst hw; simp)⟩
+      · exact all u' hu'
+    · rcases src w hw with hw | ⟨u', hu', hc'⟩
+      · cases c with
+        | none => exact .inl hw
+        | some w' =>
+          simp only [Array.toList_push, List.mem_append, List.mem_singleton] at hw
+          rcases hw with hw | rfl
+          · exact .inl hw
+          · exact .inr ⟨u, List.mem_cons_self, hc⟩
+      · exact .inr ⟨u', List.mem_cons_of_mem _ hu', hc'⟩
+
+/-! ### The step -/
+
+/-- `TheoryMaudeVariants.GoodVariant`. -/
+structure GoodV (v : Variant y) : Prop where
+  term : v.term.Wf
+  subst : ∀ d ∈ v.subst, d.Wf
+  slots : ∀ j ∈ v.term.vars, ∃ d ∈ v.subst, j ∈ d.vars
+
+/-- `TheoryMaudeVariants.Descent`. -/
+def DescentTh (th : Theory y) (v : Variant y) (kids : Array (Variant y)) : Prop :=
+  ∀ δ : Nat → Term (Sig y), (∀ j, HasSort (δ j) (v.sortFn j)) →
+    (∀ d ∈ v.subst, Normal (ruleRoot th.rules) (Dag.eval δ d)) →
+    SortedProducts (Dag.eval δ v.term) →
+    ¬ Normal (ruleRoot th.rules) (Dag.eval δ v.term) →
+    ∃ k ∈ kids.toList, ∃ u, StepModulo (ruleRoot th.rules) (Dag.eval δ v.term) u ∧
+      ∃ η : Nat → Term (Sig y), (∀ j, HasSort (η j) (k.sortFn j)) ∧ k.subst.size = v.subst.size ∧
+        (∀ j (hv : j < v.subst.size) (hk : j < k.subst.size),
+          EquivB (Dag.eval δ v.subst[j]) (Dag.eval η k.subst[j])) ∧
+        Reduces (ruleRoot th.rules) u (Dag.eval η k.term)
+
+theorem narrow_parts {th : Theory y} (g : th.Good) {fuel : Nat} {c : UCache y} {v : Variant y}
+    {kids : Array (Variant y)} {c' : UCache y} (h : narrow th fuel c v = some (kids, c')) :
+    v.below = true ∧ ∃ st : Step y, collect th fuel (Frame.of v) (positions v.term).toList { filter := #[], cache := c } =
+      some st ∧ c' = st.cache ∧
+      st.filter.toList.foldlM (fun out u => (child th fuel (Frame.of v) u).map fun c => match c with
+        | some w => out.push w
+        | none => out) #[] = some kids := by
+  unfold narrow at h
+  rcases ite_cases h with ⟨-, h⟩ | ⟨hb, h⟩
+  · cases h
+  · refine ⟨by simpa [g.checked] using hb, ?_⟩
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨st, hst, out, hout, hret⟩ := h
+    simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at hret
+    obtain ⟨rfl, rfl⟩ := hret
+    exact ⟨st, hst, rfl, by rw [Array.foldlM_toList]; exact hout⟩
+
+theorem narrow_spec' {th : Theory y} (g : th.Good) (coh : CoherentTh th)
+    (indexed : ∀ e ∈ th.eqs, ∃ k, topKey e.lhs = some k ∧ e ∈ th.at (some k))
+    (inj : ∀ e ∈ th.eqs, ∀ e' ∈ th.eqs, e.idx = e'.idx → e = e')
+    (fits : ∀ e ∈ th.eqs, ∀ j ∈ e.lhs.vars, j < e.sorts.size) (fuel : Nat) :
+    ∃ Ok : UCache y → Prop, Ok {} ∧ (∀ c v kids c', Ok c → narrow th fuel c v = some (kids, c') → Ok c') ∧
+      ∀ c v kids c', Ok c → GoodV v → narrow th fuel c v = some (kids, c') →
+        DescentTh th v kids ∧ ∀ k ∈ kids.toList, GoodV k := by
+  refine ⟨CacheOk th, cacheOk_empty th, fun c v kids c' hc h => ?_, fun c v kids c' hc gv h => ?_⟩
+  · obtain ⟨-, st, hst, rfl, -⟩ := narrow_parts g h
+    exact collect_cache g inj fits _ _ st hc hst
+  · obtain ⟨hb, st, hst, rfl, hkids⟩ := narrow_parts g h
+    have fo := Frame.of_ok hb
+    obtain ⟨-, cov, mem, all⟩ := collect_spec g inj fits fo gv.term _ _ st
+      (fun x hx => by
+        have := mem_positions_sound (p := x.1) (node := x.2) (by simpa using hx)
+        exact this) hc hst
+    obtain ⟨-, childOf, src⟩ := foldlM_children _ _ _ hkids
+    refine ⟨fun δ hδ hn ps hred => ?_, fun k hk => ?_⟩
+    · -- a redex at a position
+      have hvn : ∀ j ∈ v.term.vars, Normal (ruleRoot th.rules) (δ j) := by
+        intro j hj
+        obtain ⟨d, hd, hjd⟩ := gv.slots j hj
+        exact normal_var d (gv.subst d hd) hjd (hn d hd)
+      obtain ⟨path, node, hat, e, he, κ0, hκ0, hl⟩ := redex_at g coh indexed fits v.term gv.term ps hvn hred
+      have hpos : (path.reverse, node) ∈ (positions v.term).toList := by
+        have := mem_positions_complete hat
+        simpa using this
+      obtain ⟨answers, spec, so, covered⟩ := all _ hpos e he
+      simp only [List.reverse_reverse] at spec so covered
+      -- the solution of the canonical problem
+      obtain ⟨σ, hσe, hσ⟩ := so.slot
+      let cs := (Site.of (Frame.of v) path node).cs
+      let ne := e.sorts.size
+      let ρ0 : Nat → Term (Sig y) := fun i => if i < ne then κ0 i else δ (cs.getD (i - ne) 0)
+      have hmem : ∀ x ∈ node.vars, x ∈ v.term.vars := hat.vars_sub
+      have csn : ∀ i (hi : i < cs.size), Normal (ruleRoot th.rules) (δ cs[i]) := fun i hi =>
+        hvn _ (hmem _ ((so.mem _).mp (Array.getElem_mem_toList hi)))
+      have msz : (Site.of (Frame.of v) path node).csorts.size = cs.size := by rw [so.csorts, Array.size_map]
+      have hsorted : ∀ i, i < ne + (Site.of (Frame.of v) path node).csorts.size →
+          HasSort (ρ0 i) ((cSorts e (Site.of (Frame.of v) path node).csorts).getD i .msg) := by
+        intro i hi
+        unfold cSorts
+        rw [List.getD_eq_getElem?_getD]
+        by_cases h : i < ne
+        · simp only [ρ0, h, ↓reduceIte]
+          rw [List.getElem?_append_left (by simpa using h), Array.getElem?_toList]
+          have := hκ0 i
+          simp only [Eqn.vs, Array.getD_eq_getD_getElem?] at this
+          exact this
+        · have hcs : i - ne < cs.size := by rw [← msz]; omega
+          simp only [ρ0, h, ↓reduceIte, Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hcs,
+            Option.getD_some]
+          rw [List.getElem?_append_right (by simp; omega), Array.getElem?_toList]
+          simp only [Array.length_toList]
+          rw [so.csorts, Array.getElem?_map, Array.getElem?_eq_getElem (by simpa using hcs)]
+          exact hδ _
+      have hsol : EquivB (Dag.eval ρ0 e.lhs) (Dag.eval ρ0 (rename (· + ne) (Site.of (Frame.of v) path node).node)) := by
+        have l1 : Dag.eval ρ0 e.lhs = Dag.eval κ0 e.lhs := by
+          apply Dag.eval_congr
+          intro j hj
+          simp [ρ0, ne, fits e (g.at_mem _ e he) j hj]
+        have l2 : Dag.eval ρ0 (rename (· + ne) (Site.of (Frame.of v) path node).node) = Dag.eval δ node := by
+          rw [hσe, eval_rename, eval_rename]
+          apply Dag.eval_congr
+          intro x hx
+          obtain ⟨hlt, hcx⟩ := hσ x hx
+          simp only [ρ0, show ¬ σ x + ne < ne by omega, ↓reduceIte, Nat.add_sub_cancel,
+            Array.getD_eq_getD_getElem?]
+          rw [show cs[σ x]? = some x from hcx]
+          rfl
+        rw [l1, l2]; exact hl
+      rcases spec.1 ρ0 hsorted hsol with ⟨i, hi1, hi2, bad⟩ | ⟨a, ha, hd, δ', hδ', inst⟩
+      · exfalso
+        have hcs : i - ne < cs.size := by rw [← msz]; omega
+        apply bad
+        simp only [ρ0, show ¬ i < ne by omega, ↓reduceIte, Array.getD_eq_getD_getElem?,
+          Array.getElem?_eq_getElem hcs, Option.getD_some]
+        exact csn _ hcs
+      · -- the offered unifier and the one of the filter covering it
+        obtain ⟨w, hw, wi⟩ := covered a ha hd
+        have wg : UGood th (Frame.of v) w := (mem w hw).resolve_left (by simp)
+        sorry
+    · obtain ⟨u, -, hu⟩ := (src k hk).resolve_left (by simp)
+      sorry
+
 end Tamarin.MaudeVariants
