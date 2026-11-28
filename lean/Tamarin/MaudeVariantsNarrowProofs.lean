@@ -288,6 +288,51 @@ theorem child_spec {th : Theory y} (g : th.Good) (fits : ∀ e ∈ th.eqs, ∀ j
       simp only [Array.getElem_map]
       exact (agreeD _ (List.mem_append_left _ (Array.getElem_mem_toList hv))).trans (eval_norm _ _ η _).symm
 
+/-- The tuple of the unifier of an answer at a site. -/
+theorem site_tuple {fr : Frame y} (fo : FrameOk fr) {path : List Nat} {node : D y} (hat : At fr.v.term path node)
+    (so : SiteOk fr path node (Site.of fr path node)) {e : Eqn y} {a : CAnswer y}
+    (cs_sound : CSound e (Site.of fr path node).node (Site.of fr path node).csorts a) :
+    (Tuple.embed (Site.of fr path node).em a.tup).sorts = a.sorts ++ (Site.of fr path node).em.sorts ∧
+    (Tuple.embed (Site.of fr path node).em a.tup).items.size = fr.nInt ∧
+    (∀ p (hp : p < fr.tv.size), p < fr.nInt → (Site.of fr path node).em.sorts[p]? = some (fr.v.sortFn fr.tv[p])) ∧
+    (∀ p (hp : p < fr.tv.size), p < fr.nInt → ∀ i (hi : i < (Site.of fr path node).cs.size),
+      (Site.of fr path node).cs[i] = fr.tv[p] →
+      (Tuple.embed (Site.of fr path node).em a.tup).items.getD p (.var 0) = a.imgs.getD (e.sorts.size + i) (.var 0)) ∧
+    (∀ p (hp : p < fr.tv.size), p < fr.nInt → fr.tv[p] ∉ (Site.of fr path node).cs.toList →
+      (Tuple.embed (Site.of fr path node).em a.tup).items.getD p (.var 0) = .var (a.sorts.size + p)) := by
+  have csub : ∀ k ∈ (Site.of fr path node).cs.toList, k ∈ fr.tv.toList := fun k hk =>
+    (fo.mem k).mpr (.inl (hat.vars_sub k ((so.mem k).mp hk)))
+  have csbelow : ∀ k ∈ (Site.of fr path node).cs.toList, k < fr.v.sorts.size := fun k hk => fo.below k (csub k hk)
+  have eo := Embedding.of_ok fo so.nodup csbelow
+  rw [← so.em] at eo
+  have msz : (Site.of fr path node).csorts.size = (Site.of fr path node).cs.size := by rw [so.csorts, Array.size_map]
+  refine ⟨by rw [Tuple.embed_sorts, cs_sound.tup, Tuple.make_sorts], by rw [Tuple.embed_items]; simp [eo.slots_size],
+    eo.sorts_at, fun p hp hpn i hi heq => ?_, fun p hp hpn hout => ?_⟩
+  · rw [Tuple.embed_items, Array.getD_eq_getD_getElem?, Array.getElem?_map, Array.getElem?_zipIdx,
+      eo.slot_in p hp hpn i (by rw [Array.getElem?_eq_getElem hi, heq])]
+    simp only [Option.map_some, Option.getD_some, Nat.zero_add]
+    rw [cs_sound.tup, Tuple.make_items, Array.getD_eq_getD_getElem?, Array.getElem?_extract,
+      Array.getD_eq_getD_getElem?]
+    have : i < min (e.sorts.size + (Site.of fr path node).csorts.size) a.imgs.size - e.sorts.size := by
+      rw [cs_sound.size, msz]; omega
+    simp only [this, ↓reduceIte]
+  · rw [Tuple.embed_items, Array.getD_eq_getD_getElem?, Array.getElem?_map, Array.getElem?_zipIdx,
+      eo.slot_out p hp hpn hout]
+    simp only [Option.map_some, Option.getD_some, Nat.zero_add, cs_sound.tup, Tuple.make_sorts]
+
+theorem child_ok {th : Theory y} (g : th.Good) {fuel : Nat} {fr : Frame y} {u : Unifier y} {w : Variant y}
+    (h : child th fuel fr u = some (some w)) : w.ok = true := by
+  unfold child at h
+  simp only [Interrupt.guard] at h
+  rcases ite_cases h with ⟨-, h⟩ | ⟨-, h⟩
+  · cases h
+  · obtain ⟨t, -, hw⟩ := Option.bind_eq_some_iff.mp h
+    rcases ite_cases hw with ⟨-, hw⟩ | ⟨hok, hw⟩
+    · cases hw
+    · simp only [Option.some.injEq] at hw
+      subst hw
+      simpa [g.checked] using hok
+
 /-! ### The cache through a whole step -/
 
 theorem eqs_fold_cache {th : Theory y} (g : th.Good)
@@ -480,8 +525,71 @@ theorem narrow_spec' {th : Theory y} (g : th.Good) (coh : CoherentTh th)
       · -- the offered unifier and the one of the filter covering it
         obtain ⟨w, hw, wi⟩ := covered a ha hd
         have wg : UGood th (Frame.of v) w := (mem w hw).resolve_left (by simp)
-        sorry
+        have cs_sound := spec.2 a ha hd
+        obtain ⟨tsorts, tsize, tsortsAt, itemIn, itemOut⟩ := site_tuple fo hat so cs_sound
+        let n := a.sorts.size
+        let κw : Nat → Term (Sig y) := fun j => if j < n then δ' j else
+          if h : j - n < (Frame.of v).nInt ∧ j - n < (Frame.of v).tv.size then δ ((Frame.of v).tv[j - n]'h.2)
+          else .var ⟨j, .msg⟩
+        have hκw : ∀ j, HasSort (κw j)
+            (((Site.of (Frame.of v) path node).unifier e a).tup.sorts.getD j .msg) := by
+          intro j
+          simp only [Site.unifier, tsorts, Array.getD_eq_getD_getElem?]
+          by_cases h1 : j < n
+          · simp only [κw, h1, ↓reduceIte]
+            rw [Array.getElem?_append_left h1]
+            have := hδ' j
+            rwa [Array.getD_eq_getD_getElem?] at this
+          · simp only [κw, h1, ↓reduceIte]
+            rw [Array.getElem?_append_right (by omega)]
+            split
+            · next h2 =>
+              rw [tsortsAt (j - n) h2.2 h2.1, Option.getD_some]
+              exact hδ _
+            · next h2 =>
+              rw [Array.getElem?_eq_none]
+              · exact .var _
+              · have := (Embedding.of_ok fo so.nodup (fun k hk => fo.below k ((fo.mem k).mpr
+                  (.inl (hat.vars_sub k ((so.mem k).mp hk)))))).sorts_size
+                rw [← so.em] at this
+                rw [this]
+                have := fo.nInt_le
+                omega
+        obtain ⟨κ, hκ, eqs⟩ := wi.2 κw hκw
+        have hwit : ∀ p (hp : p < (Frame.of v).tv.size), p < (Frame.of v).nInt →
+            EquivB (Dag.eval κ (w.tup.items.getD p (.var 0))) (δ (Frame.of v).tv[p]) := by
+          intro p hp hpn
+          have hpw : p < w.tup.items.size := by
+            rw [wi.1]; simp only [Site.unifier]; omega
+          rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hpw, Option.getD_some]
+          refine (eqs p hpw).trans ?_
+          simp only [Site.unifier]
+          by_cases hin : (Frame.of v).tv[p] ∈ (Site.of (Frame.of v) path node).cs.toList
+          · obtain ⟨i, hi, hci⟩ := List.getElem_of_mem hin
+            have hi' : i < cs.size := by simpa using hi
+            have hci' : cs[i] = (Frame.of v).tv[p] := by simpa using hci
+            rw [itemIn p hp hpn i hi' hci']
+            have hsz : ne + i < a.imgs.size := by rw [cs_sound.size, msz]; omega
+            rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hsz, Option.getD_some]
+            have e1 : Dag.eval κw a.imgs[ne + i] = Dag.eval δ' a.imgs[ne + i] := by
+              apply Dag.eval_congr
+              intro j hj
+              simp [κw, n, cs_sound.vars _ hsz j hj]
+            rw [e1]
+            refine (inst (ne + i) hsz).symm.trans ?_
+            simp only [ρ0, show ¬ ne + i < ne by omega, ↓reduceIte, Nat.add_sub_cancel_left,
+              Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hi', Option.getD_some, hci']
+            exact .refl _
+          · rw [itemOut p hp hpn hin, Dag.eval_var]
+            simp only [κw, n, show ¬ a.sorts.size + p < a.sorts.size by omega, ↓reduceIte, Nat.add_sub_cancel_left,
+              hpn, hp, and_self, dite_true]
+            exact .refl _
+        obtain ⟨cw, hcw, toKids⟩ := childOf w (by simpa using hw)
+        obtain ⟨k, rfl, -, t, step, η, hη, size, sub, red⟩ :=
+          child_spec g fits fo gv.term hδ hn wg hκ hwit hcw
+        exact ⟨k, toKids k rfl, t, step, η, hη, size, sub, red⟩
     · obtain ⟨u, -, hu⟩ := (src k hk).resolve_left (by simp)
-      sorry
+      obtain ⟨-, hwf, hsf, hsl⟩ := Variant.ok_spec (child_ok g hu)
+      exact ⟨hwf, hsf, hsl⟩
 
 end Tamarin.MaudeVariants
