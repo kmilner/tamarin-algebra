@@ -46,7 +46,8 @@ variable [Interrupt]
 
 /-- `VariantFolder::subsumes`: `b` is an instance of `a`, term and bindings
 matched at once. -/
-def subsumesV (a b : Tuple y) : Bool := a.subsumes b
+def subsumesV (th : Theory y) (a b : Tuple y) : Bool :=
+  if th.checked then a.subsumesChecked th.vr b else a.subsumes b
 
 /-- The indices of the ancestors of a variant with parent `parent`. -/
 def ancestors (folder : Array (Retained y)) : Nat → Option Nat → List Nat
@@ -59,18 +60,18 @@ when a retained variant subsumes it. Besides, the tuples of the variants it
 evicts only because an ancestor of theirs was evicted, not because `v`
 subsumes them: what such a variant subsumed loses its witness in the folder
 (the *orphans*). Maude has no such list; it changes nothing in the folder. -/
-def insertVariant (folder : Array (Retained y)) (v : Variant y) (idx : Nat) (parent : Option Nat) :
+def insertVariant (th : Theory y) (folder : Array (Retained y)) (v : Variant y) (idx : Nat) (parent : Option Nat) :
     Option (Array (Retained y) × Array (Tuple y)) :=
   let tup := v.tuple
-  if folder.any fun r => subsumesV r.tup tup then none else
+  if folder.any fun e => subsumesV th e.tup tup then none else
   let anc := ancestors folder (folder.size + 1) parent
-  let (_, kept, orphans) := folder.foldl (fun (evicted, kept, orphans) r =>
+  let (_, kept, orphans) := folder.foldl (fun (evicted, kept, orphans) e =>
     Interrupt.guard (evicted, kept, orphans) fun _ =>
-    if anc.contains r.idx then (evicted, kept.push r, orphans) else
-    let parentGone := match r.parent with | some q => evicted.contains q | none => false
+    if anc.contains e.idx then (evicted, kept.push e, orphans) else
+    let parentGone := match e.parent with | some q => evicted.contains q | none => false
     if parentGone then
-      (r.idx :: evicted, kept, if subsumesV tup r.tup then orphans else orphans.push r.tup)
-    else if subsumesV tup r.tup then (r.idx :: evicted, kept, orphans) else (evicted, kept.push r, orphans))
+      (e.idx :: evicted, kept, if subsumesV th tup e.tup then orphans else orphans.push e.tup)
+    else if subsumesV th tup e.tup then (e.idx :: evicted, kept, orphans) else (evicted, kept.push e, orphans))
     (([] : List Nat), (#[] : Array (Retained y)), (#[] : Array (Tuple y)))
   some (kept.push { idx, parent, v, tup }, orphans)
 
@@ -84,11 +85,11 @@ structure SearchSt (y : Syms) where
   orphans : Array (Tuple y) := #[]
 
 /-- Offer the children of the frontier member `i` to the folder. -/
-def offerKids (i : Nat) (kids : List (Variant y)) (st : SearchSt y) : SearchSt y :=
+def offerKids (th : Theory y) (i : Nat) (kids : List (Variant y)) (st : SearchSt y) : SearchSt y :=
   kids.foldl (fun st kv =>
     let idx := st.next
     let st := { st with next := idx + 1 }
-    match insertVariant st.folder kv idx (some i) with
+    match insertVariant th st.folder kv idx (some i) with
     | some (f, orphans) =>
       { st with folder := f, frontier := st.frontier.push idx,
                 orphans := if orphans.isEmpty then st.orphans else st.orphans ++ orphans }
@@ -102,7 +103,7 @@ def expandLayer (th : Theory y) (fuel : Nat) (frontier : List Nat) (st : SearchS
     match st.folder.find? (·.idx == i) with
     | none => some st
     | some r => (narrow th fuel st.cache r.v).map fun (kids, cache) =>
-      offerKids i kids.toList { st with cache }) st
+      offerKids th i kids.toList { st with cache }) st
 
 /-- The layers from `st` on, at most `layers` of them: the variants listed
 after each, appended to `out`, and the state after the last layer. `none`

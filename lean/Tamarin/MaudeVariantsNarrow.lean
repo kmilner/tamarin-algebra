@@ -78,6 +78,12 @@ structure Theory (y : Syms) where
   rt : RankTable
   eqs : Array (Eqn y)
   byTop : Std.HashMap (Nat × Nat) (Array (Eqn y))
+  /-- Whether the search acts on a yes of the matcher only once its assignment
+  is checked (`checkInst`, `checkTop`). The proposer does not check; the
+  contract export does, and its proof rests on the checks. -/
+  checked : Bool := false
+  /-- `rt.vranks`, built once for the checks. -/
+  vr : Ranks (Sig y) := rt.vranks
 
 /-- The equation with left side `lhs` and right side `rhs` over the slots
 `0 … n-1` with the given sorts and name codes, its slots renumbered in
@@ -115,9 +121,34 @@ variable [Interrupt]
 have the sorts `vs`. -/
 def Eqn.mc (e : Eqn y) (vs : Nat → SortId) : MC := { psort := (e.sorts.getD · .msg), ssort := vs }
 
-/-- Whether some equation applies at the top of `t`, with extension at an AC top. -/
+/-- The instance of an equation's left side that a match at the top of `t`
+found, with the arguments of `t` left over at an AC top. -/
+def topInst (e : Eqn y) (σ : Sb y) (rest : List (D y)) (t : D y) : D y :=
+  match rest, t with
+  | [], _ => instOf σ e.lhs
+  | _ :: _, .ac f _ => .ac f (instOf σ e.lhs :: rest)
+  | _, _ => instOf σ e.lhs
+
+/-- Whether a match at the top of the normal dag `t` is right: it assigns
+every slot of the left side a dag its sort admits, and the instance is `t`, at
+once or once in normal form. -/
+def topIs (th : Theory y) (vs : Nat → SortId) (e : Eqn y) (σ : Sb y) (rest : List (D y)) (t : D y) : Bool :=
+  (e.lhs.allVars fun i => match σ.getD i none with
+    | some b => fits (e.mc vs) i b
+    | none => false) &&
+  let i := topInst e σ rest t
+  Dag.beq i t || Dag.beq (norm th.vr (fun i => some (vs i)) i) t
+
+/-- A match at the top, checked (`topIs`) when the theory says so. -/
+def checkTop (th : Theory y) (vs : Nat → SortId) (e : Eqn y) (σ : Sb y) (rest : List (D y)) (t : D y) : Bool :=
+  !th.checked || topIs th vs e σ rest t
+
+/-- Whether some equation applies at the top of `t`, with extension at an AC
+top; a match is checked (`checkTop`). -/
 def reducibleTop (th : Theory y) (vs : Nat → SortId) (t : D y) : Bool :=
-  (th.at (topKey t)).any fun e => (mtop (e.mc vs) e.sorts.size e.lhs t).isSome
+  (th.at (topKey t)).any fun e => match mtop (e.mc vs) e.sorts.size e.lhs t with
+    | some (σ, rest) => checkTop th vs e σ rest t
+    | none => false
 
 /-- `DagNode::reducibleByVariantEquation`: some subterm is an instance of an
 equation's left side. -/
@@ -129,10 +160,10 @@ def reducible (th : Theory y) (vs : Nat → SortId) : D y → Bool
   | .ac f args => args.attach.any (fun ⟨d, _⟩ => reducible th vs d) || reducibleTop th vs (.ac f args)
 
 /-- One rewrite at the top with the first equation (in module order) whose
-left side matches, the result normalised. -/
+left side matches, the match checked (`checkTop`), the result normalised. -/
 def rewriteTop (th : Theory y) (vs : Nat → SortId) (t : D y) : Option (D y) :=
   (th.at (topKey t)).findSome? fun e =>
-    (mtop (e.mc vs) e.sorts.size e.lhs t).map fun (σ, rest) =>
+    ((mtop (e.mc vs) e.sorts.size e.lhs t).filter fun (σ, rest) => checkTop th vs e σ rest t).map fun (σ, rest) =>
       let rhs := subst (fun i => (σ.getD i none).getD (.var 0)) e.rhs
       let res : D y := match rest, t with
         | [], _ => rhs
@@ -409,13 +440,14 @@ structure Unifier (y : Syms) where
 
 /-- `subsumes a b`: the interesting bindings of `b` are an instance of those
 of `a` (`UnifierFilter`). -/
-def Unifier.subsumes [Interrupt] (a b : Unifier y) : Bool := a.tup.subsumes b.tup
+def Unifier.subsumes [Interrupt] (th : Theory y) (a b : Unifier y) : Bool :=
+  if th.checked then a.tup.subsumesChecked th.vr b.tup else a.tup.subsumes b.tup
 
 /-- Offer a unifier to the filter: dropped if a retained one subsumes it,
 otherwise it evicts those it subsumes and is appended. -/
-def offer [Interrupt] (filter : Array (Unifier y)) (u : Unifier y) : Array (Unifier y) :=
-  if filter.any (·.subsumes u) then filter
-  else if filter.any u.subsumes then (filter.filter fun old => !u.subsumes old).push u
+def offer [Interrupt] (th : Theory y) (filter : Array (Unifier y)) (u : Unifier y) : Array (Unifier y) :=
+  if filter.any (·.subsumes th u) then filter
+  else if filter.any (u.subsumes th) then (filter.filter fun old => !u.subsumes th old).push u
   else filter.push u
 
 /-- Where the bindings of a canonical answer for the subterm with variables
@@ -617,8 +649,9 @@ def offerAt (th : Theory y) (fuel : Nat) (site : Site y) (e : Eqn y) (st : Step 
     let filter := answers.foldl (fun filter a =>
       Interrupt.guard filter fun _ =>
       if a.dropped then filter
-      else offer filter { ans := a, cs := site.cs, ne, path := site.path, rhs := e.rhs,
-                          tup := Tuple.embed site.em a.tup }) st.filter
+      else offer th filter
+        { ans := a, cs := site.cs, ne, path := site.path, rhs := e.rhs, tup := Tuple.embed site.em a.tup })
+      st.filter
     { cache, filter }
 
 /-- The filter after every position and equation. -/

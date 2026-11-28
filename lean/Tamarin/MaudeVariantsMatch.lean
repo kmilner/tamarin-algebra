@@ -361,9 +361,48 @@ def mtDet (c : MC) : Nat → D y → D y → Sb y → Det y
     | .comm _ _ _, .comm _ _ _ => .unknown
     | _, _ => .fail
 
-/-- Whether `b` is an instance of the pattern `a`, one matcher for every
-component at once, modulo AC and C and respecting sorts. The variable
-components are assigned first, then the matcher takes the others. -/
+/-- An assignment of the pattern `a` under which `b` is an instance of it, one
+matcher for every component at once, modulo AC and C and respecting sorts, or
+`none`. The variable components are assigned first, then the matcher takes
+the others; a variable component that occurs once is assigned its subject
+last. -/
+def Tuple.witness [Interrupt] (a b : Tuple y) : Option (Sb y) :=
+  if !(a.items.size == b.items.size &&
+    a.keyed.all (fun (i, k) => k == b.keys.getD i 0) &&
+    (b.msgOk || a.linMsg.all fun i => (b.ms.getD i .kind).le .msg) &&
+    a.linSorted.all (fun (i, s) => (b.ms.getD i .kind).le s)) then none else
+  let linear := fun (σ : Sb y) => (a.linMsg ++ a.linSorted.map (·.1)).foldl (fun σ i =>
+    match a.items.getD i (.var 0) with
+    | .var v => σ.set! v (some (b.items.getD i (.var 0)))
+    | _ => σ) σ
+  if a.rest.isEmpty then
+    if varsAgree a b a.vars [] then
+      some (linear (a.vars.foldl (fun σ (i, v) => σ.set! v (some (b.items.getD i (.var 0))))
+        (Array.replicate a.sorts.size none)))
+    else none
+  else
+  if !a.rest.all (fun i => quick (a.items.getD i (.var 0)) (b.items.getD i (.var 0))) then none else
+  let c : MC := { psort := (a.sorts.getD · .msg), ssort := (b.sorts.getD · .msg) }
+  match assignVars c b a.vars (Array.replicate a.sorts.size none) with
+  | none => none
+  | some σ =>
+    -- the components that need no search first, then the matcher for the others
+    let (det, deferred) := a.rest.foldl (fun (acc, deferred) i => match acc with
+      | some σ =>
+        match mtDet c matchFuel (a.items.getD i (.var 0)) (b.items.getD i (.var 0)) σ with
+        | .ok σ => (some σ, deferred)
+        | .fail => (none, deferred)
+        | .unknown => (some σ, i :: deferred)
+      | none => (none, deferred)) (some σ, [])
+    match det with
+    | none => none
+    | some σ =>
+      if deferred.isEmpty then some (linear σ) else
+      (mtList c matchFuel (deferred.map (a.items.getD · (.var 0))) (deferred.map (b.items.getD · (.var 0))) σ
+        (fun σ => some σ)).map linear
+
+/-- Whether `b` is an instance of the pattern `a`: `Tuple.witness` without
+building the assignment. -/
 def Tuple.subsumes [Interrupt] (a b : Tuple y) : Bool :=
   a.items.size == b.items.size &&
   a.keyed.all (fun (i, k) => k == b.keys.getD i 0) &&
@@ -389,5 +428,108 @@ def Tuple.subsumes [Interrupt] (a b : Tuple y) : Bool :=
       deferred.isEmpty ||
         (mtList c matchFuel (deferred.map (a.items.getD · (.var 0))) (deferred.map (b.items.getD · (.var 0))) σ
           (fun σ => some σ)).isSome
+
+/-! ### Checked answers
+
+The search acts on a yes of the matcher only once the assignment it found is
+checked: every slot of the patterns is assigned a dag its sort admits, and
+each pattern instantiated by it and put in normal form is its subject. The
+check is what makes a yes sound; a no is not checked, and a wrong no only
+keeps something the search could have dropped. -/
+
+/-- The instance of `p` by the assignment `σ`, an unassigned slot read as slot 0. -/
+def instOf (σ : Sb y) (p : D y) : D y := subst (fun i => (σ.getD i none).getD (.var 0)) p
+
+/-- A factor of an instance of an AC product of `f`: a pattern argument still
+to be instantiated, or a factor of the dag a pattern variable is assigned. -/
+inductive Part (y : Syms) where
+  | pat (p : D y)
+  | dag (d : D y)
+
+mutual
+/-- Whether the instance of `p` by `σ` equals `t` modulo AC and C, as far as a
+comparison without normal forms sees: free and C nodes argument by argument
+(a C node also swapped), an AC node as a multiset of factors, the factors of
+an assigned product of the same symbol spliced in. `false` is no answer. -/
+def instEq (σ : Sb y) : Nat → D y → D y → Bool
+  | 0, _, _ => false
+  | _ + 1, .var i, t => match σ.getD i none with
+    | some b => Dag.beq b t
+    | none => false
+  | _ + 1, .atom a, .atom b => a == b
+  | n + 1, .free f ps, .free g ts => f == g && instEqs σ n ps ts
+  | n + 1, .comm f a b, .comm g c d =>
+    f == g && ((instEq σ n a c && instEq σ n b d) || (instEq σ n a d && instEq σ n b c))
+  | n + 1, .ac f ps, .ac g ts =>
+    f == g && partsEq σ n (ps.flatMap fun p => match p with
+      | .var i => match σ.getD i none with
+        | some (.ac h bs) => if h == f then bs.map Part.dag else [Part.dag (.ac h bs)]
+        | some b => [Part.dag b]
+        | none => [Part.pat p]
+      | p => [Part.pat p]) ts
+  | _ + 1, _, _ => false
+
+def instEqs (σ : Sb y) : Nat → List (D y) → List (D y) → Bool
+  | 0, _, _ => false
+  | _ + 1, [], [] => true
+  | n + 1, p :: ps, t :: ts => instEq σ n p t && instEqs σ n ps ts
+  | _ + 1, _, _ => false
+
+/-- Whether the factors `parts` are, one by one, equal to the factors `ts` in
+some order: each part takes the first factor it equals. -/
+def partsEq (σ : Sb y) : Nat → List (Part y) → List (D y) → Bool
+  | 0, _, _ => false
+  | _ + 1, [], ts => ts.isEmpty
+  | n + 1, q :: qs, ts =>
+    match takeEq σ n q ts with
+    | some rest => partsEq σ n qs rest
+    | none => false
+
+/-- The factors `ts` without the first one the part equals. -/
+def takeEq (σ : Sb y) : Nat → Part y → List (D y) → Option (List (D y))
+  | 0, _, _ => none
+  | _ + 1, _, [] => none
+  | n + 1, q, t :: ts =>
+    let hit := match q with
+      | .pat p => instEq σ n p t
+      | .dag d => Dag.beq d t
+    if hit then some ts else (takeEq σ n q ts).map (t :: ·)
+end
+
+/-- Whether the instance of the pattern `p` by `σ` is the subject `t`, modulo
+AC and C: by `instEq`, or once put in normal form by `r` (with the subject's
+sorts `so`) when `σ` assigns every slot of `p`. -/
+def instIs (r : Ranks (Sig y)) (so : Nat → Option SortId) (σ : Sb y) (p t : D y) : Bool :=
+  instEq σ (Dag.size p + Dag.size t + 1) p t ||
+    (p.allVars (fun i => (σ.getD i none).isSome) && Dag.beq (norm r so (instOf σ p)) t)
+
+/-- Whether every slot that `σ` assigns is assigned a dag its sort admits. -/
+def fitsAll (c : MC) (σ : Sb y) : Bool :=
+  (σ.foldl (fun (ok, i) o => (ok && match o with
+    | some b => fits c i b
+    | none => true, i + 1)) (true, 0)).1
+
+/-- Whether every slot `σ` assigns is assigned a dag its sort admits, and
+each pattern of `ps` from index `i` on instantiated by `σ` is its subject in
+`ts` (`instIs`). -/
+def checkFrom (r : Ranks (Sig y)) (so : Nat → Option SortId) (σ : Sb y) (ps ts : Array (D y)) (i : Nat) : Bool :=
+  if h : i < ps.size then
+    instIs r so σ ps[i] (ts.getD i (.var 0)) && checkFrom r so σ ps ts (i + 1)
+  else true
+termination_by ps.size - i
+
+/-- Whether `σ` assigns every slot of the patterns `ps` it needs, each to a dag
+its sort admits, and each pattern instantiated by `σ` is its subject. -/
+def checkInst (r : Ranks (Sig y)) (so : Nat → Option SortId) (c : MC) (σ : Sb y) (ps ts : Array (D y)) : Bool :=
+  ps.size == ts.size && fitsAll c σ && checkFrom r so σ ps ts 0
+
+/-- `Tuple.subsumes` with its assignment checked; `r` puts the instances in
+the subject's normal form. -/
+def Tuple.subsumesChecked [Interrupt] (r : Ranks (Sig y)) (a b : Tuple y) : Bool :=
+  match a.witness b with
+  | some σ =>
+    checkInst r (fun j => b.sorts[j]?) { psort := (a.sorts.getD · .msg), ssort := (b.sorts.getD · .msg) } σ
+      a.items b.items
+  | none => false
 
 end Tamarin.MaudeVariants
