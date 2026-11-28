@@ -149,4 +149,89 @@ theorem offerAt_spec {th : Theory y} (g : th.Good)
     · simp only [offerAll, ← Array.foldl_toList]
       rfl
 
+
+theorem At.wf {t d : D y} {p : List Nat} (h : At t p d) (wf : t.Wf) : d.Wf := by
+  induction h with
+  | here => exact wf
+  | free hj _ ih => simp only [Dag.Wf] at wf; exact ih (wf.2 _ (List.mem_of_getElem? hj))
+  | left _ ih => simp only [Dag.Wf] at wf; exact ih wf.1
+  | right _ ih => simp only [Dag.Wf] at wf; exact ih wf.2
+  | ac hj _ ih => simp only [Dag.Wf] at wf; exact ih (wf.2 _ (mem_of_runsOf (List.mem_of_getElem? hj)))
+
+theorem At.vars_sub {t d : D y} {p : List Nat} (h : At t p d) : ∀ x ∈ d.vars, x ∈ t.vars := by
+  induction h with
+  | here => exact fun x hx => hx
+  | free hj _ ih =>
+    intro x hx; rw [Dag.vars_free]; exact List.mem_flatMap.mpr ⟨_, List.mem_of_getElem? hj, ih x hx⟩
+  | left _ ih => intro x hx; simp [Dag.vars, ih x hx]
+  | right _ ih => intro x hx; simp [Dag.vars, ih x hx]
+  | ac hj _ ih =>
+    intro x hx; rw [Dag.vars_ac]
+    exact List.mem_flatMap.mpr ⟨_, mem_of_runsOf (List.mem_of_getElem? hj), ih x hx⟩
+
+theorem SiteOk.node_wf {fr : Frame y} {path : List Nat} {node : D y} {site : Site y} (so : SiteOk fr path node site)
+    (wf : node.Wf) : site.node.Wf := by
+  obtain ⟨σ, he, -⟩ := so.slot
+  rw [he]; exact rename_wf σ node wf
+
+theorem SiteOk.node_fit {fr : Frame y} {path : List Nat} {node : D y} {site : Site y} (so : SiteOk fr path node site) :
+    ∀ j ∈ site.node.vars, j < site.csorts.size := by
+  obtain ⟨σ, he, hσ⟩ := so.slot
+  intro j hj
+  rw [he] at hj
+  obtain ⟨x, hx, rfl⟩ := (mem_vars_rename σ node j).mp hj
+  rw [so.csorts, Array.size_map]
+  exact (hσ x hx).1
+
+/-- A unifier of the filter: the unifier of a sound answer of the canonical
+problem of an equation at a position of the term. -/
+def UGood (th : Theory y) (fr : Frame y) (u : Unifier y) : Prop :=
+  ∃ path node e, At fr.v.term path node ∧ e ∈ th.eqs ∧ SiteOk fr path node (Site.of fr path node) ∧
+    CSound e (Site.of fr path node).node (Site.of fr path node).csorts u.ans ∧
+    u = (Site.of fr path node).unifier e u.ans
+
+theorem foldl_bind_none {α β : Type} (f : β → α → Option β) :
+    ∀ l : List α, l.foldl (fun acc a => acc.bind fun b => f b a) none = none
+  | [] => rfl
+  | _ :: l => foldl_bind_none f l
+
+theorem eqs_fold_spec {th : Theory y} (g : th.Good)
+    (inj : ∀ e ∈ th.eqs, ∀ e' ∈ th.eqs, e.idx = e'.idx → e = e')
+    (fits : ∀ e ∈ th.eqs, ∀ j ∈ e.lhs.vars, j < e.sorts.size) {fuel : Nat} {site : Site y} :
+    ∀ (es : List (Eqn y)), (∀ e ∈ es, e ∈ th.eqs) → ∀ (st st' : Step y), CacheOk th st.cache →
+      es.foldl (fun acc e => acc.bind fun st => Interrupt.guard none fun _ => offerAt th fuel site e st) (some st) =
+        some st' →
+      CacheOk th st'.cache ∧ (∀ v, Covered st.filter v → Covered st'.filter v) ∧
+      (∀ w ∈ st'.filter.toList, w ∈ st.filter.toList ∨ ∃ e ∈ es, ∃ answers : Array (CAnswer y),
+        (site.node.Wf → (∀ j ∈ site.node.vars, j < site.csorts.size) → CSpec th e site.node site.csorts answers) ∧
+        ∃ a ∈ answers.toList, a.dropped = false ∧ w = site.unifier e a) ∧
+      (∀ e ∈ es, ∃ answers : Array (CAnswer y),
+        (site.node.Wf → (∀ j ∈ site.node.vars, j < site.csorts.size) → CSpec th e site.node site.csorts answers) ∧
+        ∀ a ∈ answers.toList, a.dropped = false → Covered st'.filter (site.unifier e a))
+  | [], _, st, st', hc, h => by
+    simp only [List.foldl_nil, Option.some.injEq] at h
+    subst h
+    exact ⟨hc, fun _ h => h, fun w hw => .inl hw, fun e he => absurd he List.not_mem_nil⟩
+  | e :: es, hes, st, st', hc, h => by
+    simp only [List.foldl_cons, Option.bind_some, Interrupt.guard] at h
+    cases h1 : offerAt th fuel site e st with
+    | none => rw [h1, foldl_bind_none] at h; cases h
+    | some st1 =>
+      rw [h1] at h
+      have he := hes e List.mem_cons_self
+      obtain ⟨c1, answers, spec, hf⟩ := offerAt_spec g inj fits he hc h1
+      obtain ⟨m0, cov0, all0⟩ := fold_offer g site e answers.toList st.filter
+      rw [← offerAll, ← hf] at m0 cov0 all0
+      obtain ⟨c2, cov, mem, all⟩ := eqs_fold_spec g inj fits es (fun e he => hes e (List.mem_cons_of_mem _ he))
+        st1 st' c1 h
+      refine ⟨c2, fun v hv => cov v (cov0 v hv), fun w hw => ?_, fun e' he' => ?_⟩
+      · rcases mem w hw with hw | ⟨e', he', ans, sp, a, ha, hd, rfl⟩
+        · rcases m0 w hw with hw | ⟨a, ha, hd, rfl⟩
+          · exact .inl hw
+          · exact .inr ⟨e, List.mem_cons_self, answers, spec, a, ha, hd, rfl⟩
+        · exact .inr ⟨e', List.mem_cons_of_mem _ he', ans, sp, a, ha, hd, rfl⟩
+      · rcases List.mem_cons.mp he' with rfl | he'
+        · exact ⟨answers, spec, fun a ha hd => cov _ (all0 a ha hd)⟩
+        · exact all e' he'
+
 end Tamarin.MaudeVariants
