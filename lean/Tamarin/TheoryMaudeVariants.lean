@@ -37,7 +37,11 @@ rule of the table an instance of an equation (`sameRules`), and the query
 has a sort. After the search (`Post`): every variant the folder retained was
 narrowed and listed, every variant evicted only for an evicted ancestor is
 an instance of a retained one, and the substitution of every listed variant
-is normal on the observed variables.
+is normal on the observed variables. Finally (`fits`) every listed variant is
+well formed, clean and sorted, and its term is the normal form of the query
+under its bindings; where that last check fails (equations that are not
+confluent, on which reduction picks one of several normal forms), the family is
+given only when the variant check `VariantCertificate.check` accepts it.
 -/
 namespace Tamarin.TheoryMaudeVariants
 open Tamarin MaudeUnify MaudeVariants MaudeVariantsExport Rewriting
@@ -121,6 +125,69 @@ def sameRules (th : Theory y) (rules : List (Tuple y)) : Bool :=
   rules.all fun r => th.eqs.any fun e => (Tuple.make #[e.lhs, e.rhs] e.sorts).subsumesChecked th.vr r
 
 end
+
+/-- The `n` arguments of a list `cons(a₁, cons(a₂, … nil))` of the wrapper at `wrap`. -/
+def unwrapList (wrap : Nat) : Nat → D y → Option (List (D y))
+  | 0, .free f [] => if f = wrap + 2 then some [] else none
+  | n + 1, .free f [a, rest] => if f = wrap + 1 then (unwrapList wrap n rest).map (a :: ·) else none
+  | _, _ => none
+
+/-- The `n` arguments of the fact wrapper at `wrap` (`wrapArgs`). -/
+def components (wrap n : Nat) : D y → Option (List (D y))
+  | .free f [c] => if f = wrap then unwrapList wrap n c else none
+  | _ => none
+
+/-- The query, as the root variant of the search stands for it before its
+normal form is taken: its slots are those of the root (`root`). -/
+def rootInput (th : Theory y) (qsorts : Array SortId) (qnames : Array Nat) (query : D y) (order : Array Nat) :
+    D y :=
+  let rq : Ranks (Sig y) := th.rt.ranks (qnames.getD · 0)
+  let soq := fun i => qsorts[i]?
+  let q0 := norm rq soq query
+  let slotOf : Array Nat := order.zipIdx.foldl (fun a (v, j) => a.setIfInBounds v j)
+    (Array.replicate qsorts.size 0)
+  let sorts := order.map fun i => qsorts.getD i .msg
+  norm th.rt.vranks (fun j => sorts[j]?) (rename (slotOf.getD · 0) q0)
+
+end
+
+/-- Every symbol of the dag is a symbol of the theory with its arity, every
+name has a wire sort code and an argument that fits a word. -/
+def cleanD (lay : Layout) : D lay.syms → Bool
+  | .var _ => true
+  | .atom a => a % 8 ≤ 4 && a / 8 < UInt64.size
+  | .free f args => f < lay.wrap && lay.freeOk.getD f false &&
+    args.length == (lay.syms.free.getD f (#[], .msg)).1.size && args.attach.all fun ⟨a, _⟩ => cleanD lay a
+  | .comm f a b => lay.commOk.getD f false && cleanD lay a && cleanD lay b
+  | .ac f args => lay.acOk.getD f false && 2 ≤ args.length && args.attach.all fun ⟨a, _⟩ => cleanD lay a
+
+section
+variable [Interrupt]
+
+/-- What the proof asks of a listed variant: its dags well formed over its
+slots, every slot of its term in a binding, its bindings and the arguments of
+its term clean, each binding of a sort of its query variable and each
+argument of a sort, and its term the normal form of the query instantiated
+by its bindings (`rootInput` is the query over the root's slots, whose
+binding `j` is for the query variable `order[j]`). -/
+def fits (lay : Layout) (th : Theory lay.syms) (fuel n : Nat) (qsorts : Array SortId) (order : Array Nat)
+    (qroot : D lay.syms) (v : Variant lay.syms) : Bool :=
+  let inV := fun j => decide (j < v.sorts.size)
+  let sorted := fun (m : MS) (S : SortId) => match m with
+    | .top | .kind => false
+    | m => m.le (MS.ofSort S)
+  wfD v.term && v.subst.all wfD && v.term.vars.all inV && v.subst.all (fun d => d.vars.all inV) &&
+  v.term.vars.all (fun j => v.subst.any fun d => d.vars.contains j) &&
+  v.subst.size == order.size &&
+  v.subst.zipIdx.all (fun (d, j) => cleanD lay d && sorted (msortW v.sortFn d) (qsorts.getD (order.getD j 0) .msg)) &&
+  (match components lay.wrap n v.term with
+   | some cs => cs.all fun c => cleanD lay c && match msortW v.sortFn c with
+       | .top | .kind => false
+       | _ => true
+   | none => false) &&
+  nf th v.sortFn fuel (norm th.rt.vranks (fun j => v.sorts[j]?) (subst (fun j => v.subst.getD j (.var 0)) qroot)) ==
+    some v.term
+
 end
 
 /-- The equations `sides` (left and right side of each) of the rows `done`. -/
@@ -178,6 +245,12 @@ def answer (sig : Theory.Signature) (p : Theory.Packet) (extra : Array (Array UI
   guard (CheckedReduction.rangeBound lifted && lifted.all fun r => CheckedVariants.nonvar r.lhs)
   let keys := (q'.flatMap Term.variables).eraseDups
   guard (members.all fun σ => VariantCertificate.normalOn lifted keys σ)
+  -- what the proof of the closure of the family asks of the listed variants; where a
+  -- variant's term is not the normal form of its query instance (equations that are not
+  -- confluent), the variant check decides
+  let qroot := rootInput th qsorts qnames q order
+  guard (out.all (fits lay th fuel args.length qsorts order qroot) ||
+    VariantCertificate.check lifted q' members fuel 0 == .accepted)
   return #[#[1, more.size.toUInt64]] ++ more ++ family
 
 /-- The give-up reply. -/
