@@ -93,4 +93,102 @@ theorem merge_ok (A B : Array Nat) :
       (lift.merge A B (A.size + B.size + 1) 0 0 0 #[] #[]).2.toList, x < A.size + B.size :=
   merge_spec A B _ 0 0 #[] #[] (Nat.zero_le _) (Nat.zero_le _) rfl rfl (by simp) (by simp) (by omega)
 
+
+/-! ### The images of the variant's variables -/
+
+/-- The images that the fold of `lift` pushes. -/
+def tfold (P : Nat → Bool) (X : Nat → D y) (Y : Nat → D y) : List Nat → Nat → List (D y)
+  | [], _ => []
+  | k :: ks, q => if P k then X k :: tfold P X Y ks q else Y q :: tfold P X Y ks (q + 1)
+
+theorem foldl_tfold (P : Nat → Bool) (X : Nat → D y) (Y : Nat → D y) :
+    ∀ (l : List Nat) (acc : Array (D y)) (q : Nat),
+      (l.foldl (fun (x : Array (D y) × Nat) k => if P k = true then (x.1.push (X k), x.2)
+        else (x.1.push (Y x.2), x.2 + 1)) (acc, q)).1.toList = acc.toList ++ tfold P X Y l q
+  | [], acc, q => by simp [tfold]
+  | k :: ks, acc, q => by
+    simp only [List.foldl_cons, tfold]
+    split
+    · next h => rw [foldl_tfold P X Y ks]; simp
+    · next h => rw [foldl_tfold P X Y ks]; simp
+
+theorem tfold_get (P : Nat → Bool) (X : Nat → D y) (Y : Nat → D y) :
+    ∀ (l : List Nat) (q p : Nat) (hp : p < l.length),
+      (tfold P X Y l q)[p]? = some (if P l[p] then X l[p]
+        else Y (q + ((l.take p).filter fun k => !P k).length))
+  | [], _, _, hp => absurd hp (by simp)
+  | k :: ks, q, 0, _ => by
+    simp only [tfold]
+    split <;> simp_all
+  | k :: ks, q, p + 1, hp => by
+    simp only [tfold]
+    have ih := tfold_get P X Y ks
+    split
+    · next h =>
+      rw [List.getElem?_cons_succ, ih q p (by simpa using hp)]
+      simp [h]
+    · next h =>
+      rw [List.getElem?_cons_succ, ih (q + 1) p (by simpa using hp)]
+      have hk : P k = false := by simpa using h
+      simp only [List.getElem_cons_succ, List.take_succ_cons, List.filter_cons, hk, Bool.not_false,
+        ite_true, List.length_cons]
+      rw [show q + 1 + ((ks.take p).filter fun k => !P k).length =
+        q + (((ks.take p).filter fun k => !P k).length + 1) by omega]
+
+theorem filter_take_get (P : Nat → Bool) :
+    ∀ (l : List Nat) (p : Nat) (hp : p < l.length), P l[p] = false →
+      (l.filter fun k => !P k)[((l.take p).filter fun k => !P k).length]? = some l[p]
+  | [], _, hp, _ => absurd hp (by simp)
+  | k :: ks, 0, _, h => by
+    simp only [List.getElem_cons_zero] at h
+    simp [h]
+  | k :: ks, p + 1, hp, h => by
+    simp only [List.getElem_cons_succ] at h ⊢
+    have ih := filter_take_get P ks p (by simpa using hp) h
+    simp only [List.take_succ_cons, List.filter_cons]
+    split
+    · simpa using ih
+    · exact ih
+
+/-! ### A valuation of the lifted numbering -/
+
+theorem exists_val (cN oN : Nat → Nat) (n b : Nat) (injc : ∀ o o', o < n → o' < n → cN o = cN o' → o = o')
+    (injo : ∀ q q', q < b → q' < b → oN q = oN q' → q = q') (disj : ∀ o q, o < n → q < b → cN o ≠ oN q)
+    (srt : Nat → SortId) (V W : Nat → Term (Sig y)) (hV : ∀ o, o < n → HasSort (V o) (srt (cN o)))
+    (hW : ∀ q, q < b → HasSort (W q) (srt (oN q))) :
+    ∃ η : Nat → Term (Sig y), (∀ j, HasSort (η j) (srt j)) ∧ (∀ o, o < n → η (cN o) = V o) ∧
+      ∀ q, q < b → η (oN q) = W q := by
+  classical
+  let η : Nat → Term (Sig y) := fun j =>
+    if h : ∃ o, o < n ∧ cN o = j then V (Classical.choose h)
+    else if h' : ∃ q, q < b ∧ oN q = j then W (Classical.choose h') else .var ⟨j, srt j⟩
+  refine ⟨η, fun j => ?_, fun o ho => ?_, fun q hq => ?_⟩
+  · simp only [η]
+    split
+    · next h =>
+      have hs := Classical.choose_spec h
+      generalize Classical.choose h = c at hs ⊢
+      obtain ⟨h1, h2⟩ := hs
+      subst h2
+      exact hV c h1
+    · split
+      · next h h' =>
+        have hs := Classical.choose_spec h'
+        generalize Classical.choose h' = c at hs ⊢
+        obtain ⟨h1, h2⟩ := hs
+        subst h2
+        exact hW c h1
+      · exact .var _
+  · have h : ∃ o', o' < n ∧ cN o' = cN o := ⟨o, ho, rfl⟩
+    simp only [η]
+    rw [dite_eq_left_of_eq_true (eq_true h)]
+    have := Classical.choose_spec h
+    rw [injc _ _ this.1 ho this.2]
+  · have hn : ¬ ∃ o, o < n ∧ cN o = oN q := fun ⟨o, ho, he⟩ => disj o q ho hq he
+    have h : ∃ q', q' < b ∧ oN q' = oN q := ⟨q, hq, rfl⟩
+    simp only [η]
+    rw [dite_eq_right_of_eq_false (eq_false hn), dite_eq_left_of_eq_true (eq_true h)]
+    have := Classical.choose_spec h
+    rw [injo _ _ this.1 hq this.2]
+
 end Tamarin.MaudeVariants
