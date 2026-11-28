@@ -977,6 +977,77 @@ theorem gen_reach [Interrupt] (narrowS : NarrowSpec) {lay : Layout} {th : Theory
       EquivB ((σ i).image (qvar qsorts qnames order j)) (Dag.eval (slotTerm out[i]) out[i].subst[j])) :
     Reach th.rules (fun i : Fin args.length => Dag.eval rawTerm args[i])
       (List.ofFn fun i : Fin out.size => (⟨σ i, valuesOf lay.wrap args.length out[i]⟩ : Point _ _)) := by
-  sorry
+  obtain ⟨Ok, empty, pres, spec⟩ := narrowS g coh indexed fuel
+  obtain ⟨r, seen, hroot, rseen, outseen, cover⟩ := search_spec g empty pres hs narrowed orphans
+  simp only [root] at hroot
+  obtain ⟨term, _, hre⟩ := Option.map_eq_some_iff.mp hroot
+  simp only [Prod.mk.injEq] at hre
+  obtain ⟨rfl, horder⟩ := hre
+  obtain ⟨jOf, Q1, Q2, Q3⟩ := query_spec (th := th) hnum horder.symm
+  have F : ∀ i : Fin out.size, Fit lay th fuel args.length order (rootInput th qsorts qnames qn order) out[i] :=
+    fun i => fits_spec (Array.all_eq_true'.mp fit _ (Array.getElem_mem i.isLt))
+  have nr := root_free_lt g indexed inert
+  have argsWf : ∀ a ∈ args, a.Wf := fun a ha => (argsOk a ha).2.1
+  have keyq : ∀ x ∈ keysOf (fun i : Fin args.length => Dag.eval rawTerm args[i]),
+      ∃ j < order.size, x = qvar qsorts qnames order j := by
+    intro x hx
+    obtain ⟨t, ht, o⟩ := (observed _ x).mp hx
+    obtain ⟨a, rfl⟩ := List.mem_ofFn.mp ht
+    obtain ⟨s, hs, os⟩ := Dag.eval_occurs rawTerm _ (argsWf _ (List.getElem_mem _)) o
+    have hx' : x = rawVar s := os
+    have hsw : s ∈ (wrapD lay.wrap args).vars := by
+      rw [vars_wrapD]; exact List.mem_flatMap.mpr ⟨_, List.getElem_mem _, hs⟩
+    obtain ⟨lt, e⟩ := Q2 s hsw
+    exact ⟨jOf s, lt, hx'.trans e.symm⟩
+  have qkey : ∀ j < order.size,
+      qvar qsorts qnames order j ∈ keysOf (fun i : Fin args.length => Dag.eval rawTerm args[i]) := by
+    intro j hj
+    obtain ⟨s, hs, e⟩ := Q3 j hj
+    have hs' : s ∈ (wrapD lay.wrap args).vars := hs
+    rw [vars_wrapD, List.mem_flatMap] at hs'
+    obtain ⟨d, hd, hsd⟩ := hs'
+    obtain ⟨a, ha, rfl⟩ := List.getElem_of_mem hd
+    refine (observed _ _).mpr ⟨_, List.mem_ofFn.mpr ⟨⟨a, ha⟩, rfl⟩, ?_⟩
+    rw [e]
+    exact occurs_eval (ρ := rawTerm) (i := s) rfl _ (argsWf _ hd) hsd
+  refine ⟨?_, ?_, ?_⟩
+  · intro p hp a
+    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hp
+    show Reduces _ ((σ i).apply (Dag.eval rawTerm args[a])) (valuesOf lay.wrap args.length out[i] a)
+    obtain ⟨cs, he, hl, h1, h0, h2, hc, hvals⟩ := fit_shape (F i)
+    have red := nf_sound g (ρ := slotTerm out[i]) (fun j => .var _) fuel _ _ (F i).reach
+    have e1 := eval_norm th.rt.vranks (fun j => out[i].sorts[j]?) (slotTerm out[i])
+      (subst (fun j => out[i].subst.getD j (.var 0)) (rootInput th qsorts qnames qn order))
+    rw [eval_subst] at e1
+    have e2 := Q1 (fun j => Dag.eval (slotTerm out[i]) (out[i].subst.getD j (.var 0)))
+    rw [show wrapArgs lay args = wrapD lay.wrap args from rfl, eval_wrapD] at e2
+    have e3 : EquivB (Dag.eval (fun s => Dag.eval (slotTerm out[i]) (out[i].subst.getD (jOf s) (.var 0)))
+        (wrapD lay.wrap args)) (Dag.eval (fun s => (σ i).image (rawVar s)) (wrapD lay.wrap args)) := by
+      apply Dag.eval_equiv
+      intro s hs
+      obtain ⟨lt, eq⟩ := Q2 s hs
+      have lt' : jOf s < out[i].subst.size := (F i).size ▸ lt
+      rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem lt', Option.getD_some, ← eq]
+      exact (agree i (jOf s) lt').symm
+    rw [eval_wrapD, eval_wrapD] at e3
+    have qi : args.map (Dag.eval fun s => (σ i).image (rawVar s)) =
+        List.ofFn (fun a : Fin args.length => (σ i).apply (Dag.eval rawTerm args[a])) := by
+      apply List.ext_getElem (by simp)
+      intro k h1 h2
+      simp only [List.getElem_map, List.getElem_ofFn, Fin.getElem_fin]
+      rw [Substitution.apply, Dag.eval_subst _ _ _ (argsWf _ (List.getElem_mem _))]
+      rfl
+    rw [qi] at e3
+    have total : Reduces (ruleRoot th.rules)
+        (wrapT lay.wrap (List.ofFn (fun a : Fin args.length => (σ i).apply (Dag.eval rawTerm args[a]))))
+        (wrapT lay.wrap (cs.map (Dag.eval (slotTerm out[i])))) := by
+      rw [he, eval_wrapD] at red
+      exact (Reduces.basis (e3.symm.trans (e2.symm.trans e1.symm))).trans red
+    obtain ⟨ys, hys, both⟩ := (reduces_wrap_inv nr h1 h0 total).2 _ (by simpa using h2) rfl
+    have := wrapT_inj h1 (by rw [List.length_map, hl]; exact h2) hys
+    rw [← this, ← hvals] at both
+    exact both_ofFn both a
+  · sorry
+  · sorry
 
 end Tamarin.TheoryMaudeVariants
