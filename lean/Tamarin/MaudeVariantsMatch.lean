@@ -429,6 +429,36 @@ def Tuple.subsumes [Interrupt] (a b : Tuple y) : Bool :=
         (mtList c matchFuel (deferred.map (a.items.getD · (.var 0))) (deferred.map (b.items.getD · (.var 0))) σ
           (fun σ => some σ)).isSome
 
+mutual
+/-- `msort` for the checks, which also ask that a free node have as many
+arguments as its arity and an AC node at least one: the kind otherwise. -/
+def msortW (vs : Nat → SortId) : D y → MS
+  | .var i => MS.ofSort (vs i)
+  | .atom a => MS.ofSort (atomSort a)
+  | .free f args =>
+    if argsFit vs args (y.free.getD f (#[], .msg)).1.toList then (y.free.getD f (#[], .msg)).2 else .kind
+  | .comm f a b =>
+    let c := y.comm.getD f .msg
+    if (msortW vs a).le c && (msortW vs b).le c then c else .kind
+  | .ac f args =>
+    let c := y.ac.getD f .msg
+    if !args.isEmpty && allFit vs args c then c else .kind
+
+/-- Each argument below its input sort, as many arguments as input sorts. -/
+def argsFit (vs : Nat → SortId) : List (D y) → List MS → Bool
+  | [], [] => true
+  | a :: as, s :: ss => (msortW vs a).le s && argsFit vs as ss
+  | _, _ => false
+
+/-- Every argument below `c`. -/
+def allFit (vs : Nat → SortId) : List (D y) → MS → Bool
+  | [], _ => true
+  | a :: as, c => (msortW vs a).le c && allFit vs as c
+end
+
+/-- `fits` for the checks (`msortW`). -/
+def fitsW (c : MC) (x : Nat) (t : D y) : Bool := (msortW c.ssort t).le (MS.ofSort (c.psort x))
+
 /-! ### Checked answers
 
 The search acts on a yes of the matcher only once the assignment it found is
@@ -446,6 +476,16 @@ inductive Part (y : Syms) where
   | pat (p : D y)
   | dag (d : D y)
 
+/-- The factors that an argument of a pattern product of `f` stands for: an
+assigned product of `f` its factors. -/
+def partOf (σ : Sb y) (f : Nat) (p : D y) : List (Part y) :=
+  match p with
+  | .var i => match σ.getD i none with
+    | some (.ac h bs) => if h == f && !bs.isEmpty then bs.map Part.dag else [Part.dag (.ac h bs)]
+    | some b => [Part.dag b]
+    | none => [Part.pat p]
+  | p => [Part.pat p]
+
 mutual
 /-- Whether the instance of `p` by `σ` equals `t` modulo AC and C, as far as a
 comparison without normal forms sees: free and C nodes argument by argument
@@ -460,13 +500,7 @@ def instEq (σ : Sb y) : Nat → D y → D y → Bool
   | n + 1, .free f ps, .free g ts => f == g && instEqs σ n ps ts
   | n + 1, .comm f a b, .comm g c d =>
     f == g && ((instEq σ n a c && instEq σ n b d) || (instEq σ n a d && instEq σ n b c))
-  | n + 1, .ac f ps, .ac g ts =>
-    f == g && partsEq σ n (ps.flatMap fun p => match p with
-      | .var i => match σ.getD i none with
-        | some (.ac h bs) => if h == f then bs.map Part.dag else [Part.dag (.ac h bs)]
-        | some b => [Part.dag b]
-        | none => [Part.pat p]
-      | p => [Part.pat p]) ts
+  | n + 1, .ac f ps, .ac g ts => f == g && partsEq σ n (ps.flatMap (partOf σ f)) ts
   | _ + 1, _, _ => false
 
 def instEqs (σ : Sb y) : Nat → List (D y) → List (D y) → Bool
@@ -506,7 +540,7 @@ def instIs (r : Ranks (Sig y)) (so : Nat → Option SortId) (σ : Sb y) (p t : D
 /-- Whether every slot that `σ` assigns is assigned a dag its sort admits. -/
 def fitsAll (c : MC) (σ : Sb y) : Bool :=
   (σ.foldl (fun (ok, i) o => (ok && match o with
-    | some b => fits c i b
+    | some b => fitsW c i b
     | none => true, i + 1)) (true, 0)).1
 
 /-- Whether every slot `σ` assigns is assigned a dag its sort admits, and

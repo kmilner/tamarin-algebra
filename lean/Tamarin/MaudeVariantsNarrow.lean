@@ -134,7 +134,7 @@ every slot of the left side a dag its sort admits, and the instance is `t`, at
 once or once in normal form. -/
 def topIs (th : Theory y) (vs : Nat → SortId) (e : Eqn y) (σ : Sb y) (rest : List (D y)) (t : D y) : Bool :=
   (e.lhs.allVars fun i => match σ.getD i none with
-    | some b => fits (e.mc vs) i b
+    | some b => fitsW (e.mc vs) i b
     | none => false) &&
   let i := topInst e σ rest t
   Dag.beq i t || Dag.beq (norm th.vr (fun i => some (vs i)) i) t
