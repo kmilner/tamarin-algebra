@@ -277,7 +277,7 @@ end Agree
 section Terms
 variable {d : Dictionary} {lay : Layout}
 
-theorem back_emb (ag : Agree d lay) (a : Term (TableAmbient.sig d)) : backT d lay (embT d lay a) = a := by
+theorem backT_embT (ag : Agree d lay) (a : Term (TableAmbient.sig d)) : backT d lay (embT d lay a) = a := by
   induction a with
   | var => rfl
   | atom a => exact congrArg Term.atom (backAtom_embAtom a)
@@ -299,7 +299,7 @@ theorem back_emb (ag : Agree d lay) (a : Term (TableAmbient.sig d)) : backT d la
       rw [backT_ac_some (backSym_val f), ha, hb]
     · exact f.elim
 
-theorem emb_occurs (ag : Agree d lay) (a : Term (TableAmbient.sig d)) (v : Variable) :
+theorem embT_occurs (ag : Agree d lay) (a : Term (TableAmbient.sig d)) (v : Variable) :
     (embT d lay a).Occurs v ↔ a.Occurs v := by
   induction a with
   | var => rfl
@@ -319,7 +319,7 @@ theorem emb_occurs (ag : Agree d lay) (a : Term (TableAmbient.sig d)) (v : Varia
       exact or_congr ha hb
     · exact f.elim
 
-theorem emb_subst (ag : Agree d lay) (σ : Variable → Term (TableAmbient.sig d)) (a : Term (TableAmbient.sig d)) :
+theorem embT_subst (ag : Agree d lay) (σ : Variable → Term (TableAmbient.sig d)) (a : Term (TableAmbient.sig d)) :
     embT d lay (a.subst σ) = (embT d lay a).subst fun v => embT d lay (σ v) := by
   induction a with
   | var => rfl
@@ -333,7 +333,7 @@ theorem emb_subst (ag : Agree d lay) (σ : Variable → Term (TableAmbient.sig d
     · simp only [Term.subst, embT, ha, hb]
     · exact f.elim
 
-theorem back_subst (σ : Variable → Term (Sig lay.syms)) (a : Term (Sig lay.syms)) :
+theorem backT_subst (σ : Variable → Term (Sig lay.syms)) (a : Term (Sig lay.syms)) :
     backT d lay (a.subst σ) = (backT d lay a).subst fun v => backT d lay (σ v) := by
   induction a with
   | var => rfl
@@ -351,7 +351,7 @@ theorem back_subst (σ : Variable → Term (Sig lay.syms)) (a : Term (Sig lay.sy
     | none => simp only [Term.subst, backT_ac_none hg, junk]
     | some g => simp only [Term.subst, backT_ac_some hg, ha, hb]
 
-theorem emb_sort (ag : Agree d lay) {a : Term (TableAmbient.sig d)} {k : SortId} (h : HasSort a k) :
+theorem embT_sort (ag : Agree d lay) {a : Term (TableAmbient.sig d)} {k : SortId} (h : HasSort a k) :
     HasSort (embT d lay a) k := by
   induction h with
   | var v => exact .var v
@@ -383,7 +383,7 @@ theorem emb_sort (ag : Agree d lay) {a : Term (TableAmbient.sig d)} {k : SortId}
     · exact f.elim
   | widen _ h ih => exact .widen ih h
 
-theorem back_sort (ag : Agree d lay) {a : Term (Sig lay.syms)} {k : SortId} (h : HasSort a k) :
+theorem backT_sort (ag : Agree d lay) {a : Term (Sig lay.syms)} {k : SortId} (h : HasSort a k) :
     HasSort (backT d lay a) k := by
   induction h with
   | var v => exact .var v
@@ -424,7 +424,7 @@ theorem back_sort (ag : Agree d lay) {a : Term (Sig lay.syms)} {k : SortId} (h :
       exact HasSort.ac (sig := TableAmbient.sig d) (.inl g) _ _ ha hb
   | widen _ h ih => exact .widen ih h
 
-theorem emb_equiv (ag : Agree d lay) {a b : Term (TableAmbient.sig d)} (h : EquivB a b) :
+theorem embT_equiv (ag : Agree d lay) {a b : Term (TableAmbient.sig d)} (h : EquivB a b) :
     EquivB (embT d lay a) (embT d lay b) := by
   induction h with
   | refl => exact .refl _
@@ -456,7 +456,7 @@ theorem emb_equiv (ag : Agree d lay) {a b : Term (TableAmbient.sig d)} (h : Equi
     · simp only [embT]; exact .ac_assoc _ _ _ _
     · exact f.elim
 
-theorem back_equiv {a b : Term (Sig lay.syms)} (h : EquivB a b) :
+theorem backT_equiv {a b : Term (Sig lay.syms)} (h : EquivB a b) :
     EquivB (backT d lay a) (backT d lay b) := by
   induction h with
   | refl => exact .refl _
@@ -487,7 +487,7 @@ theorem back_equiv {a b : Term (Sig lay.syms)} (h : EquivB a b) :
     | none => rw [backT_ac_none hg, backT_ac_none hg]; exact .refl _
     | some g => simp only [backT_ac_some hg]; exact .ac_assoc _ _ _ _
 
-theorem tidy_emb (ag : Agree d lay) (a : Term (TableAmbient.sig d)) : Tidy d lay (embT d lay a) := by
+theorem tidy_embT (ag : Agree d lay) (a : Term (TableAmbient.sig d)) : Tidy d lay (embT d lay a) := by
   induction a with
   | var => trivial
   | atom => trivial
@@ -531,5 +531,264 @@ theorem tidy_equiv {a b : Term (Sig lay.syms)} (h : EquivB a b) : Tidy d lay a �
       exact ⟨h, ⟨h, ha, hb⟩, hc⟩
 
 end Terms
+
+section Steps
+variable {s : Signature} {R : Root s}
+
+private theorem stepModulo_equiv {a a' b b' : Term s} (ha : EquivB a a') (h : StepModulo R a' b')
+    (hb : EquivB b' b) : StepModulo R a b := by
+  obtain ⟨x, y, hx, st, hy⟩ := h
+  exact ⟨x, y, ha.trans hx, st, hy.trans hb⟩
+
+private theorem stepModulo_free (f : s.FreeSym) (args args' : Fin (s.arity f) → Term s) (i : Fin (s.arity f))
+    (h : StepModulo R (args i) (args' i)) (same : ∀ j, j ≠ i → args' j = args j) :
+    StepModulo R (.free f args) (.free f args') := by
+  obtain ⟨x, y, hx, st, hy⟩ := h
+  let a1 : Fin (s.arity f) → Term s := fun j => if j = i then x else args j
+  have e1 : a1 i = x := by simp [a1]
+  refine ⟨.free f a1, .free f fun j => if j = i then y else a1 j, ?_, Step.free f a1 i (by rw [e1]; exact st), ?_⟩
+  · refine .free f _ _ fun j => ?_
+    by_cases hj : j = i
+    · subst hj
+      rw [e1]
+      exact hx
+    · simp only [a1, ite_eq_right hj]
+      exact .refl _
+  · refine .free f _ _ fun j => ?_
+    by_cases hj : j = i
+    · subst hj
+      rw [ite_eq_left rfl]
+      exact hy
+    · simp only [a1, ite_eq_right hj]
+      rw [same j hj]
+      exact .refl _
+
+private theorem stepModulo_comm_left (f : s.CSym) (c : Term s) {a b : Term s} (h : StepModulo R a b) :
+    StepModulo R (.comm f a c) (.comm f b c) := by
+  obtain ⟨x, y, hx, st, hy⟩ := h
+  exact ⟨_, _, .comm_congr f hx (.refl c), .comm_left f c st, .comm_congr f hy (.refl c)⟩
+
+private theorem stepModulo_comm_right (f : s.CSym) (c : Term s) {a b : Term s} (h : StepModulo R a b) :
+    StepModulo R (.comm f c a) (.comm f c b) := by
+  obtain ⟨x, y, hx, st, hy⟩ := h
+  exact ⟨_, _, .comm_congr f (.refl c) hx, .comm_right f c st, .comm_congr f (.refl c) hy⟩
+
+private theorem stepModulo_ac_left (f : s.ACSym) (c : Term s) {a b : Term s} (h : StepModulo R a b) :
+    StepModulo R (.ac f a c) (.ac f b c) := by
+  obtain ⟨x, y, hx, st, hy⟩ := h
+  exact ⟨_, _, .ac_congr f hx (.refl c), .ac_left f c st, .ac_congr f hy (.refl c)⟩
+
+private theorem stepModulo_ac_right (f : s.ACSym) (c : Term s) {a b : Term s} (h : StepModulo R a b) :
+    StepModulo R (.ac f c a) (.ac f c b) := by
+  obtain ⟨x, y, hx, st, hy⟩ := h
+  exact ⟨_, _, .ac_congr f (.refl c) hx, .ac_right f c st, .ac_congr f (.refl c) hy⟩
+
+end Steps
+
+section Rewrite
+variable {d : Dictionary} {lay : Layout} {rs : Problem d.sig} {th : MaudeVariants.Theory lay.syms}
+
+private theorem embT_step_of_step (ag : Agree d lay) (rm : RulesMatch d lay rs th) (gd : th.Good)
+    {a b : Term (TableAmbient.sig d)} (h : Step (ruleRoot (TableAmbient.liftRules rs)) a b) :
+    StepModulo (ruleRoot th.rules) (embT d lay a) (embT d lay b) := by
+  induction h with
+  | root h =>
+    obtain ⟨r, hr, σ, rfl, rfl⟩ := h
+    obtain ⟨e, he, κ, hκ, h1, h2⟩ := rm.1 r hr σ
+    exact ⟨_, _, h1.symm, .root (eqn_root he (gd.eqs e he) hκ), h2⟩
+  | @free f args i u _ ih =>
+    rcases f with f | f
+    · rw [embT_free (ag.arity f), embT_free (ag.arity f)]
+      have at_i : ∀ k, k = i → StepModulo (ruleRoot th.rules) (embT d lay (args k))
+          (embT d lay (if k = i then u else args k)) := by
+        intro k hk; subst hk; rw [ite_eq_left rfl]; exact ih
+      have off_i : ∀ k, k ≠ i → embT d lay (if k = i then u else args k) = embT d lay (args k) := by
+        intro k hk; rw [ite_eq_right hk]
+      refine stepModulo_free _ _ _ (Fin.cast (ag.arity f).symm i) (at_i _ (Fin.ext rfl)) ?_
+      intro j hj
+      refine off_i _ fun e => hj (Fin.ext ?_)
+      have := congrArg Fin.val e
+      exact this
+    · exact f.elim
+  | comm_left f c _ ih =>
+    rcases f with f | f
+    · simp only [embT]; exact stepModulo_comm_left _ _ ih
+    · exact f.elim
+  | comm_right f c _ ih =>
+    rcases f with f | f
+    · simp only [embT]; exact stepModulo_comm_right _ _ ih
+    · exact f.elim
+  | ac_left f c _ ih =>
+    rcases f with f | f
+    · simp only [embT]; exact stepModulo_ac_left _ _ ih
+    · exact f.elim
+  | ac_right f c _ ih =>
+    rcases f with f | f
+    · simp only [embT]; exact stepModulo_ac_right _ _ ih
+    · exact f.elim
+
+/-- A rewrite step of the table, through `embT`, is a step of the generator. -/
+theorem embT_step (ag : Agree d lay) (rm : RulesMatch d lay rs th) (gd : th.Good)
+    {a b : Term (TableAmbient.sig d)} (h : StepModulo (ruleRoot (TableAmbient.liftRules rs)) a b) :
+    StepModulo (ruleRoot th.rules) (embT d lay a) (embT d lay b) := by
+  obtain ⟨x, y, hx, st, hy⟩ := h
+  exact stepModulo_equiv (embT_equiv ag hx) (embT_step_of_step ag rm gd st) (embT_equiv ag hy)
+
+/-- A root step of the generator read back is a step of the table. -/
+theorem backT_root (rm : RulesMatch d lay rs th) (gd : th.Good) {a b : Term (Sig lay.syms)}
+    (h : ruleRoot th.rules a b) :
+    StepModulo (ruleRoot (TableAmbient.liftRules rs)) (backT d lay a) (backT d lay b) := by
+  obtain ⟨r, hr, σ, rfl, rfl⟩ := h
+  obtain ⟨e, he, rfl⟩ := List.mem_map.mp hr
+  have he' : e ∈ th.eqs := Array.mem_toList_iff.mp he
+  have ge := gd.eqs e he'
+  let κ : Nat → Term (Sig lay.syms) := fun j => σ.image ⟨j, e.vs j⟩
+  have hl : σ.apply e.rule.lhs = Dag.eval κ e.lhs := Dag.eval_subst _ _ _ ge.lhs
+  have hr' : σ.apply e.rule.rhs = Dag.eval κ e.rhs := Dag.eval_subst _ _ _ ge.rhs
+  obtain ⟨r', hr'', θ, h1, h2⟩ := rm.2 e he' κ (fun j => σ.sorted _)
+  rw [hl, hr']
+  exact ⟨_, _, h1, .root ⟨r', hr'', θ, rfl, rfl⟩, h2.symm⟩
+
+private theorem backT_step_of_tidy (rm : RulesMatch d lay rs th) (gd : th.Good) {a b : Term (Sig lay.syms)}
+    (h : Step (ruleRoot th.rules) a b) :
+    Tidy d lay a → StepModulo (ruleRoot (TableAmbient.liftRules rs)) (backT d lay a) (backT d lay b) := by
+  induction h with
+  | root h => intro _; exact backT_root rm gd h
+  | @free f args i u _ ih =>
+    intro ht
+    simp only [Tidy] at ht
+    obtain ⟨hs, hargs⟩ := ht
+    obtain ⟨⟨g, ar⟩, hb⟩ := Option.isSome_iff_exists.mp hs
+    rw [backT_free_some hb, backT_free_some hb]
+    have at_i : ∀ k, k = i → StepModulo (ruleRoot (TableAmbient.liftRules rs)) (backT d lay (args k))
+        (backT d lay (if k = i then u else args k)) := by
+      intro k hk; subst hk; rw [ite_eq_left rfl]; exact ih (hargs k)
+    have off_i : ∀ k, k ≠ i → backT d lay (if k = i then u else args k) = backT d lay (args k) := by
+      intro k hk; rw [ite_eq_right hk]
+    refine stepModulo_free _ _ _ (Fin.cast ar i) (at_i _ (Fin.ext rfl)) ?_
+    intro j hj
+    refine off_i _ fun e => hj (Fin.ext ?_)
+    have := congrArg Fin.val e
+    exact this
+  | comm_left f c _ ih =>
+    intro ht
+    simp only [Tidy] at ht
+    obtain ⟨g, hg⟩ := Option.isSome_iff_exists.mp ht.1
+    rw [backT_comm_some hg, backT_comm_some hg]
+    exact stepModulo_comm_left _ _ (ih ht.2.1)
+  | comm_right f c _ ih =>
+    intro ht
+    simp only [Tidy] at ht
+    obtain ⟨g, hg⟩ := Option.isSome_iff_exists.mp ht.1
+    rw [backT_comm_some hg, backT_comm_some hg]
+    exact stepModulo_comm_right _ _ (ih ht.2.2)
+  | ac_left f c _ ih =>
+    intro ht
+    simp only [Tidy] at ht
+    obtain ⟨g, hg⟩ := Option.isSome_iff_exists.mp ht.1
+    rw [backT_ac_some hg, backT_ac_some hg]
+    exact stepModulo_ac_left _ _ (ih ht.2.1)
+  | ac_right f c _ ih =>
+    intro ht
+    simp only [Tidy] at ht
+    obtain ⟨g, hg⟩ := Option.isSome_iff_exists.mp ht.1
+    rw [backT_ac_some hg, backT_ac_some hg]
+    exact stepModulo_ac_right _ _ (ih ht.2.2)
+
+/-- A step of the generator from the image of a term of the table comes back as
+a step of the table: the image has no foreign symbol, so the step is not inside one. -/
+theorem embT_step_back (ag : Agree d lay) (rm : RulesMatch d lay rs th) (gd : th.Good)
+    {a : Term (TableAmbient.sig d)} {u : Term (Sig lay.syms)}
+    (h : StepModulo (ruleRoot th.rules) (embT d lay a) u) :
+    StepModulo (ruleRoot (TableAmbient.liftRules rs)) a (backT d lay u) := by
+  obtain ⟨x, y, hx, st, hy⟩ := h
+  have ht : Tidy d lay x := (tidy_equiv hx).mp (tidy_embT ag a)
+  have := stepModulo_equiv (backT_equiv hx) (backT_step_of_tidy rm gd st ht) (backT_equiv hy)
+  rwa [backT_embT ag] at this
+
+private theorem backT_reduces_of_step (rm : RulesMatch d lay rs th) (gd : th.Good) {a b : Term (Sig lay.syms)}
+    (h : Step (ruleRoot th.rules) a b) :
+    Reduces (ruleRoot (TableAmbient.liftRules rs)) (backT d lay a) (backT d lay b) := by
+  induction h with
+  | root h => exact .step (backT_root rm gd h)
+  | free f args i _ ih =>
+    cases hb : backFree d lay f with
+    | none => rw [backT_free_none hb, backT_free_none hb]; exact .basis (.refl _)
+    | some g =>
+      rw [backT_free_some hb, backT_free_some hb]
+      refine .free _ _ _ fun j => ?_
+      by_cases hj : Fin.cast g.property.symm j = i
+      · subst hj
+        rw [ite_eq_left rfl]
+        exact ih
+      · rw [ite_eq_right hj]
+        exact .basis (.refl _)
+  | comm_left f c _ ih =>
+    cases hg : backSym d 3 f with
+    | none => rw [backT_comm_none hg, backT_comm_none hg]; exact .basis (.refl _)
+    | some g => rw [backT_comm_some hg, backT_comm_some hg]; exact .comm _ ih (.basis (.refl _))
+  | comm_right f c _ ih =>
+    cases hg : backSym d 3 f with
+    | none => rw [backT_comm_none hg, backT_comm_none hg]; exact .basis (.refl _)
+    | some g => rw [backT_comm_some hg, backT_comm_some hg]; exact .comm _ (.basis (.refl _)) ih
+  | ac_left f c _ ih =>
+    cases hg : backSym d 4 f with
+    | none => rw [backT_ac_none hg, backT_ac_none hg]; exact .basis (.refl _)
+    | some g => rw [backT_ac_some hg, backT_ac_some hg]; exact .ac _ ih (.basis (.refl _))
+  | ac_right f c _ ih =>
+    cases hg : backSym d 4 f with
+    | none => rw [backT_ac_none hg, backT_ac_none hg]; exact .basis (.refl _)
+    | some g => rw [backT_ac_some hg, backT_ac_some hg]; exact .ac _ (.basis (.refl _)) ih
+
+/-- `backT` carries reductions of the generator to reductions of the table; a
+step inside a foreign symbol becomes an identity. -/
+theorem backT_reduces (rm : RulesMatch d lay rs th) (gd : th.Good) {a b : Term (Sig lay.syms)}
+    (h : Reduces (ruleRoot th.rules) a b) :
+    Reduces (ruleRoot (TableAmbient.liftRules rs)) (backT d lay a) (backT d lay b) := by
+  induction h with
+  | basis h => exact .basis (backT_equiv h)
+  | step h =>
+    obtain ⟨x, y, hx, st, hy⟩ := h
+    exact .trans (.basis (backT_equiv hx)) (.trans (backT_reduces_of_step rm gd st) (.basis (backT_equiv hy)))
+  | trans _ _ ih ik => exact .trans ih ik
+  | free f a b _ ih =>
+    cases hb : backFree d lay f with
+    | none => rw [backT_free_none hb, backT_free_none hb]; exact .basis (.refl _)
+    | some g => rw [backT_free_some hb, backT_free_some hb]; exact .free _ _ _ fun j => ih _
+  | comm f _ _ ih ik =>
+    cases hg : backSym d 3 f with
+    | none => rw [backT_comm_none hg, backT_comm_none hg]; exact .basis (.refl _)
+    | some g => rw [backT_comm_some hg, backT_comm_some hg]; exact .comm _ ih ik
+  | ac f _ _ ih ik =>
+    cases hg : backSym d 4 f with
+    | none => rw [backT_ac_none hg, backT_ac_none hg]; exact .basis (.refl _)
+    | some g => rw [backT_ac_some hg, backT_ac_some hg]; exact .ac _ ih ik
+
+/-- The bridge between the table and the generator. -/
+def bridge (ag : Agree d lay) (rm : RulesMatch d lay rs th) (g : th.Good) :
+    MaudeVariantsReach.Bridge (ruleRoot (TableAmbient.liftRules rs)) (ruleRoot th.rules) where
+  emb := embT d lay
+  back := backT d lay
+  back_emb := backT_embT ag
+  emb_var _ := rfl
+  back_var _ := rfl
+  emb_occurs := embT_occurs ag
+  emb_subst := embT_subst ag
+  back_subst := backT_subst
+  emb_sort := embT_sort ag
+  back_sort := backT_sort ag
+  emb_equiv := embT_equiv ag
+  back_equiv := backT_equiv
+  emb_step := embT_step ag rm g
+  emb_step_back := embT_step_back ag rm g
+  back_reduces := backT_reduces rm g
+
+theorem bridge_emb (ag : Agree d lay) (rm : RulesMatch d lay rs th) (g : th.Good) :
+    (bridge ag rm g).emb = embT d lay := rfl
+
+theorem bridge_back (ag : Agree d lay) (rm : RulesMatch d lay rs th) (g : th.Good) :
+    (bridge ag rm g).back = backT d lay := rfl
+
+end Rewrite
 
 end Tamarin.TheoryMaudeVariants
