@@ -12,6 +12,7 @@ import Tamarin.TheoryWireFast
 import Tamarin.UnifierNames
 import Tamarin.PackedConjunction
 import Tamarin.MaudeUnifyExport
+import Tamarin.MaudeUnifyFast
 import Tamarin.MaudeVariantsExport
 import Tamarin.TheoryMaudeVariants
 import TamarinRuntime.Candidate
@@ -197,7 +198,7 @@ where the searches get specialized for the declarations of a packet. -/
 
 @[noinline] def maudeUnifyFor (i : Interrupt) (decls : Array UInt64) (ranks : Array (Array UInt64))
     (fuel : UInt64) (nodes : Array (Array UInt64)) (roots : Array UInt64) : Array (Array UInt64) :=
-  @MaudeUnifyExport.run i decls ranks fuel nodes roots
+  @MaudeUnifyExport.runFast i decls ranks fuel nodes roots
 
 @[noinline] def pathReduceFor (i : Interrupt) (ds : Array UInt64) (ns : Array (Array UInt64))
     (rules : Array UInt64) (root fuel : UInt64) : Array (Array UInt64) :=

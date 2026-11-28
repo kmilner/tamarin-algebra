@@ -173,7 +173,7 @@ PATH_REDUCE = "@PathReductionWire.run i ds ns rules root fuel"
 SESSION_REDUCE = "@SessionReductionWire.run i ds ns rules extra root fuel"
 SESSION_CHECK = "@SessionVariantCheckWire.run i ds ns rules extra roots family fuel work"
 NAME_RUN = "UnifierNames.run names heads ranges proposal nat low"
-MAUDE_RUN = "@MaudeUnifyExport.run i decls ranks fuel nodes roots"
+MAUDE_RUN = "@MaudeUnifyExport.runFast i decls ranks fuel nodes roots"
 VARIANTS_RUN = "@TheoryMaudeVariants.run i flags free ac nodes rules extra roots ranks fuel module sides"
 # The same reply with its answers in reverse order. Each answer is an empty row
 # followed by its binding rows, after the status row #[1].
@@ -216,7 +216,7 @@ EXPORT_MUTATIONS = [
      "totalUnifyFor Interrupt.never decls nodes roots", "theorem exportedTotalUnify_interrupted"),  # theoryUnify_interrupted
     ("maude_discards_arms", MAUDE_RUN, "#[#[1]]", "theorem maudeUnify_quiet"),  # theoryMaudeUnify_correct
     ("maude_ignores_equation_tail", MAUDE_RUN,
-     "@MaudeUnifyExport.run i decls ranks fuel nodes (roots.extract 0 2)",
+     "@MaudeUnifyExport.runFast i decls ranks fuel nodes (roots.extract 0 2)",
      "theorem maudeUnify_quiet"),  # theoryMaudeUnify_correct
     # The behaviour statement fixes the reply, not only its meaning: the same
     # complete family in another order, or the give-up word that the

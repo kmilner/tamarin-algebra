@@ -98,7 +98,8 @@ private theorem totalUnify_quiet {poll : Unit → Bool} (quiet : poll () = false
 private theorem maudeUnify_quiet {poll : Unit → Bool} (quiet : poll () = false) :
     Executable.maudeUnify poll = MaudeUnifyExport.run := by
   funext ds w fuel ns es
-  exact Interrupt.run_quiet quiet _ _
+  rw [Executable.maudeUnify, Interrupt.run_quiet quiet, Executable.maudeUnifyFor,
+    MaudeUnifyExport.runFast_eq]
 
 private theorem theoryMaudeVariants_quiet {poll : Unit → Bool} (quiet : poll () = false) :
     Executable.theoryMaudeVariants poll = @TheoryMaudeVariants.run Interrupt.never := by
