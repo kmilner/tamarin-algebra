@@ -175,6 +175,12 @@ SESSION_CHECK = "@SessionVariantCheckWire.run i ds ns rules extra roots family f
 NAME_RUN = "UnifierNames.run names heads ranges proposal nat low"
 MAUDE_RUN = "@MaudeUnifyExport.run i decls ranks fuel nodes roots"
 VARIANTS_RUN = "@TheoryMaudeVariants.run i flags free ac nodes rules extra roots ranks fuel module sides"
+# The same reply with its answers in reverse order. Each answer is an empty row
+# followed by its binding rows, after the status row #[1].
+MAUDE_REVERSED = (
+    f"(let r := {MAUDE_RUN}; if r[0]? == some #[1] then "
+    "#[#[1]] ++ ((r.toList.drop 1).splitBy (fun _ b => b != #[])).reverse.flatten.toArray else r)"
+)
 EXPORT_MUTATIONS = [
     ("certifies_conflicting_tables", CERTIFY_RUN, "true", "theorem theoryCertify_sound"),
     ("certifies_missing_rules", CERTIFY_RUN, "CertifiedTableWire.run ds ns #[] fuel",
@@ -212,6 +218,14 @@ EXPORT_MUTATIONS = [
     ("maude_ignores_equation_tail", MAUDE_RUN,
      "@MaudeUnifyExport.run i decls ranks fuel nodes (roots.extract 0 2)",
      "theorem maudeUnify_quiet"),  # theoryMaudeUnify_correct
+    # The behaviour statement fixes the reply, not only its meaning: the same
+    # complete family in another order, or the give-up word that the
+    # correctness statements allow everywhere, breaks the equation with the
+    # frozen reference.
+    ("maude_reverses_answers", MAUDE_RUN, MAUDE_REVERSED,
+     "theorem maudeUnify_quiet"),  # theoryMaudeUnify_behaviour
+    ("maude_always_gives_up", MAUDE_RUN, "MaudeUnifyExport.gaveUp",
+     "theorem maudeUnify_quiet"),  # theoryMaudeUnify_behaviour
     ("maude_ignores_its_caller",
      "Interrupt.run poll #[#[4]] fun i => maudeUnifyFor i decls ranks fuel nodes roots",
      "maudeUnifyFor Interrupt.never decls ranks fuel nodes roots",
@@ -484,9 +498,29 @@ def standalone_audit(directory: str, env: dict) -> None:
         [" ".join(changed[:2] + [flipped]) if line.split() == changed else line
          for line in spec if line.split() != removed]
         + [f"def Tamarin.NoSuchSpecificationConstant {'0' * 64}"]) + "\n")
+    # The recorded reference closures: a reference definition edited without
+    # regenerating the record (its recorded fingerprint no longer matches), one
+    # no longer recorded, one recorded that nothing depends on, and a closure
+    # of another size.
+    behaviour = (ROOT / "BehaviourManifest.txt").read_text().splitlines()
+    heads = [line for line in behaviour if line.startswith("behaviour ")]
+    references = [line for line in behaviour
+                  if line and not line.startswith("#") and not line.startswith("behaviour ")]
+    assert heads and len(references) > 100 and all(len(l.split()) == 3 for l in references), (
+        "behaviour manifest layout changed")
+    edited, unrecorded = references[len(references) // 3].split(), references[2 * len(references) // 3].split()
+    resized = heads[0].split()
+    behaviour_path = root / "MutatedBehaviour.txt"
+    behaviour_path.write_text("\n".join(
+        [" ".join(edited[:2] + [edited[2][:-1] + ("0" if edited[2][-1] != "0" else "1")])
+         if line.split() == edited else
+         " ".join(resized[:3] + [str(int(resized[3]) + 1)]) if line.split() == resized else line
+         for line in behaviour if line.split() != unrecorded]
+        + [f"def Tamarin.NoSuchReferenceConstant {'0' * 64}"]) + "\n")
     # Constants that may not be followed by type only: a decoder (a plain
     # function), a kernel that no statement depends on, and an export.
     code, output = audit("--manifest", str(path), "--spec", str(spec_path),
+                         "--behaviour", str(behaviour_path),
                          "--contract-typed", "Tamarin.TotalUnifyWire.input",
                          "--contract-typed", "Tamarin.CertifiedReductionWire.path",
                          "--contract-typed", "Tamarin.Executable.theoryUnify")
@@ -520,6 +554,13 @@ def standalone_audit(directory: str, env: dict) -> None:
         ("export listed twice", f"export {twice.split()[1]} is listed twice in the manifest"),
         ("proposer listed as a contract export without a theorem",
          f"export {promoted.split()[1]} has no contract theorem in the manifest"),
+        ("edited reference definition", f"reference constant {edited[1]} changed"),
+        ("reference constant missing from the record",
+         f"{unrecorded[0]} {unrecorded[1]} is now reference code of a behaviour statement but is not in"),
+        ("recorded constant outside every reference closure",
+         "Tamarin.NoSuchReferenceConstant is recorded in"),
+        ("reference closure of another size",
+         f"the reference of behaviour statement {resized[1]} changed"),
     ]:
         assert expected in output, f"standalone audit missed {label} ({expected!r}):\n{output}"
         print(f"standalone audit rejected {label}")
@@ -570,6 +611,90 @@ theorem Tamarin.AuditProbe.aboutDefinition :
         ("contract theorem that depends on a proposer through a definition",
          "proposer export tamarin_xor_branches (Tamarin.Executable.xorBranches) gives a contract "
          "statement its meaning through a definition of the specification closure"),
+    ]:
+        assert expected in output, f"standalone audit missed {label} ({expected!r}):\n{output}"
+        print(f"standalone audit rejected {label}")
+
+    # Behaviour statements: what may be called one, and what its reference may
+    # depend on. Each probe below is proved, so only the audit rejects it.
+    exports = "Tamarin.Executable.theoryMaudeUnify"
+    reference = "Tamarin.MaudeUnifyExport.Reference.run"
+    pinned = "Tamarin.theoryMaudeUnify_behaviour"
+    binders = "{poll : Unit → Bool} (quiet : poll () = false) (flags free ac ranks fuel ns es)"
+    compiled = compile_module("BehaviourInContract", contract_only + f"""
+namespace Tamarin.AuditProbe
+-- The fuel is fixed: the statement pins the export on part of its inputs only.
+theorem fixedFuel_behaviour {{poll : Unit → Bool}} (quiet : poll () = false) (flags free ac ranks ns es) :
+    {exports} poll flags free ac ranks 5 ns es = {reference} flags free ac ranks 5 ns es :=
+  {pinned} quiet flags free ac ranks 5 ns es
+-- A further hypothesis: the same.
+theorem restricted_behaviour {binders} (_small : es.size < 4) :
+    {exports} poll flags free ac ranks fuel ns es = {reference} flags free ac ranks fuel ns es :=
+  {pinned} quiet flags free ac ranks fuel ns es
+-- The only hypothesis is not that `poll` says go on.
+theorem unpolled_behaviour (flags free ac ranks fuel ns es) (_h : fuel = fuel) :
+    {exports} (fun _ => false) flags free ac ranks fuel ns es = {reference} flags free ac ranks fuel ns es :=
+  {pinned} rfl flags free ac ranks fuel ns es
+-- A helper that is neither specification nor named as reference code.
+def helper (flags free ac ranks fuel ns es) := {reference} flags free ac ranks fuel ns es
+theorem helper_behaviour {binders} :
+    {exports} poll flags free ac ranks fuel ns es = helper flags free ac ranks fuel ns es :=
+  {pinned} quiet flags free ac ranks fuel ns es
+-- The same helper on an argument of the reference.
+def same (x : UInt64) : UInt64 := x
+theorem viaHelper_behaviour {binders} :
+    {exports} poll flags free ac ranks fuel ns es = {reference} (same flags) free ac ranks fuel ns es :=
+  {pinned} quiet flags free ac ranks fuel ns es
+-- A reference that runs the export, whose body nothing pins.
+def Reference.viaExport (flags free ac ranks fuel ns es) :=
+  {exports} (fun _ => false) flags free ac ranks fuel ns es
+theorem viaExport_behaviour {binders} :
+    {exports} poll flags free ac ranks fuel ns es = Reference.viaExport flags free ac ranks fuel ns es :=
+  ({pinned} quiet flags free ac ranks fuel ns es).trans
+    ({pinned} rfl flags free ac ranks fuel ns es).symm
+-- A new reference: allowed, but its code is reference code to be recorded.
+def Reference.copy (flags free ac ranks fuel ns es) := {reference} flags free ac ranks fuel ns es
+theorem copy_behaviour {binders} :
+    {exports} poll flags free ac ranks fuel ns es = Reference.copy flags free ac ranks fuel ns es :=
+  {pinned} quiet flags free ac ranks fuel ns es
+-- An ordinary statement named as a behaviour statement, so that the definition
+-- it is stated with would be kept out of the specification manifest.
+def Hidden (flags : UInt64) : Prop := flags = flags
+theorem hidden_behaviour (flags : UInt64) : Hidden flags := rfl
+-- A behaviour statement not named as one is an ordinary statement: its
+-- reference becomes specification.
+theorem theoryMaudeUnify_unnamed {binders} :
+    {exports} poll flags free ac ranks fuel ns es = {reference} flags free ac ranks fuel ns es :=
+  {pinned} quiet flags free ac ranks fuel ns es
+end Tamarin.AuditProbe
+""")
+    assert compiled.returncode == 0, compiled.stdout + compiled.stderr
+    code, output = audit("--ci", "BehaviourInContract", "--root", "TamarinRuntime", "--root", "TamarinWire")
+    assert code != 0, output
+    shape = "does not have the shape `export … = ….Reference.… …`: "
+    for label, expected in [
+        ("behaviour statement on part of the inputs",
+         f"Tamarin.AuditProbe.fixedFuel_behaviour {shape}its left side does not apply {exports} "
+         "to exactly its binders"),
+        ("behaviour statement under a further hypothesis",
+         f"Tamarin.AuditProbe.restricted_behaviour {shape}it has more than one hypothesis"),
+        ("behaviour statement with another hypothesis",
+         f"Tamarin.AuditProbe.unpolled_behaviour {shape}it has a hypothesis other than"),
+        ("behaviour statement about a helper",
+         f"Tamarin.AuditProbe.helper_behaviour {shape}its right side Tamarin.AuditProbe.helper is not"),
+        ("behaviour statement with a helper on an argument",
+         f"Tamarin.AuditProbe.viaHelper_behaviour {shape}its right side does not apply {reference}"),
+        ("reference that runs the export",
+         "the reference Tamarin.AuditProbe.Reference.viaExport of behaviour statement "
+         f"Tamarin.AuditProbe.viaExport_behaviour depends on {exports}"),
+        ("new reference code not recorded",
+         "def Tamarin.AuditProbe.Reference.copy is now reference code of a behaviour statement"),
+        ("new behaviour statement not recorded",
+         "behaviour statement Tamarin.AuditProbe.copy_behaviour is not recorded"),
+        ("ordinary statement named as a behaviour statement",
+         f"Tamarin.AuditProbe.hidden_behaviour {shape}its conclusion is not an equation"),
+        ("behaviour statement not named as one",
+         f"the reference {reference} of behaviour statement {pinned} is a specification constant"),
     ]:
         assert expected in output, f"standalone audit missed {label} ({expected!r}):\n{output}"
         print(f"standalone audit rejected {label}")

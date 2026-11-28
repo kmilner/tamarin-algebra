@@ -68,10 +68,17 @@ of the theory statements and not contract. `theoryMaudeVariants` is the search
 `TheoryMaudeVariants.run` under the caller's `poll`; its statements below
 follow from what `Tamarin.TheoryMaudeVariantsContract` proves of that search.
 
-A statement here says what a reply means in terms of the decoded packet and
-the rewrite relation. No statement names a search, a classifier or a
+A correctness statement here says what a reply means in terms of the decoded packet and
+the rewrite relation. No such statement names a search, a classifier or a
 reference procedure, so declining is limited only where a semantic condition
-or a concrete packet does it. The remaining exports are proposers and carry
+or a concrete packet does it.
+
+A behaviour statement, a theorem named `…_behaviour`, says instead which
+reply an export gives: `export args = ….Reference.… args`, under at most the
+hypothesis that `poll` says go on. It pins every reply of the export to a
+frozen reference, whose code the standalone audit records in
+`BehaviourManifest.txt` apart from the specification. The audit enforces that
+shape; see `README.md`. The remaining exports are proposers and carry
 no contract. Their theorems, and the coverage statements that were stated
 through reference procedures, are in `TamarinProposers.lean`, which is not
 pinned.

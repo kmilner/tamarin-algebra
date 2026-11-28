@@ -1020,19 +1020,32 @@ def run (config : Config) : IO UInt32 := do
       unless closure.contains target do
         behaviourErrors := behaviourErrors.push s!"behaviour statement {name} pins {target}, \
           which no ordinary contract statement speaks about"
+      -- Reference code is not specification: an ordinary statement about the
+      -- reference would record its code in SpecManifest.txt instead.
+      if closure.contains head then
+        behaviourErrors := behaviourErrors.push s!"the reference {head} of behaviour statement \
+          {name} is a specification constant: an ordinary contract statement depends on it"
       let mut own : Std.HashSet Name := {}
       let mut unvisited := #[head]
       while !unvisited.isEmpty do
         let c := unvisited.back!
         unvisited := unvisited.pop
-        if own.contains c || closure.contains c then continue
+        if own.contains c then continue
+        -- An export or a type-only constant can be a specification constant
+        -- too; either way its body is pinned nowhere.
+        if exportSet.contains c || contractSet.contains c then
+          behaviourErrors := behaviourErrors.push s!"the reference {head} of behaviour statement \
+            {name} depends on {c}, whose body is not followed: an export or a type-only constant"
+        if closure.contains c then continue
         own := own.insert c
         let (fp, next) := (fingerprintOf context c).run memo
         memo := next
         reference := reference.insert c fp
-        if exportSet.contains c || contractSet.contains c then
+        if (env.find? c).any fun info =>
+            info.isPartial || info.isUnsafe || info matches .opaqueInfo .. then
           behaviourErrors := behaviourErrors.push s!"the reference {head} of behaviour statement \
-            {name} depends on {c}, whose body is not followed: an export or a type-only constant"
+            {name} depends on {c}, which is partial, unsafe or opaque: its value does not say \
+            what it computes"
         unvisited := unvisited ++ fp.references
       behaviours := behaviours.push (name, head, own.size)
   errors := errors ++ behaviourErrors
