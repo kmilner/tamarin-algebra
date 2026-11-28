@@ -1,0 +1,439 @@
+import Tamarin.TheoryMaudeVariants
+import Tamarin.MaudeVariantsReach
+import Tamarin.MaudeVariantsDescent
+
+/-!
+# The listed variants of the contract export reach and descend
+
+In the signature of the generator, the variants that `answer` lists, once its
+checks passed and one narrowing step does what `NarrowSpec` says, are a family
+closed by descent without the normality of its images (`Reach`) for the
+arguments of the query: each variant is the point whose images are its
+bindings (as any substitution that agrees with them on the query variables)
+and whose values are the arguments of its term, over the variables `base + k`
+of its slots.
+-/
+namespace Tamarin.TheoryMaudeVariants
+open Tamarin MaudeUnify MaudeVariants MaudeVariantsExport Rewriting MaudeVariantsReach ReferenceVariantFrontier
+
+variable {y : Syms}
+
+/-- The variable of slot `k` of a variant in a reply: `base + k`. -/
+def slotTerm (v : Variant y) (k : Nat) : Term (Sig y) := .var ⟨base + k, v.sortFn k⟩
+
+/-- The variable of the slot `8 * id + c` of a decoded row: `x<id>` of sort code `c`. -/
+def rawTerm (s : Nat) : Term (Sig y) := .var ⟨s / 8, (sortOfCode (s % 8)).getD .msg⟩
+
+/-- The query variable of binding `j`. -/
+def qvar (qsorts : Array SortId) (qnames : Array Nat) (order : Array Nat) (j : Nat) : Variable :=
+  ⟨qnames.getD (order.getD j 0) 0, qsorts.getD (order.getD j 0) .msg⟩
+
+/-- The values of a listed variant: the arguments of its term. -/
+def valuesOf (wrap n : Nat) (v : Variant y) (i : Fin n) : Term (Sig y) :=
+  Dag.eval (slotTerm v) (((components wrap n v.term).getD []).getD i.val (.var 0))
+
+/-! ### The fact wrapper as a term -/
+
+section Spine
+variable (w : Nat)
+
+/-- The list `cons(x₁, cons(x₂, … nil))` of the wrapper at `w`, as a term. -/
+def spineT : List (Term (Sig y)) → Term (Sig y)
+  | [] => .free (w + 2) fun i => ([] : List (Term (Sig y))).getD i.val Dag.dflt
+  | x :: xs => .free (w + 1) fun i => [x, spineT xs].getD i.val Dag.dflt
+
+/-- The fact wrapper at `w` of the terms `xs`. -/
+def wrapT (xs : List (Term (Sig y))) : Term (Sig y) :=
+  .free w fun i => [spineT w xs].getD i.val Dag.dflt
+
+/-- The list of the wrapper at `w`, as a dag. -/
+def spineD (cs : List (D y)) : D y := cs.foldr (fun a rest => .free (w + 1) [a, rest]) (.free (w + 2) [])
+
+/-- The fact wrapper at `w`, as a dag (`wrapArgs`). -/
+def wrapD (cs : List (D y)) : D y := .free w [spineD w cs]
+
+theorem eval_spineD (ρ : Nat → Term (Sig y)) : ∀ cs : List (D y),
+    Dag.eval ρ (spineD w cs) = spineT w (cs.map (Dag.eval ρ))
+  | [] => by simp [spineD, spineT, Dag.eval_free]
+  | c :: cs => by
+    show Dag.eval ρ (.free (w + 1) [c, spineD w cs]) = _
+    rw [Dag.eval_free]
+    simp only [List.map_cons, List.map_nil, eval_spineD ρ cs, spineT]
+
+theorem eval_wrapD (ρ : Nat → Term (Sig y)) (cs : List (D y)) :
+    Dag.eval ρ (wrapD w cs) = wrapT w (cs.map (Dag.eval ρ)) := by
+  simp only [wrapD, Dag.eval_free, List.map_cons, List.map_nil, eval_spineD, wrapT]
+
+end Spine
+
+/-! ### Lists related entry by entry -/
+
+theorem Both.comp {α β γ : Type} {R : α → β → Prop} {S : β → γ → Prop} {T : α → γ → Prop}
+    (hRS : ∀ a b c, R a b → S b c → T a c) : ∀ {xs ys zs}, Both R xs ys → Both S ys zs → Both T xs zs
+  | _, _, _, .nil, .nil => .nil
+  | _, _, _, .cons r h, .cons s k => .cons (hRS _ _ _ r s) (Both.comp hRS h k)
+
+theorem Both.imp {α β : Type} {R S : α → β → Prop} (hRS : ∀ a b, R a b → S a b) :
+    ∀ {xs ys}, Both R xs ys → Both S xs ys
+  | _, _, .nil => .nil
+  | _, _, .cons r h => .cons (hRS _ _ r) (Both.imp hRS h)
+
+theorem Both.refl' {α : Type} {R : α → α → Prop} (hR : ∀ a, R a a) : ∀ xs : List α, Both R xs xs
+  | [] => .nil
+  | _ :: xs => .cons (hR _) (Both.refl' hR xs)
+
+theorem Both.set {α β : Type} {R : α → β → Prop} {a : α} {b : β} (r : R a b) :
+    ∀ {xs ys} (j : Nat), Both R xs ys → Both R (xs.set j a) (ys.set j b)
+  | _, _, _, .nil => .nil
+  | _, _, 0, .cons _ h => .cons r h
+  | _, _, j + 1, .cons r' h => .cons r' (Both.set r j h)
+
+theorem Both.getD {R : Term (Sig y) → Term (Sig y) → Prop} (hR : R Dag.dflt Dag.dflt) :
+    ∀ {xs ys}, Both R xs ys → ∀ i, R (xs.getD i Dag.dflt) (ys.getD i Dag.dflt)
+  | _, _, .nil, _ => by simpa using hR
+  | _, _, .cons r _, 0 => by simpa using r
+  | _, _, .cons _ h, i + 1 => by simpa using Both.getD hR h i
+
+/-! ### Inversions at a free symbol -/
+
+theorem equivB_free_inv {s : Signature} {a b : Term s} (h : EquivB a b) :
+    (∀ f x, a = .free f x → ∃ x', b = .free f x' ∧ ∀ i, EquivB (x i) (x' i)) ∧
+    (∀ f x, b = .free f x → ∃ x', a = .free f x' ∧ ∀ i, EquivB (x' i) (x i)) := by
+  induction h with
+  | refl t => exact ⟨fun f x e => ⟨x, e, fun i => .refl _⟩, fun f x e => ⟨x, e, fun i => .refl _⟩⟩
+  | symm _ ih =>
+    exact ⟨fun f x e => let ⟨x', e', h⟩ := ih.2 f x e; ⟨x', e', fun i => (h i).symm⟩,
+      fun f x e => let ⟨x', e', h⟩ := ih.1 f x e; ⟨x', e', fun i => (h i).symm⟩⟩
+  | trans _ _ ih1 ih2 =>
+    exact ⟨fun f x e => let ⟨x1, e1, h1⟩ := ih1.1 f x e; let ⟨x2, e2, h2⟩ := ih2.1 f x1 e1
+        ⟨x2, e2, fun i => (h1 i).trans (h2 i)⟩,
+      fun f x e => let ⟨x1, e1, h1⟩ := ih2.2 f x e; let ⟨x2, e2, h2⟩ := ih1.2 f x1 e1
+        ⟨x2, e2, fun i => (h2 i).trans (h1 i)⟩⟩
+  | free f a b h _ =>
+    exact ⟨fun f' x e => (by cases e; exact ⟨b, rfl, h⟩), fun f' x e => (by cases e; exact ⟨a, rfl, h⟩)⟩
+  | comm_congr | ac_congr | comm_swap | ac_swap | ac_assoc =>
+    exact ⟨fun _ _ e => (by cases e), fun _ _ e => (by cases e)⟩
+
+theorem step_free_inv {s : Signature} {R : Root s} {f : s.FreeSym} {x : Fin (s.arity f) → Term s} {b : Term s}
+    (nr : ∀ b, ¬ R (.free f x) b) (h : Step R (.free f x) b) :
+    ∃ i u, Step R (x i) u ∧ b = .free f (fun j => if j = i then u else x j) := by
+  cases h with
+  | root r => exact absurd r (nr _)
+  | free _ _ i st => exact ⟨i, _, st, rfl⟩
+
+theorem fun_eq_getD {s : Signature} {n : Nat} (g : Fin n → Term s) (l : List (Term s)) (hl : l.length = n)
+    (h : ∀ i (hi : i < n), g ⟨i, hi⟩ = l[i]'(hl ▸ hi)) : g = fun i => l.getD i.val Dag.dflt := by
+  funext i
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hl ▸ i.isLt), Option.getD_some]
+  exact h i.val i.isLt
+
+section Inv
+variable {w : Nat} {R : Root (Sig y)}
+
+theorem equiv_spine_congr : ∀ {xs ys : List (Term (Sig y))}, Both EquivB xs ys →
+    EquivB (spineT w xs) (spineT w ys)
+  | _, _, .nil => .refl _
+  | _, _, .cons r h => by
+    rw [spineT, spineT]
+    exact .free _ _ _ fun i => Both.getD (.refl _) (.cons r (.cons (equiv_spine_congr h) .nil)) i.val
+
+theorem equiv_wrap_congr {xs ys : List (Term (Sig y))} (h : Both EquivB xs ys) :
+    EquivB (wrapT w xs) (wrapT w ys) := by
+  rw [wrapT, wrapT]
+  exact .free _ _ _ fun i => Both.getD (.refl _) (.cons (equiv_spine_congr h) .nil) i.val
+
+theorem equiv_spine (h0 : (Sig y).arity (w + 2) = 0) : ∀ (xs : List (Term (Sig y))),
+    (0 < xs.length → (Sig y).arity (w + 1) = 2) → ∀ {b}, EquivB (spineT w xs) b →
+    ∃ ys, b = spineT w ys ∧ Both EquivB xs ys
+  | [], _, b, h => by
+    simp only [spineT] at h
+    obtain ⟨x', rfl, _⟩ := (equivB_free_inv h).1 _ _ rfl
+    refine ⟨[], ?_, .nil⟩
+    rw [spineT]; congr 1
+    exact fun_eq_getD _ _ h0.symm (fun i hi => absurd hi (by omega))
+  | x :: xs, h2, b, h => by
+    have a2 := h2 (by simp)
+    simp only [spineT] at h
+    obtain ⟨x', rfl, hx⟩ := (equivB_free_inv h).1 _ _ rfl
+    have e0 := hx ⟨0, by omega⟩
+    have e1 := hx ⟨1, by omega⟩
+    simp only [List.getD_eq_getElem?_getD] at e0 e1
+    simp at e0 e1
+    obtain ⟨ys, hys, hb⟩ := equiv_spine h0 xs (fun _ => a2) e1
+    refine ⟨x' ⟨0, by omega⟩ :: ys, ?_, .cons e0 hb⟩
+    rw [spineT]; congr 1
+    refine fun_eq_getD _ _ a2.symm fun i hi => ?_
+    have : i = 0 ∨ i = 1 := by omega
+    rcases this with rfl | rfl
+    · rfl
+    · simpa using hys
+
+theorem equiv_wrap (h1 : (Sig y).arity w = 1) (h0 : (Sig y).arity (w + 2) = 0) (xs : List (Term (Sig y)))
+    (h2 : 0 < xs.length → (Sig y).arity (w + 1) = 2) {b} (h : EquivB (wrapT w xs) b) :
+    ∃ ys, b = wrapT w ys ∧ Both EquivB xs ys := by
+  simp only [wrapT] at h
+  obtain ⟨x', rfl, hx⟩ := (equivB_free_inv h).1 _ _ rfl
+  have e0 := hx ⟨0, by omega⟩
+  simp only [List.getD_eq_getElem?_getD] at e0
+  simp at e0
+  obtain ⟨ys, hys, hb⟩ := equiv_spine h0 xs h2 e0
+  refine ⟨ys, ?_, hb⟩
+  rw [wrapT]; congr 1
+  refine fun_eq_getD _ _ h1.symm fun k hk => ?_
+  have : k = 0 := by omega
+  subst this; simpa using hys
+
+theorem step_spine (nr : ∀ f x b, R (.free f x) b → f < w) (h0 : (Sig y).arity (w + 2) = 0) :
+    ∀ (xs : List (Term (Sig y))), (0 < xs.length → (Sig y).arity (w + 1) = 2) → ∀ {b}, Step R (spineT w xs) b →
+    ∃ j, ∃ hj : j < xs.length, ∃ u, Step R xs[j] u ∧ b = spineT w (xs.set j u)
+  | [], _, b, h => by
+    simp only [spineT] at h
+    obtain ⟨i, _, _, _⟩ := step_free_inv (fun b r => Nat.not_lt.mpr (Nat.le_add_right w 2) (nr _ _ _ r)) h
+    exact absurd i.isLt (by omega)
+  | x :: xs, h2, b, h => by
+    have a2 := h2 (by simp)
+    simp only [spineT] at h
+    obtain ⟨i, u, st, rfl⟩ := step_free_inv (fun b r => Nat.not_lt.mpr (Nat.le_add_right w 1) (nr _ _ _ r)) h
+    have hi := i.isLt
+    have : i.val = 0 ∨ i.val = 1 := by omega
+    rcases this with e | e
+    · refine ⟨0, by simp, u, by simpa [e] using st, ?_⟩
+      rw [List.set_cons_zero, spineT]; congr 1
+      refine fun_eq_getD _ _ a2.symm fun k hk => ?_
+      have : k = 0 ∨ k = 1 := by omega
+      rcases this with rfl | rfl
+      · simp [Fin.ext_iff, e]
+      · simp [Fin.ext_iff, e]
+    · have st' : Step R (spineT w xs) u := by simpa [e] using st
+      obtain ⟨j, hj, u', st'', rfl⟩ := step_spine nr h0 xs (fun _ => a2) st'
+      refine ⟨j + 1, by simp; omega, u', by simpa using st'', ?_⟩
+      rw [List.set_cons_succ, spineT]; congr 1
+      refine fun_eq_getD _ _ a2.symm fun k hk => ?_
+      have : k = 0 ∨ k = 1 := by omega
+      rcases this with rfl | rfl
+      · simp [Fin.ext_iff, e]
+      · simp [Fin.ext_iff, e]
+
+theorem step_wrap (nr : ∀ f x b, R (.free f x) b → f < w) (h1 : (Sig y).arity w = 1)
+    (h0 : (Sig y).arity (w + 2) = 0) (xs : List (Term (Sig y)))
+    (h2 : 0 < xs.length → (Sig y).arity (w + 1) = 2) {b} (h : Step R (wrapT w xs) b) :
+    ∃ j, ∃ hj : j < xs.length, ∃ u, Step R xs[j] u ∧ b = wrapT w (xs.set j u) := by
+  simp only [wrapT] at h
+  obtain ⟨i, u, st, rfl⟩ := step_free_inv (fun b r => Nat.lt_irrefl w (nr _ _ _ r)) h
+  have hi := i.isLt
+  have e : i.val = 0 := by omega
+  have st' : Step R (spineT w xs) u := by simpa [e] using st
+  obtain ⟨j, hj, u', st'', rfl⟩ := step_spine nr h0 xs h2 st'
+  refine ⟨j, hj, u', st'', ?_⟩
+  rw [wrapT]; congr 1
+  refine fun_eq_getD _ _ h1.symm fun k hk => ?_
+  have : k = 0 := by omega
+  subst this; simp [Fin.ext_iff, e]
+
+theorem stepModulo_wrap (nr : ∀ f x b, R (.free f x) b → f < w) (h1 : (Sig y).arity w = 1)
+    (h0 : (Sig y).arity (w + 2) = 0) (xs : List (Term (Sig y)))
+    (h2 : 0 < xs.length → (Sig y).arity (w + 1) = 2) {b} (h : StepModulo R (wrapT w xs) b) :
+    ∃ j, ∃ hj : j < xs.length, ∃ u, StepModulo R xs[j] u ∧
+      ∃ ys, b = wrapT w ys ∧ Both EquivB (xs.set j u) ys := by
+  obtain ⟨a', b', ea, st, eb⟩ := h
+  obtain ⟨xs', rfl, hx⟩ := equiv_wrap h1 h0 xs h2 ea
+  have hl := hx.length
+  obtain ⟨j, hj, u, st', rfl⟩ := step_wrap nr h1 h0 xs' (by rw [← hl]; exact h2) st
+  obtain ⟨ys, rfl, hy⟩ := equiv_wrap h1 h0 _ (by rw [List.length_set, ← hl]; exact h2) eb
+  refine ⟨j, hl ▸ hj, u, ⟨xs'[j], u, hx.get j _ hj, st', .refl _⟩, ys, rfl, ?_⟩
+  exact Both.comp (R := EquivB) (S := EquivB) (T := EquivB) (fun _ _ _ a b => EquivB.trans a b)
+    (Both.set (R := EquivB) (.refl u) j hx) hy
+
+theorem stepModulo_spine (nr : ∀ f x b, R (.free f x) b → f < w) (h0 : (Sig y).arity (w + 2) = 0)
+    (xs : List (Term (Sig y))) (h2 : 0 < xs.length → (Sig y).arity (w + 1) = 2) {b}
+    (h : StepModulo R (spineT w xs) b) :
+    ∃ j, ∃ hj : j < xs.length, ∃ u, StepModulo R xs[j] u ∧
+      ∃ ys, b = spineT w ys ∧ Both EquivB (xs.set j u) ys := by
+  obtain ⟨a', b', ea, st, eb⟩ := h
+  obtain ⟨xs', rfl, hx⟩ := equiv_spine h0 xs h2 ea
+  have hl := hx.length
+  obtain ⟨j, hj, u, st', rfl⟩ := step_spine nr h0 xs' (by rw [← hl]; exact h2) st
+  obtain ⟨ys, rfl, hy⟩ := equiv_spine h0 _ (by rw [List.length_set, ← hl]; exact h2) eb
+  refine ⟨j, hl ▸ hj, u, ⟨xs'[j], u, hx.get j _ hj, st', .refl _⟩, ys, rfl, ?_⟩
+  exact Both.comp (R := EquivB) (S := EquivB) (T := EquivB) (fun _ _ _ a b => EquivB.trans a b)
+    (Both.set (R := EquivB) (.refl u) j hx) hy
+
+private theorem both_step {xs ys : List (Term (Sig y))} {j : Nat} (hj : j < xs.length) {u : Term (Sig y)}
+    (st : StepModulo R xs[j] u) (h : Both EquivB (xs.set j u) ys) : Both (Reduces R) xs ys := by
+  have hs : Both (Reduces R) xs (xs.set j u) := by
+    have := Both.set (R := Reduces R) (.step st) j (Both.refl' (fun _ => .basis (.refl _)) xs)
+    rwa [List.set_getElem_self] at this
+  exact Both.comp (R := Reduces R) (S := EquivB) (T := Reduces R) (fun _ _ _ a b => Reduces.trans a (.basis b)) hs h
+
+/-- Reductions from the wrapper of `xs` reduce each of `xs`. -/
+theorem reduces_wrap_inv (nr : ∀ f x b, R (.free f x) b → f < w) (h1 : (Sig y).arity w = 1)
+    (h0 : (Sig y).arity (w + 2) = 0) {a b : Term (Sig y)} (h : Reduces R a b) :
+    (∀ xs, (0 < xs.length → (Sig y).arity (w + 1) = 2) → a = spineT w xs →
+      ∃ ys, b = spineT w ys ∧ Both (Reduces R) xs ys) ∧
+    (∀ xs, (0 < xs.length → (Sig y).arity (w + 1) = 2) → a = wrapT w xs →
+      ∃ ys, b = wrapT w ys ∧ Both (Reduces R) xs ys) := by
+  induction h with
+  | basis e =>
+    refine ⟨fun xs h2 ha => ?_, fun xs h2 ha => ?_⟩
+    · subst ha
+      obtain ⟨ys, rfl, hb⟩ := equiv_spine h0 xs h2 e
+      exact ⟨ys, rfl, Both.imp (fun _ _ => .basis) hb⟩
+    · subst ha
+      obtain ⟨ys, rfl, hb⟩ := equiv_wrap h1 h0 xs h2 e
+      exact ⟨ys, rfl, Both.imp (fun _ _ => .basis) hb⟩
+  | step st =>
+    refine ⟨fun xs h2 ha => ?_, fun xs h2 ha => ?_⟩
+    · subst ha
+      obtain ⟨j, hj, u, st', ys, rfl, hy⟩ := stepModulo_spine nr h0 xs h2 st
+      exact ⟨ys, rfl, both_step hj st' hy⟩
+    · subst ha
+      obtain ⟨j, hj, u, st', ys, rfl, hy⟩ := stepModulo_wrap nr h1 h0 xs h2 st
+      exact ⟨ys, rfl, both_step hj st' hy⟩
+  | trans _ _ ih1 ih2 =>
+    refine ⟨fun xs h2 ha => ?_, fun xs h2 ha => ?_⟩
+    · obtain ⟨ys, hb, hy⟩ := ih1.1 xs h2 ha
+      obtain ⟨zs, hc, hz⟩ := ih2.1 ys (by rw [← hy.length]; exact h2) hb
+      exact ⟨zs, hc, Both.comp (R := Reduces R) (S := Reduces R) (T := Reduces R) (fun _ _ _ a b => Reduces.trans a b) hy hz⟩
+    · obtain ⟨ys, hb, hy⟩ := ih1.2 xs h2 ha
+      obtain ⟨zs, hc, hz⟩ := ih2.2 ys (by rw [← hy.length]; exact h2) hb
+      exact ⟨zs, hc, Both.comp (R := Reduces R) (S := Reduces R) (T := Reduces R) (fun _ _ _ a b => Reduces.trans a b) hy hz⟩
+  | free f a b h ih =>
+    refine ⟨fun xs h2 ha => ?_, fun xs h2 ha => ?_⟩
+    · cases xs with
+      | nil =>
+        rw [spineT] at ha
+        cases ha
+        refine ⟨[], ?_, .nil⟩
+        rw [spineT]; congr 1
+        exact fun_eq_getD _ _ h0.symm (fun i hi => absurd hi (by omega))
+      | cons x xs =>
+        have a2 := h2 (by simp)
+        rw [spineT] at ha
+        cases ha
+        have r0 := h ⟨0, by omega⟩
+        simp at r0
+        obtain ⟨ys, hys, hy⟩ := (ih ⟨1, by omega⟩).1 xs (fun _ => a2) (by simp)
+        refine ⟨b ⟨0, by omega⟩ :: ys, ?_, .cons r0 hy⟩
+        rw [spineT]; congr 1
+        refine fun_eq_getD _ _ a2.symm fun i hi => ?_
+        have : i = 0 ∨ i = 1 := by omega
+        rcases this with rfl | rfl
+        · rfl
+        · simpa using hys
+    · rw [wrapT] at ha
+      cases ha
+      obtain ⟨ys, hys, hy⟩ := (ih ⟨0, by omega⟩).1 xs h2 (by simp)
+      refine ⟨ys, ?_, hy⟩
+      rw [wrapT]; congr 1
+      refine fun_eq_getD _ _ h1.symm fun k hk => ?_
+      have : k = 0 := by omega
+      subst this; simpa using hys
+  | comm | ac =>
+    refine ⟨fun xs _ ha => ?_, fun xs _ ha => ?_⟩
+    · cases xs <;> simp [spineT] at ha
+    · simp [wrapT] at ha
+
+theorem spineT_inj : ∀ {xs ys : List (Term (Sig y))}, (0 < xs.length → (Sig y).arity (w + 1) = 2) →
+    spineT w xs = spineT w ys → xs = ys
+  | [], [], _, _ => rfl
+  | [], _ :: _, _, e => by simp [spineT] at e
+  | _ :: _, [], _, e => by simp [spineT] at e
+  | x :: xs, z :: zs, h2, e => by
+    have a2 := h2 (by simp)
+    have a2' : (y.free.getD (w + 1) (#[], MS.msg)).1.size = 2 := a2
+    simp only [spineT, Term.free.injEq, heq_eq_eq, true_and] at e
+    have e0 := congrFun e ⟨0, by omega⟩
+    have e1 := congrFun e ⟨1, by omega⟩
+    simp at e0 e1
+    rw [e0, spineT_inj (fun _ => a2) e1]
+
+theorem wrapT_inj {xs ys : List (Term (Sig y))} (h1 : (Sig y).arity w = 1)
+    (h2 : 0 < xs.length → (Sig y).arity (w + 1) = 2) (e : wrapT w xs = wrapT w ys) : xs = ys := by
+  have h1' : (y.free.getD w (#[], MS.msg)).1.size = 1 := h1
+  simp only [wrapT, Term.free.injEq, heq_eq_eq, true_and] at e
+  have e0 := congrFun e ⟨0, by omega⟩
+  simp at e0
+  exact spineT_inj h2 e0
+
+/-- A step in one entry is a step of the wrapper. -/
+theorem step_spine_lift (h0 : (Sig y).arity (w + 2) = 0) : ∀ (xs : List (Term (Sig y))),
+    (0 < xs.length → (Sig y).arity (w + 1) = 2) → ∀ j (hj : j < xs.length) {u}, Step R xs[j] u →
+    Step R (spineT w xs) (spineT w (xs.set j u))
+  | [], _, j, hj, _, _ => absurd hj (by simp)
+  | x :: xs, h2, 0, _, u, st => by
+    have a2 := h2 (by simp)
+    rw [List.set_cons_zero, spineT, spineT]
+    have p0 : 0 < (Sig y).arity (w + 1) := by omega
+    have := Step.free (root := R) (w + 1) (fun i => [x, spineT w xs].getD i.val Dag.dflt) ⟨0, p0⟩
+      (u := u) (by simpa using st)
+    rw [fun_eq_getD (fun j : Fin ((Sig y).arity (w + 1)) =>
+      if j = ⟨0, p0⟩ then u else [x, spineT w xs].getD j.val Dag.dflt) [u, spineT w xs] a2.symm
+      fun k hk => ?_] at this
+    · exact this
+    have : k = 0 ∨ k = 1 := by omega
+    rcases this with rfl | rfl
+    · simp
+    · simp [Fin.ext_iff]
+  | x :: xs, h2, j + 1, hj, u, st => by
+    have a2 := h2 (by simp)
+    rw [List.set_cons_succ, spineT, spineT]
+    have p1 : 1 < (Sig y).arity (w + 1) := by omega
+    have := Step.free (root := R) (w + 1) (fun i => [x, spineT w xs].getD i.val Dag.dflt) ⟨1, p1⟩
+      (u := spineT w (xs.set j u))
+      (by simpa using step_spine_lift h0 xs (fun _ => a2) j (by simpa using hj) (by simpa using st))
+    rw [fun_eq_getD (fun k : Fin ((Sig y).arity (w + 1)) =>
+      if k = ⟨1, p1⟩ then spineT w (xs.set j u) else [x, spineT w xs].getD k.val Dag.dflt)
+      [x, spineT w (xs.set j u)] a2.symm fun k hk => ?_] at this
+    · exact this
+    have : k = 0 ∨ k = 1 := by omega
+    rcases this with rfl | rfl
+    · simp [Fin.ext_iff]
+    · simp
+
+theorem stepModulo_wrap_lift (h1 : (Sig y).arity w = 1) (h0 : (Sig y).arity (w + 2) = 0)
+    (xs : List (Term (Sig y))) (h2 : 0 < xs.length → (Sig y).arity (w + 1) = 2) (j : Nat)
+    (hj : j < xs.length) {u} (st : StepModulo R xs[j] u) :
+    StepModulo R (wrapT w xs) (wrapT w (xs.set j u)) := by
+  obtain ⟨a', b', ea, st', eb⟩ := st
+  have hl : j < (xs.set j a').length := by simpa using hj
+  have inner := step_spine_lift (R := R) h0 (xs.set j a') (by simpa using h2) j hl
+    (u := b') (by simpa using st')
+  rw [List.set_set] at inner
+  refine ⟨wrapT w (xs.set j a'), wrapT w (xs.set j b'), ?_, ?_, ?_⟩
+  · apply equiv_wrap_congr
+    have := Both.set (R := EquivB) ea j (Both.refl' (fun _ => .refl _) xs)
+    rwa [List.set_getElem_self] at this
+  · rw [wrapT, wrapT]
+    have p0 : 0 < (Sig y).arity w := by omega
+    have := Step.free (root := R) w (fun i => [spineT w (xs.set j a')].getD i.val Dag.dflt) ⟨0, p0⟩
+      (u := spineT w (xs.set j b')) (by simpa using inner)
+    rw [fun_eq_getD (fun k : Fin ((Sig y).arity w) =>
+      if k = ⟨0, p0⟩ then spineT w (xs.set j b') else [spineT w (xs.set j a')].getD k.val Dag.dflt)
+      [spineT w (xs.set j b')] h1.symm fun k hk => ?_] at this
+    · exact this
+    have : k = 0 := by omega
+    subst this; simp
+  · apply equiv_wrap_congr
+    exact Both.set eb j (Both.refl' (fun _ => .refl _) xs)
+
+end Inv
+
+theorem gen_reach [Interrupt] (narrowS : NarrowSpec) {lay : Layout} {th : Theory lay.syms} (g : th.Good)
+    (coh : NarrowCoherent th) (indexed : ∀ e ∈ th.eqs, ∃ k, topKey e.lhs = some k ∧ e ∈ th.at (some k))
+    (inert : ∀ e ∈ th.eqs, ∀ f, topKey e.lhs = some (0, f) → f < lay.wrap)
+    {args : List (D lay.syms)} (argsOk : ∀ a ∈ args, cleanD lay a = true ∧ a.Wf ∧ ∀ s ∈ a.vars, s % 8 ≤ 4)
+    {qn : D lay.syms} {qsorts : Array SortId} {qnames : Array Nat}
+    (hnum : numbered lay [wrapArgs lay args] = ([qn], qsorts, qnames))
+    {fuel : Nat} {out : Array (Variant lay.syms)} {order : Array Nat} {st : SearchSt lay.syms}
+    (hs : search th fuel fuel qsorts qnames qn = some (out, order, st))
+    (narrowed : (st.folder.all fun e => e.expanded && e.listed) = true)
+    (orphans : (st.orphans.all fun o => st.folder.any fun e => e.tup.subsumesChecked th.vr o) = true)
+    (fit : out.all (fits lay th fuel args.length qsorts order (rootInput th qsorts qnames qn order)) = true)
+    (σ : Fin out.size → Substitution (Sig lay.syms))
+    (agree : ∀ (i : Fin out.size) (j : Nat) (hj : j < out[i].subst.size),
+      EquivB ((σ i).image (qvar qsorts qnames order j)) (Dag.eval (slotTerm out[i]) out[i].subst[j])) :
+    Reach th.rules (fun i : Fin args.length => Dag.eval rawTerm args[i])
+      (List.ofFn fun i : Fin out.size => (⟨σ i, valuesOf lay.wrap args.length out[i]⟩ : Point _ _)) := by
+  sorry
+
+end Tamarin.TheoryMaudeVariants
