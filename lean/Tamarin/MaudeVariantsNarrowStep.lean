@@ -24,7 +24,7 @@ theorem cacheOk_empty (th : Theory y) : CacheOk th {} :=
   ⟨memoOk_empty th, fun key answers h => by simp at h⟩
 
 /-- A unifier of a later filter covers `u`. -/
-def Covered (th : Theory y) (filter : Array (Unifier y)) (u : Unifier y) : Prop :=
+def Covered (filter : Array (Unifier y)) (u : Unifier y) : Prop :=
   ∃ w ∈ filter.toList, w.tup.Inst u.tup
 
 theorem subsumes_sound {th : Theory y} (g : th.Good) {a b : Unifier y} (h : a.subsumes th b = true) :
@@ -47,7 +47,7 @@ theorem offer_mem {th : Theory y} {F : Array (Unifier y)} {u w : Unifier y} (h :
       exact h
 
 theorem offer_self {th : Theory y} (g : th.Good) (F : Array (Unifier y)) (u : Unifier y) :
-    Covered th (offer th F u) u := by
+    Covered (offer th F u) u := by
   unfold offer
   split
   · next h =>
@@ -58,7 +58,7 @@ theorem offer_self {th : Theory y} (g : th.Good) (F : Array (Unifier y)) (u : Un
     · exact ⟨u, by simp, Tuple.Inst.refl _⟩
 
 theorem offer_keep {th : Theory y} (g : th.Good) {F : Array (Unifier y)} (u : Unifier y) {v : Unifier y}
-    (h : Covered th F v) : Covered th (offer th F u) v := by
+    (h : Covered F v) : Covered (offer th F u) v := by
   obtain ⟨w, hw, inst⟩ := h
   unfold offer
   split
@@ -80,8 +80,8 @@ theorem fold_offer {th : Theory y} (g : th.Good) (site : Site y) (e : Eqn y) :
       let F' := answers.foldl (fun filter a => Interrupt.guard filter fun _ =>
         if a.dropped then filter else offer th filter (site.unifier e a)) F
       (∀ w ∈ F'.toList, w ∈ F.toList ∨ ∃ a ∈ answers, a.dropped = false ∧ w = site.unifier e a) ∧
-      (∀ v, Covered th F v → Covered th F' v) ∧
-      (∀ a ∈ answers, a.dropped = false → Covered th F' (site.unifier e a))
+      (∀ v, Covered F v → Covered F' v) ∧
+      (∀ a ∈ answers, a.dropped = false → Covered F' (site.unifier e a))
   | [], F => ⟨fun w h => .inl h, fun _ h => h, fun _ h => absurd h List.not_mem_nil⟩
   | a :: as, F => by
     obtain ⟨m1, c1, s1⟩ := fold_offer g site e as (if a.dropped then F else offer th F (site.unifier e a))
@@ -102,5 +102,51 @@ theorem fold_offer {th : Theory y} (g : th.Good) (site : Site y) (e : Eqn y) :
         rw [hd]
         exact offer_self g F _
       · exact s1 b hb hd
+
+
+/-- The filter after the answers of `e` at `site`. -/
+def offerAll (th : Theory y) (site : Site y) (e : Eqn y) (answers : Array (CAnswer y)) (F : Array (Unifier y)) :
+    Array (Unifier y) :=
+  answers.toList.foldl (fun filter a => Interrupt.guard filter fun _ =>
+    if a.dropped then filter else offer th filter (site.unifier e a)) F
+
+theorem offerAt_spec {th : Theory y} (g : th.Good)
+    (inj : ∀ e ∈ th.eqs, ∀ e' ∈ th.eqs, e.idx = e'.idx → e = e')
+    (fits : ∀ e ∈ th.eqs, ∀ j ∈ e.lhs.vars, j < e.sorts.size) {fuel : Nat} {site : Site y} {e : Eqn y}
+    (he : e ∈ th.eqs) {st st' : Step y} (hc : CacheOk th st.cache) (h : offerAt th fuel site e st = some st') :
+    CacheOk th st'.cache ∧ ∃ answers : Array (CAnswer y),
+      (site.node.Wf → (∀ j ∈ site.node.vars, j < site.csorts.size) → CSpec th e site.node site.csorts answers) ∧
+      st'.filter = offerAll th site e answers st.filter := by
+  unfold offerAt at h
+  dsimp only at h
+  split at h
+  · next answers hget =>
+    simp only [Option.map_some, Option.some.injEq] at h
+    subst h
+    refine ⟨hc, answers, fun wf fit => hc.2 _ answers (by rw [← Std.HashMap.get?_eq_getElem?]; exact hget) e he rfl wf fit, ?_⟩
+    simp only [offerAll, ← Array.foldl_toList]
+    rfl
+  · next hget =>
+    obtain ⟨⟨answers1, cache'⟩, hfound, he'⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨⟨answers, memo'⟩, hcan, hf⟩ := Option.map_eq_some_iff.mp hfound
+    simp only [Prod.mk.injEq] at hf
+    obtain ⟨rfl, rfl⟩ := hf
+    subst he'
+    refine ⟨⟨canonical_memo g hc.1 hcan, fun key ans hk e' he'' hidx wf fit => ?_⟩, answers,
+      fun wf fit => (canonical_spec g he (fits e he) wf fit hc.1 hcan).2, ?_⟩
+    · simp only at hk
+      rw [Std.HashMap.getElem?_insert] at hk
+      split at hk
+      · next hkey =>
+        have hkey := eq_of_beq hkey
+        subst hkey
+        simp only [Option.some.injEq] at hk
+        subst hk
+        have : e' = e := inj e' he'' e he hidx
+        subst this
+        exact (canonical_spec g he (fits e' he) wf fit hc.1 hcan).2
+      · exact hc.2 key ans hk e' he'' hidx wf fit
+    · simp only [offerAll, ← Array.foldl_toList]
+      rfl
 
 end Tamarin.MaudeVariants
