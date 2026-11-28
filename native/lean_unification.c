@@ -4,7 +4,7 @@
 
 /* Two classes of Lean export are wrapped here (lean/ExportManifest.txt). The reply of a contract
  * export is specified by theorems and may be used as the answer: unpack_conjunction,
- * name_unifiers and the nine theory_* exports over the theory of a Tamarin file. Every other
+ * name_unifiers and the ten theory_* exports over the theory of a Tamarin file. Every other
  * export, checked_variants, general_variants, fold_variants and maude_variants included, is a
  * proposer with no
  * contract: its output may only go into a proposed family of variants that
@@ -617,6 +617,35 @@ void *tamarin_lean_theory_variant_check(uint64_t flags, whole_word_slice free, u
                         atom_array(free.data, free.size), ac, word_rows(rows, count),
                         atom_array(rules.data, rules.size), word_rows(extra, added),
                         atom_array(roots.data, roots.size), word_rows(family, members), fuel, work));
+}
+
+extern lean_object *tamarin_theory_maude_variants(lean_object *, uint64_t, lean_object *, uint64_t,
+                                                  lean_object *, lean_object *, lean_object *,
+                                                  lean_object *, lean_object *, uint64_t,
+                                                  lean_object *, lean_object *);
+
+/* Maude's variants of the observations of tamarin_lean_theory_variant_check
+   (lean/Tamarin/TheoryMaudeVariants.lean): the table words and observations of that call, the
+   rank rows of tamarin_lean_maude_variants and its fuel, and the equations of the Maude module as
+   the rows of tamarin_lean_maude_variants (module) with the left and right side of each equation
+   in module order (sides). {1, n}, then n rows that extend extra, then one family row per variant
+   in Maude's order, as the family of tamarin_lean_theory_variant_check; a variant's variable k
+   has the identifier 2^63 + k. {3} when the search gave up or a check of it failed; {0} for
+   arguments that are no signature or observations that do not decode. NULL when the call was
+   interrupted: see interrupt_watch. */
+void *tamarin_lean_theory_maude_variants(uint64_t flags, whole_word_slice free, uint64_t ac,
+                                         const whole_word_slice *rows, size_t count,
+                                         whole_word_slice rules, const whole_word_slice *extra,
+                                         size_t added, whole_word_slice roots,
+                                         const whole_word_slice *ranks, size_t rank_count,
+                                         uint64_t fuel, const whole_word_slice *module,
+                                         size_t module_count, whole_word_slice sides,
+                                         interrupt_watch *watch) {
+    return watched_rows(watch, tamarin_theory_maude_variants(watch_closure(watch), flags,
+                        atom_array(free.data, free.size), ac, word_rows(rows, count),
+                        atom_array(rules.data, rules.size), word_rows(extra, added),
+                        atom_array(roots.data, roots.size), word_rows(ranks, rank_count), fuel,
+                        word_rows(module, module_count), atom_array(sides.data, sides.size)));
 }
 
 extern lean_object *tamarin_general_variants(lean_object *, lean_object *, lean_object *, lean_object *, uint64_t);
