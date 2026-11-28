@@ -219,6 +219,16 @@ structure Variant (y : Syms) where
 
 def Variant.sortFn (v : Variant y) : Nat → SortId := fun i => v.sorts.getD i .msg
 
+/-- Whether every variable of the variant is below its number of sorts. -/
+def Variant.below (v : Variant y) : Bool :=
+  v.term.allVars (· < v.sorts.size) && v.subst.all (·.allVars (· < v.sorts.size))
+
+/-- What the contract export checks of a new variant (`Theory.checked`): its
+variables below its number of sorts, its term and bindings well formed, and
+every variable of its term in one of its bindings. -/
+def Variant.ok (v : Variant y) : Bool :=
+  v.below && wfD v.term && v.subst.all wfD && v.term.allVars fun j => v.subst.any fun d => d.vars.contains j
+
 /-- The children of a position: the arguments of a free or C node, the
 distinct arguments of an AC node, each with its index (into the runs for an
 AC node). The path is kept reversed. -/
@@ -646,6 +656,12 @@ def Site.of (fr : Frame y) (path : List Nat) (node : D y) : Site y :=
   { path, cs, ranks, csorts, node, hash := mixHash (mixHash (hashD node) (Hashable.hash ranks)) (Hashable.hash csorts),
     em := Embedding.of fr cs }
 
+/-- Whether the variables of the site are those of the subterm, each once:
+checked by the contract export (`Theory.checked`). -/
+def Site.covers (site : Site y) (node : D y) : Bool :=
+  let vs := dfsVars #[] node
+  site.cs.size == vs.size && vs.all site.cs.contains
+
 /-- The unifiers of the equation `e` at a position of the variant, those
 that bind a variable of the term to a reducible term dropped, offered in
 order to the filter. `none` when the unifier gave up. -/
@@ -674,6 +690,7 @@ def collect (th : Theory y) (fuel : Nat) (fr : Frame y) : List (List Nat × D y)
     let eqs := th.at (topKey node)
     if eqs.isEmpty then collect th fuel fr rest st else
     let site := Site.of fr path.reverse node
+    if th.checked && !site.covers node then none else
     let step := eqs.foldl (fun acc e => acc.bind fun st =>
       Interrupt.guard none fun _ => offerAt th fuel site e st) (some st)
     step.bind (collect th fuel fr rest)
@@ -699,14 +716,16 @@ def child (th : Theory y) (fuel : Nat) (fr : Frame y) (u : Unifier y) : Option (
   let bad := fun k => match images.getD (fr.tvIdx.getD k 0) none with
     | some i => counts.getD i 0 != 1
     | none => true
-  (rebuildNf th vsN θ bad fuel fr.v.term u.path repl).map fun t =>
-    some { subst := newSubst, term := t, sorts }
+  (rebuildNf th vsN θ bad fuel fr.v.term u.path repl).bind fun t =>
+    let w : Variant y := { subst := newSubst, term := t, sorts }
+    if th.checked && !w.ok then none else some (some w)
 
 /-- One narrowing step of `v`: the new variants in Maude's order, and the
 canonical answers of the search so far. `none` when the unifier or a
 reduction gave up. -/
 def narrow (th : Theory y) (fuel : Nat) (cache : UCache y) (v : Variant y) :
-    Option (Array (Variant y) × UCache y) := do
+    Option (Array (Variant y) × UCache y) :=
+  if th.checked && !v.below then none else do
   let fr := Frame.of v
   let st ← collect th fuel fr (positions v.term).toList { filter := #[], cache }
   let out ← st.filter.foldlM (fun out u => (child th fuel fr u).map fun c => match c with
