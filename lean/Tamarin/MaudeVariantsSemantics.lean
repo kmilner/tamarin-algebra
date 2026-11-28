@@ -603,4 +603,145 @@ theorem Tuple.subsumesChecked_sound [Interrupt] (hy : y.Sorted) {r : Ranks (Sig 
     exact ⟨_, sorted, each⟩
   · cases h
 
+/-! ### The equations and their rewrite steps -/
+
+/-- Slot `i` as the variable `⟨i, vs i⟩`. -/
+def slotVar (vs : Nat → SortId) (i : Nat) : Term (Sig y) := .var ⟨i, vs i⟩
+
+/-- The sorts of an equation's slots. -/
+def Eqn.vs (e : Eqn y) (i : Nat) : SortId := e.sorts.getD i .msg
+
+/-- An equation as a rewrite rule over the variables `⟨i, e.vs i⟩`. -/
+def Eqn.rule (e : Eqn y) : Equation (Sig y) := ⟨Dag.eval (slotVar e.vs) e.lhs, Dag.eval (slotVar e.vs) e.rhs⟩
+
+/-- The rewrite rules of the theory. -/
+def Theory.rules (th : Theory y) : List (Equation (Sig y)) := th.eqs.toList.map Eqn.rule
+
+/-- What the proofs ask of an equation: well-formed sides, and the slots of
+the right side among those of the left. -/
+structure Eqn.Good (e : Eqn y) : Prop where
+  lhs : e.lhs.Wf
+  rhs : e.rhs.Wf
+  bound : ∀ j ∈ e.rhs.vars, j ∈ e.lhs.vars
+
+/-- The theories the proofs speak of: the answers of the matcher are checked,
+the equations are good, the equations of a top symbol are among the
+equations, and the sorts of the symbols respect the sort structure. -/
+structure Theory.Good (th : Theory y) : Prop where
+  checked : th.checked = true
+  eqs : ∀ e ∈ th.eqs, e.Good
+  at_mem : ∀ k, ∀ e ∈ th.at k, e ∈ th.eqs
+  sorted : y.Sorted
+
+/-- The substitution that gives the variable `⟨j, vs j⟩` of each listed slot `j`
+the value `κ j`. -/
+def slotSubst (vs : Nat → SortId) (κ : Nat → Term (Sig y)) (hκ : ∀ j, HasSort (κ j) (vs j))
+    (slots : List Nat) : Substitution (Sig y) where
+  image v := if v ∈ slots.map (fun j => (⟨j, vs j⟩ : Variable)) then κ v.id else .var v
+  support := slots.map fun j => (⟨j, vs j⟩ : Variable)
+  outside v h := by simp only [h, ite_false]
+  sorted v := by
+    split
+    · next h =>
+      obtain ⟨j, _, rfl⟩ := List.mem_map.mp h
+      exact hκ j
+    · exact .var v
+
+theorem slotSubst_eval {vs : Nat → SortId} {κ : Nat → Term (Sig y)} {hκ : ∀ j, HasSort (κ j) (vs j)}
+    {slots : List Nat} {d : D y} (hd : d.Wf) (within : ∀ j ∈ d.vars, j ∈ slots) :
+    (Dag.eval (slotVar vs) d).subst (slotSubst vs κ hκ slots).image = Dag.eval κ d := by
+  rw [Dag.eval_subst _ _ d hd]
+  apply Dag.eval_congr
+  intro j hj
+  simp only [slotVar, Term.subst, slotSubst, List.mem_map.mpr ⟨j, within j hj, rfl⟩, ite_true]
+
+/-- An instance of a good equation of the theory by a valuation of its slots
+that respects their sorts is a root rewrite step. -/
+theorem eqn_root {th : Theory y} {e : Eqn y} (he : e ∈ th.eqs) (good : e.Good) {κ : Nat → Term (Sig y)}
+    (hκ : ∀ j, HasSort (κ j) (e.vs j)) :
+    ruleRoot th.rules (Dag.eval κ e.lhs) (Dag.eval κ e.rhs) := by
+  refine ⟨e.rule, List.mem_map_of_mem (by simpa using he), slotSubst e.vs κ hκ (e.lhs.vars ++ e.rhs.vars), ?_, ?_⟩
+  · exact (slotSubst_eval good.lhs fun j hj => List.mem_append_left _ hj).symm
+  · exact (slotSubst_eval good.rhs fun j hj => List.mem_append_right _ hj).symm
+
+/-- The instance of a left side that a match at the top found. -/
+def topRes (e : Eqn y) (σ : Sb y) (rest : List (D y)) (t : D y) : D y :=
+  match rest, t with
+  | [], _ => instOf σ e.rhs
+  | _ :: _, .ac f _ => .ac f (instOf σ e.rhs :: rest)
+  | _, _ => instOf σ e.rhs
+
+/-- A checked match at the top of `t` is a rewrite step of the theory, to the
+instance of the right side with the arguments left over. -/
+theorem top_step {th : Theory y} (g : th.Good) {e : Eqn y} (he : e ∈ th.eqs) {vs : Nat → SortId}
+    {σ : Sb y} {rest : List (D y)} {t : D y} (h : topIs th vs e σ rest t = true)
+    {ρ : Nat → Term (Sig y)} (hρ : ∀ j, HasSort (ρ j) (vs j)) :
+    StepModulo (ruleRoot th.rules) (Dag.eval ρ t) (Dag.eval ρ (topRes e σ rest t)) := by
+  have good := g.eqs e he
+  unfold topIs at h
+  simp only [Bool.and_eq_true, Bool.or_eq_true] at h
+  obtain ⟨fit, same⟩ := h
+  rw [Dag.allVars_eq, List.all_eq_true] at fit
+  have bound (j) (hj : j ∈ e.lhs.vars) : ∃ b, σ.getD j none = some b ∧ fitsW (e.mc vs) j b = true := by
+    have := fit j hj
+    split at this
+    · next b hb => exact ⟨b, hb, this⟩
+    · cases this
+  let κ := fun j => if j ∈ e.lhs.vars then σ.val ρ e.vs j else .var ⟨j, e.vs j⟩
+  have hκ (j) : HasSort (κ j) (e.vs j) := by
+    simp only [κ]
+    split
+    · next hj =>
+      obtain ⟨b, hb, hf⟩ := bound j hj
+      obtain ⟨T, hT, sub⟩ := MS.le_ofSort hf
+      simp only [Sb.val, hb]
+      exact .widen (msortW_sound g.sorted hρ b T hT) sub
+    · exact .var _
+  have inst (d : D y) (within : ∀ j ∈ d.vars, j ∈ e.lhs.vars) :
+      Dag.eval ρ (instOf σ d) = Dag.eval κ d := by
+    rw [instOf, eval_subst]
+    apply Dag.eval_congr
+    intro j hj
+    obtain ⟨b, hb, _⟩ := bound j (within j hj)
+    simp only [κ, within j hj, ite_true, Sb.val, hb, Option.getD_some]
+  have lhs := inst e.lhs fun _ h => h
+  have rhs := inst e.rhs good.bound
+  have root := eqn_root he good hκ
+  have matched : EquivB (Dag.eval ρ (topInst e σ rest t)) (Dag.eval ρ t) := by
+    rcases same with eq | eq
+    · rw [(Dag.beq_iff _ t).mp eq]; exact .refl _
+    · have e2 := (Dag.beq_iff _ t).mp eq
+      exact (eval_norm _ _ ρ _).symm.trans (by rw [e2]; exact .refl _)
+  have plain (hi : topInst e σ rest t = instOf σ e.lhs) (hr : topRes e σ rest t = instOf σ e.rhs) :
+      StepModulo (ruleRoot th.rules) (Dag.eval ρ t) (Dag.eval ρ (topRes e σ rest t)) := by
+    rw [hi, lhs] at matched
+    rw [hr, rhs]
+    exact ⟨_, _, matched.symm, .root root, .refl _⟩
+  cases rest with
+  | nil => exact plain rfl rfl
+  | cons r rs =>
+    cases t with
+    | ac f ts =>
+      have hi : topInst e σ (r :: rs) (.ac f ts) = .ac f (instOf σ e.lhs :: r :: rs) := rfl
+      have hr : topRes e σ (r :: rs) (.ac f ts) = .ac f (instOf σ e.rhs :: r :: rs) := rfl
+      rw [hi, Dag.eval_ac, List.map_cons, Dag.product_cons _ (by simp), lhs] at matched
+      rw [hr, Dag.eval_ac ρ f (instOf σ e.rhs :: r :: rs), List.map_cons, Dag.product_cons _ (by simp), rhs]
+      exact ⟨_, _, matched.symm, .ac_left f _ (.root root), .refl _⟩
+    | var => exact plain rfl rfl
+    | atom => exact plain rfl rfl
+    | free => exact plain rfl rfl
+    | comm => exact plain rfl rfl
+
+theorem rewriteTop_sound {th : Theory y} (g : th.Good) {vs : Nat → SortId} {t u : D y}
+    (h : rewriteTop th vs t = some u) {ρ : Nat → Term (Sig y)} (hρ : ∀ j, HasSort (ρ j) (vs j)) :
+    StepModulo (ruleRoot th.rules) (Dag.eval ρ t) (Dag.eval ρ u) := by
+  unfold rewriteTop at h
+  obtain ⟨e, he, found⟩ := Array.exists_of_findSome?_eq_some h
+  obtain ⟨⟨σ, rest⟩, hm, rfl⟩ := Option.map_eq_some_iff.mp found
+  obtain ⟨_, hc⟩ := Option.filter_eq_some_iff.mp hm
+  simp only [checkTop, g.checked, Bool.not_true, Bool.false_or] at hc
+  obtain ⟨a, b, ha, hs, hb⟩ := top_step g (g.at_mem _ e he) hc hρ
+  refine ⟨a, b, ha, hs, hb.trans ?_⟩
+  exact (eval_norm _ _ ρ _).symm
+
 end Tamarin.MaudeVariants

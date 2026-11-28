@@ -159,6 +159,19 @@ def reducible (th : Theory y) (vs : Nat → SortId) : D y → Bool
   | .comm f a b => reducible th vs a || reducible th vs b || reducibleTop th vs (.comm f a b)
   | .ac f args => args.attach.any (fun ⟨d, _⟩ => reducible th vs d) || reducibleTop th vs (.ac f args)
 
+/-- Whether free nodes have their arity and AC nodes at least two arguments. -/
+def wfD : D y → Bool
+  | .var _ => true
+  | .atom _ => true
+  | .free f args =>
+    args.length == (y.free.getD f (#[], .msg)).1.size && args.attach.all fun ⟨d, _⟩ => wfD d
+  | .comm _ a b => wfD a && wfD b
+  | .ac _ args => 2 ≤ args.length && args.attach.all fun ⟨d, _⟩ => wfD d
+
+/-- `reducible`, and, when the theory checks, the dag well formed. -/
+def reducibleC (th : Theory y) (vs : Nat → SortId) (t : D y) : Bool :=
+  reducible th vs t && (!th.checked || wfD t)
+
 /-- One rewrite at the top with the first equation (in module order) whose
 left side matches, the match checked (`checkTop`), the result normalised. -/
 def rewriteTop (th : Theory y) (vs : Nat → SortId) (t : D y) : Option (D y) :=
@@ -529,7 +542,7 @@ def reducibleMemo [Interrupt] (th : Theory y) (vs : Nat → SortId) (t : D y)
     let key : RKey y := { node := rename (slotOf.getD · 0) t, sorts := order.map vs }
     match memo.get? key with
     | some r => (r, memo)
-    | none => let r := reducible th vs t; (r, memo.insert key r)
+    | none => let r := reducibleC th vs t; (r, memo.insert key r)
 
 /-- The answers of the canonical problem of `e` at the subterm `node'` (over
 the slots `ne + i`, with name ranks `ranks` and sorts `csorts`). `none` when
@@ -674,7 +687,7 @@ def child (th : Theory y) (fuel : Nat) (fr : Frame y) (u : Unifier y) : Option (
   let soN := fun j => sorts[j]?
   let θ := fun k => tImgs.getD (fr.tvIdx.getD k 0) (.var 0)
   let newSubst := fr.v.subst.map fun d => norm th.rt.vranks soN (subst θ d)
-  if newSubst.any (reducible th vsN) then some none else
+  if newSubst.any (reducibleC th vsN) then some none else
   let repl := subst (fun j => eImgs.getD j (.var 0)) u.rhs
   -- the variables of the variant that the unifier does not rename injectively
   let images : Array (Option Nat) := fr.tv.map fun k => match θ k with
