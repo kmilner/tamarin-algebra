@@ -171,6 +171,7 @@ def answer (sig : Theory.Signature) (p : Theory.Packet) (extra : Array (Array UI
   guard (out.all fun v => v.sorts.size < idLimit)
   let (more, family) ← encode lay.wrap qsorts qnames order extra.size out
   let whole := extra ++ more
+  guard (p.ns.size + whole.size < UInt64.size)
   let ⟨_, rs, q', members⟩ ← SessionVariantCheckWire.input p.ds p.ns p.es (Theory.moveRows p.ns.size whole)
     (roots.map (Theory.place p.ns.size whole.size)) (family.map (·.map (Theory.place p.ns.size whole.size)))
   let lifted := TableAmbient.liftRules rs

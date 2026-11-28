@@ -144,3 +144,4 @@ import Tamarin.MaudeVariantsClosure
 import Tamarin.MaudeVariantsSemantics
 import Tamarin.TheoryMaudeVariants
 import Tamarin.MaudeVariantsSearchProofs
+import Tamarin.TheoryMaudeVariantsWire
