@@ -217,10 +217,6 @@ theorem sortOf_fresh (st : St s) (i : Nat) : st.fresh.1.sortOf i = st.sortOf i :
   · rfl
 
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
-theorem size_fresh (st : St s) : st.fresh.1.vals.size = st.vals.size + 1 := by
-  simp [St.fresh]
-
-omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
 theorem sorts_size_fresh (st : St s) : st.fresh.1.sorts.size = st.sorts.size + 1 := by
   simp [St.fresh]
 
@@ -240,10 +236,6 @@ theorem agree_trans {n m : Nat} {ρ ρ' ρ'' : Nat → Term s} (a1 : Agree n ρ 
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
 theorem below_mono {n m : Nat} {d : Dag s} (hd : d.Below n) (le : n ≤ m) : d.Below m :=
   fun i hi => Nat.lt_of_lt_of_le (hd i hi) le
-
-omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
-theorem fit_mono {n m : Nat} {d : Dag s} (hd : d.Fit n) (le : n ≤ m) : d.Fit m :=
-  ⟨hd.1, below_mono hd.2 le⟩
 
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
 theorem fit_var {n x : Nat} (h : x < n) : (Dag.var x : Dag s).Fit n :=
@@ -380,7 +372,7 @@ theorem unsolve_fit (f : s.ACSym) {N : Nat} :
         have hv1 : VarsBelow (st.bind (st.vals.size - (k + 1)) none) N := fun i y hy => lt_of_fit_var (hb1 i _ hy)
         have fitArgs := foldOcc_fit hv1 1 args (subs, List.replicate subs.length 0) h
           (fun a ha => fit_of_mem_ac (hb _ _ hv) ha)
-        exact unsolve_fit g k _ _ _ (by rw [size_bind]; omega) (by rw [size_bind]; exact hN) hb1
+        exact unsolve_fit g k _ _ _ (by rw [St.size_bind]; omega) (by rw [St.size_bind]; exact hN) hb1
           (addOcc_fit hv1 fitArgs (fit_var (x := st.vals.size - (k + 1)) (hN ▸ hi)))
       · exact unsolve_fit f k st subs rows (by omega) hN hb h
     · exact unsolve_fit f k st subs rows (by omega) hN hb h
@@ -478,10 +470,10 @@ theorem witnesses_spec (subs : List (Dag s)) (sel : List (List Nat)) :
       generalize witnesses subs sel rest (j + 1) st.fresh.1 = R at l1 l2 l3 l4 l5 l6 l7 l8 l9 hW
       subst hW
       dsimp only
-      rw [size_fresh] at l3
+      rw [St.size_fresh] at l3
       refine ⟨by simp [l1], l2, by omega, fun i => (l4 i).trans (value_fresh st i),
         fun i => (l5 i).trans (sortOf_fresh st i),
-        fun h => l6 (by rw [sorts_size_fresh, size_fresh, h]), fun w hw => ?_, fun i' hi' => ?_, ?_⟩
+        fun h => l6 (by rw [sorts_size_fresh, St.size_fresh, h]), fun w hw => ?_, fun i' hi' => ?_, ?_⟩
       · rcases List.mem_cons.mp hw with rfl | hw
         · refine ⟨⟨_, rfl⟩, .inr fun x hx => ?_⟩
           simp only [Dag.vars, List.mem_singleton] at hx
@@ -500,13 +492,13 @@ theorem witnesses_spec (subs : List (Dag s)) (sel : List (List Nat)) :
         let ρ1 : Nat → Term s := fun x => if x = st.vals.size then u else ρ0 x
         have ag1 : Agree st.vals.size ρ0 ρ1 := fun x hx => by
           simp only [ρ1, show x ≠ st.vals.size by omega, ite_false]
-        obtain ⟨ρ', ag, hρ'⟩ := l9 N ρ1 us hb (by rw [size_fresh]; omega) (by simpa using hl)
+        obtain ⟨ρ', ag, hρ'⟩ := l9 N ρ1 us hb (by rw [St.size_fresh]; omega) (by simpa using hl)
           (fun p hp hw i hi e1 e2 => by
             have := hyp (p + 1) (by simpa using hp) (by simpa using hw) i hi (by simpa using e1)
               (fun q hq ne => e2 q hq (by omega))
             rw [acp_eval_agree ag1 (below_mono (hb _ (List.getElem_mem hi)) hN)]
             simpa using this)
-        rw [size_fresh] at ag
+        rw [St.size_fresh] at ag
         refine ⟨ρ', agree_trans ag1 ag (by omega), fun p h1 h2 => ?_⟩
         cases p with
         | zero =>
@@ -663,13 +655,13 @@ theorem Res.bind_eq_ok {α β : Type} {x : Res α} {g : α → Res β} {b : β} 
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
 theorem bounded_bind {st : St s} (b : Bounded st) {i : Nat} (hi : i < st.vals.size) {d : Dag s}
     (hd : d.Fit st.vals.size) : Bounded (st.bind i (some d)) := by
-  refine ⟨by rw [size_bind]; exact b.sizes, fun j d' h => ?_, fun p hp => ?_⟩
-  · rw [size_bind]
+  refine ⟨by rw [St.size_bind]; exact b.sizes, fun j d' h => ?_, fun p hp => ?_⟩
+  · rw [St.size_bind]
     rw [value_bind st hi] at h
     split at h
     · cases h; exact hd
     · exact b.vals j d' h
-  · rw [size_bind]; exact b.pend p hp
+  · rw [St.size_bind]; exact b.pend p hp
 
 theorem bStep_ok (k : Nat) (f : s.ACSym) (sel : List (List Nat)) (ws : List (Dag s)) {st s1 : St s}
     {t : Dag s} {i : Nat} (b : Bounded st) (ht : t.Fit st.vals.size)
@@ -683,7 +675,7 @@ theorem bStep_ok (k : Nat) (f : s.ACSym) (sel : List (List Nat)) (ws : List (Dag
   · rw [e] at h
     cases h
     have hrv : st.lastVar x < st.vals.size := acp_lastVar_lt b.varsBelow (lt_of_fit_var ht)
-    refine ⟨bounded_bind b hrv hd, by rw [size_bind]; exact Nat.le_refl _, fun j => rfl, fun ρ m => ?_⟩
+    refine ⟨bounded_bind b hrv hd, by rw [St.size_bind]; exact Nat.le_refl _, fun j => rfl, fun ρ m => ?_⟩
     have vb := value_bind st hrv (some (assign r st f sel ws i).1)
     have none : st.value (st.lastVar x) = none := Option.isNone_iff_eq_none.mp hn
     have m0 : Models st ρ := by
@@ -748,7 +740,7 @@ theorem buildFrom_ok (k : Nat) (f : s.ACSym) (sel : List (List Nat)) (ws : List 
       obtain ⟨s1, h1, h2⟩ := Res.bind_eq_ok h
       have ht := ctx (t, i) List.mem_cons_self
       have hd := assign_fit r st f sel ws i hws (ht.2 hr)
-      obtain ⟨b1, g1, so1, snd1⟩ := bStep_ok r k f sel ws b (fit_mono ht.1 hN) (fit_mono hd hN) h1
+      obtain ⟨b1, g1, so1, snd1⟩ := bStep_ok r k f sel ws b (Dag.Fit.mono ht.1 hN) (Dag.Fit.mono hd hN) h1
       obtain ⟨b', g', so', snd⟩ := buildFrom_ok k f sel ws reused hws rest s1 st' b1 (by omega) ctxRest h2
       refine ⟨b', by omega, fun j => (so' j).trans (so1 j), fun ρ m => ?_⟩
       obtain ⟨m1, eqs⟩ := snd ρ m
@@ -800,9 +792,9 @@ theorem buildFrom_complete (k : Nat) (f : s.ACSym) (sel : List (List Nat)) (ws :
       have e : EquivB (Dag.eval ρ t) (Dag.eval ρ (assign r st f sel ws i).1) := by
         rw [acp_eval_agree ag ht.1.2, acp_eval_agree ag hd.2]
         exact (eqs (t, i) List.mem_cons_self hr).trans (eval_assign r st f ρ' sel ws i).symm
-      refine promise_bind (bStep_complete r k f sel ws b (fit_mono ht.1 hN) (fit_mono hd hN) m e)
+      refine promise_bind (bStep_complete r k f sel ws b (Dag.Fit.mono ht.1 hN) (Dag.Fit.mono hd hN) m e)
         (fun s1 ρ1 h1 ag1 m1 => ?_)
-      obtain ⟨b1, g1, _, _⟩ := bStep_ok r k f sel ws b (fit_mono ht.1 hN) (fit_mono hd hN) h1
+      obtain ⟨b1, g1, _, _⟩ := bStep_ok r k f sel ws b (Dag.Fit.mono ht.1 hN) (Dag.Fit.mono hd hN) h1
       exact ⟨g1, buildFrom_complete k f sel ws reused hws ρ' rest s1 ρ1 b1 (by omega) ctxRest eqsRest
         (agree_trans ag ag1 hN) m1⟩
 
@@ -967,8 +959,8 @@ theorem sel_setup {st1 : St s} (b1 : Bounded st1) {subs : List (Dag s)} (hsubs :
   obtain ⟨l1, l2, l3, l4, l5, l6, l7, -, -⟩ := witnesses_spec subs _ _ 0 st1 W hW
   have hl : W.2.1.length = T.length := by rw [l1]; simp
   refine ⟨⟨l6 b1.sizes, fun j d hd => ?_, fun p hp => ?_⟩, fun w hw => ?_, fun p hp => ?_, l3, l4, l5, l2, hl⟩
-  · rw [l4] at hd; exact fit_mono (b1.vals j d hd) l3
-  · rw [l2] at hp; obtain ⟨a1, a2, a3⟩ := b1.pend p hp; exact ⟨fit_mono a1 l3, fit_mono a2 l3, a3⟩
+  · rw [l4] at hd; exact Dag.Fit.mono (b1.vals j d hd) l3
+  · rw [l2] at hp; obtain ⟨a1, a2, a3⟩ := b1.pend p hp; exact ⟨Dag.Fit.mono a1 l3, Dag.Fit.mono a2 l3, a3⟩
   · obtain ⟨hv, hin | hb⟩ := l7 w hw
     · exact ⟨hv, below_mono (hsubs w hin).2 l3⟩
     · exact ⟨hv, hb⟩
@@ -976,7 +968,7 @@ theorem sel_setup {st1 : St s} (b1 : Bounded st1) {subs : List (Dag s)} (hsubs :
     obtain ⟨hi, ht⟩ := List.mem_zipIdx' hp
     refine ⟨?_, fun _ => sel_cov T W.2.1 hl cov hi⟩
     rw [ht]
-    exact fit_mono (hsubs _ (List.getElem_mem hi)) l3
+    exact Dag.Fit.mono (hsubs _ (List.getElem_mem hi)) l3
 
 theorem sel_sound (k : Nat) (f : s.ACSym) {st1 : St s} (b1 : Bounded st1) {subs : List (Dag s)}
     (hsubs : AllFit st1.vals.size subs) {rows : List (List Int)} (hrows : ∀ row ∈ rows, row.length ≤ subs.length)

@@ -1,11 +1,11 @@
-import Tamarin.MaudeUnifySemantics
+import Tamarin.MaudeUnifyFinishProofs
 import Tamarin.Commutative
 
 /-!
 # Proofs of the solved-form steps
 
-Auxiliary lemmas for `Tamarin.MaudeUnifySolvedForm`: facts about states, valuations, term
-sizes and heads, and the four inductions on fuel (sorts, frame,
+Auxiliary lemmas for `Tamarin.MaudeUnifySolvedForm`: facts about states, valuations and
+heads (term sizes are those of `Tamarin.MaudeUnifyFinishProofs`), and the four inductions on fuel (sorts, frame,
 well-formedness, soundness, completeness) over the whole mutual block.
 -/
 namespace Tamarin.MaudeUnify
@@ -13,33 +13,7 @@ open Cancellation
 
 variable {s : Signature}
 
-/-! ### Term sizes and heads -/
-
-theorem tsize_equiv {a b : Term s} (h : EquivB a b) : tsize a = tsize b := by
-  induction h with
-  | refl => rfl
-  | symm _ ih => exact ih.symm
-  | trans _ _ ih ik => exact ih.trans ik
-  | free f a b _ ih =>
-    simp only [tsize]
-    rw [show (fun i => tsize (a i)) = (fun i => tsize (b i)) from funext ih]
-  | comm_congr _ _ _ ih ik | ac_congr _ _ _ ih ik => simp only [tsize, ih, ik]
-  | comm_swap | ac_swap => simp only [tsize]; omega
-  | ac_assoc => simp only [tsize]; omega
-
-theorem nat_le_sum {l : List Nat} {a : Nat} (h : a ∈ l) : a ≤ l.sum := by
-  induction l with
-  | nil => cases h
-  | cons b l ih =>
-    rcases List.mem_cons.mp h with rfl | h
-    · simp
-    · have := ih h; simp; omega
-
-theorem tsize_free_arg (f : s.FreeSym) (xs : Fin (s.arity f) → Term s) (i : Fin (s.arity f)) :
-    tsize (xs i) < tsize (.free f xs) := by
-  have := nat_le_sum (List.mem_ofFn.mpr ⟨i, rfl⟩ : tsize (xs i) ∈ List.ofFn fun i => tsize (xs i))
-  show tsize (xs i) < 1 + (List.ofFn fun i => tsize (xs i)).sum
-  omega
+/-! ### Heads -/
 
 /-- The head symbol of a term, which B does not change. -/
 def hd (t : Term s) : Head s := (headModel s).eval Head.var t
@@ -144,7 +118,7 @@ theorem tsize_arg {ρ : Nat → Term s} {f : s.FreeSym} {args : List (Dag s)}
     tsize (eval ρ d) < tsize (eval ρ (.free f args)) := by
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hd
   rw [eval_free]
-  have := tsize_free_arg f (fun i : Fin (s.arity f) => (args.map (eval ρ)).getD i.val dflt) ⟨i, hl ▸ hi⟩
+  have := tsize_free_lt f (fun i : Fin (s.arity f) => (args.map (eval ρ)).getD i.val dflt) ⟨i, hl ▸ hi⟩
   simpa [List.getD_eq_getElem?_getD, hi] using this
 
 /-- Pointwise equal argument lists give equal free nodes. -/
@@ -190,13 +164,6 @@ end Dag
 /-! ### States -/
 
 namespace St
-
-theorem value_lt {st : St s} {i : Nat} {d : Dag s} (h : st.value i = some d) : i < st.vals.size := by
-  unfold value at h
-  rw [Array.getD_eq_getD_getElem?] at h
-  refine Classical.byContradiction fun hn => ?_
-  rw [Array.getElem?_eq_none (by omega)] at h
-  cases h
 
 theorem value_fresh (st : St s) : st.fresh.1.value = st.value := by
   funext i
@@ -331,7 +298,7 @@ theorem models_bind {st : St s} {ρ : Nat → Term s} {i : Nat} {v : Option (Dag
     · subst hj
       have hd' := hd
       rw [e] at hd'
-      rw [St.value_bind_self _ _ (St.value_lt hd')] at hd
+      rw [St.value_bind_self _ _ (St.lt_of_value_some hd')] at hd
       exact h d hd
     · rw [e] at hd; exact m.binds j d hj hd
   · exact h d (by rw [← e]; exact hd)
@@ -356,7 +323,7 @@ theorem models_push {st : St s} {ρ : Nat → Term s} {th : Theory s} {l rt : Da
 theorem Models.agree {st : St s} {ρ ρ' : Nat → Term s} (b : Bounded st) (m : Models st ρ)
     (a : Agree st.vals.size ρ ρ') : Models st ρ' := by
   refine ⟨fun i d h => ?_, fun p hp => ?_⟩
-  · rw [a i (St.value_lt h), Dag.eval_agree (b.vals i d h).2 a]
+  · rw [a i (St.lt_of_value_some h), Dag.eval_agree (b.vals i d h).2 a]
     exact m.binds i d h
   · obtain ⟨hl, hr, _⟩ := b.pend p hp
     rw [Dag.eval_agree hl.2 a, Dag.eval_agree hr.2 a]
@@ -977,7 +944,7 @@ omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [Decidab
 theorem St.value_size_none (st : St s) : st.value st.vals.size = none := by
   cases h : st.value st.vals.size with
   | none => rfl
-  | some d => exact absurd (St.value_lt h) (Nat.lt_irrefl _)
+  | some d => exact absurd (St.lt_of_value_some h) (Nat.lt_irrefl _)
 
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
 theorem frame_bind {st : St s} {av : Nat} (v : Option (Dag s)) : Frame st (st.bind av v) av :=

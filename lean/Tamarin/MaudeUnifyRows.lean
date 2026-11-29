@@ -371,11 +371,6 @@ theorem value_bind (st : St s) {i : Nat} (hi : i < st.vals.size) (v : Option (Da
   · subst e; simp [hi]
   · simp [Ne.symm e, e]
 
-omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
-theorem size_bind (st : St s) (i : Nat) (v : Option (Dag s)) : (st.bind i v).vals.size = st.vals.size := by
-  simp [St.bind]
-
-
 theorem unsolve_spec (f : s.ACSym) {ρ : Nat → Term s} :
     ∀ (k : Nat) (st : St s) (subs : List (Dag s)) (rows : List (List Int)),
       k ≤ st.vals.size → (∀ row ∈ rows, row.length ≤ subs.length) → (∀ i d, st.value i = some d → d.Wf) →
@@ -427,7 +422,7 @@ theorem unsolve_spec (f : s.ACSym) {ρ : Nat → Term s} :
           rcases List.mem_append.mp hrow with h | h
           · have := hr row h; rw [bpre, apre]; simp; omega
           · rw [List.mem_singleton.mp h, blen]; exact Nat.le_refl _
-        have size1 : st1.vals.size = st.vals.size := size_bind _ _ _
+        have size1 : st1.vals.size = st.vals.size := St.size_bind _ _ _
         obtain ⟨s1, s2, s3, s4, s5, ⟨more, pre⟩, lens, iff⟩ :=
           unsolve_spec g k st1 B.1 (rows ++ [B.2]) (by omega) hr1 w1 c1
         refine ⟨s1.trans size1, s2, s3, fun i d h => ?_, fun i y h => ?_, ⟨amore ++ bmore ++ more, ?_⟩, lens, ?_⟩

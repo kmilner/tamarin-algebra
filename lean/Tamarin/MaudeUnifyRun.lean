@@ -103,11 +103,6 @@ omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [Decidab
 theorem Grows.refl (st : St s) : Grows st st := ⟨Nat.le_refl _, fun _ _ => rfl⟩
 
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
-theorem eval_agree {n : Nat} {ρ ρ' : Nat → Term s} (a : Agree n ρ ρ') {d : Dag s} (h : d.Below n) :
-    Dag.eval ρ' d = Dag.eval ρ d :=
-  Dag.eval_congr d fun i hi => a i (h i hi)
-
-omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
 theorem Sorted.extend {st st' : St s} {ρ ρ' : Nat → Term s} (so : Sorted st ρ) (a : Agree st.vals.size ρ ρ')
     (sorts : ∀ i, st'.sortOf i = st.sortOf i) (b : Bounded st) : Sorted st' ρ' := by
   intro i srt h
@@ -332,7 +327,7 @@ theorem commStates_complete (k : Nat) : ∀ (unifs : List (Dag s × Dag s)) (st 
           obtain ⟨ρ1, a1, m1⟩ := p1
           obtain ⟨b1, g1⟩ := csf_wf r k bd ha hb h1
           have ecd1 : EquivB (Dag.eval ρ1 c) (Dag.eval ρ1 d) := by
-            rw [eval_agree a1 hc.2, eval_agree a1 hd.2]; exact ecd
+            rw [acp_eval_agree a1 hc.2, acp_eval_agree a1 hd.2]; exact ecd
           have p2 := csf_complete r k b1 (hc.mono g1.1) (hd.mono g1.1) m1 ecd1
           simp only [Res.bind]
           cases h2 : csf r k st1 c d with
@@ -345,7 +340,7 @@ theorem commStates_complete (k : Nat) : ∀ (unifs : List (Dag s × Dag s)) (st 
             have restEq : ∀ p ∈ rest, EquivB (Dag.eval ρ2 p.1) (Dag.eval ρ2 p.2) := by
               intro p hp
               have a12 := a1.trans a2 g1.1
-              rw [eval_agree a12 (restFit (Nat.le_refl _) p hp).1.2, eval_agree a12 (restFit (Nat.le_refl _) p hp).2.2]
+              rw [acp_eval_agree a12 (restFit (Nat.le_refl _) p hp).1.2, acp_eval_agree a12 (restFit (Nat.le_refl _) p hp).2.2]
               exact eqs p (List.mem_cons_of_mem _ hp)
             have ih2 := commStates_complete k rest st2 b2 (restFit (g1.trans g2).1) restShape ρ2 m2 restEq
             simp only
@@ -629,7 +624,7 @@ theorem solveAll_complete (k : Nat) : ∀ (eqs : List (Dag s × Dag s)) (st : St
         ⟨(hf q (List.mem_cons_of_mem _ hq)).1.mono g1.1, (hf q (List.mem_cons_of_mem _ hq)).2.mono g1.1⟩
       have e1 : ∀ q ∈ ps, EquivB (Dag.eval ρ1 q.1) (Dag.eval ρ1 q.2) := by
         intro q hq
-        rw [eval_agree a1 (hf q (List.mem_cons_of_mem _ hq)).1.2, eval_agree a1 (hf q (List.mem_cons_of_mem _ hq)).2.2]
+        rw [acp_eval_agree a1 (hf q (List.mem_cons_of_mem _ hq)).1.2, acp_eval_agree a1 (hf q (List.mem_cons_of_mem _ hq)).2.2]
         exact e q (List.mem_cons_of_mem _ hq)
       have c2 := solveAll_complete k ps st1 b1 fit1 ρ1 m1 e1
       simp only [Res.bind]
