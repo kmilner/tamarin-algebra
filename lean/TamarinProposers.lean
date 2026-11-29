@@ -45,7 +45,7 @@ Three kinds of theorem live here.
 * Theorems about the proposer exports, the entries `proposer` of
   `ExportManifest.txt`. The Rust backend uses the output of such an export
   only as a proposal: a family of variants that
-  `tamarin_session_variant_check` (a contract export) has to accept before
+  `tamarin_theory_variant_check` (a contract export) has to accept before
   the prover sees it. A wrong proposal costs a rejection, never a wrong
   answer, so no statement about a proposer is needed for soundness or
   completeness of what the backend returns. These theorems were contract
@@ -314,8 +314,8 @@ theorem exportedCheckedReduce_ambient {ds ns es root n d t rs}
 
 /-! The all-paths reducer `CheckedReductionWire.run` was the export
 `tamarin_checked_reduce`. It is a library procedure now: no caller needs it,
-since a session reduces along one path (`tamarin_session_reduce` on a table
-the certifier accepted, `tamarin_path_reduce` otherwise). What was stated of
+since a session reduces along one path (`tamarin_theory_reduce` on a table
+the certifier accepted, `tamarin_theory_path_reduce` otherwise). What was stated of
 the export is kept for the procedure. -/
 
 theorem checkedReduce_malformed {ds ns es root n}
@@ -378,7 +378,7 @@ theorem destructorReduce_ambient {ds ns es root n d t rs}
   · simp [CheckedReductionWire.destructors,(DestructorTable.accepts_iff rs).mpr cls,sorted] at reject
 
 /-! `tamarin_checked_variants` is a proposer: the Rust backend uses its family
-only after `tamarin_session_variant_check` accepted it. What was promised of
+only after `tamarin_theory_variant_check` accepted it. What was promised of
 it as a contract export still holds and is kept here, unpinned. -/
 
 theorem exportedCheckedVariants_malformed {ds ns es roots n}
@@ -1171,7 +1171,7 @@ theorem Tamarin.exportedPairing_reconstruction (q : List Tamarin.Pairing.PTerm) 
   Tamarin.Rewriting.VariantReconstruction.pairing q σ
 
 /-- Pin the reference nonground conversion to the existing output-boundary
-contract. It is not yet an ABI export or a proof of the Rust reifiers. -/
+contract. It is no ABI export and no proof of the Rust reifiers. -/
 theorem Tamarin.referenceFreshening_refines {sig : Tamarin.Signature}
     (request : Tamarin.Request sig) (answers : List (Tamarin.Substitution sig)) :
     Tamarin.OutputRefinement request answers

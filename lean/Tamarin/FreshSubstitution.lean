@@ -4,7 +4,7 @@ import Tamarin.VariablePermutation
 Reference representation for substitutions whose stored range variables are
 fresh. Encoding stores an entry for EVERY observed input variable, including
 identity entries. Decoding renames all stored ranges together. This models the
-correlation obligation at Rust's SubstVFresh boundary; it is not yet a theorem
+correlation obligation at Rust's SubstVFresh boundary; it is no theorem
 about the Rust encoder or its fixed-width allocation arithmetic.
 -/
 namespace Tamarin
