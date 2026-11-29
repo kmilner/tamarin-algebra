@@ -6,7 +6,7 @@
 # owner and can be changed under the gate alone.
 #
 # The exports are in two classes, both listed in lean/ExportManifest.txt.
-#   * A contract export (`export` lines, ten of them) is one whose reply
+#   * A contract export (`export` lines, thirteen of them) is one whose reply
 #     the Rust backend uses as the answer. What is promised about it is
 #     exactly the theorems of lean/TamarinCI.lean that mention it.
 #   * A proposer export (`proposer` lines) has no contract. The Rust backend
@@ -69,7 +69,8 @@
 # states. That includes how often a contract export declines where no theorem
 # limits it (theory_certify beyond its class of constructor-pattern tables
 # and the tables of the builtins alone), everything about a proposer (the generators
-# general_variants, checked_variants and fold_variants are proposers),
+# general_variants, checked_variants, fold_variants and maude_variants are
+# proposers),
 # running time and memory, that the Rust backend really passes every
 # proposed family through the checker, and the files under
 # lean/Tests other than the two below, which are regression tests and can be

@@ -157,8 +157,8 @@ end OtherNamespace
 
 # (label, text of TamarinRuntime.lean, its replacement, theorem whose proof must
 # then fail). The text is the body of a definition a contract export is built
-# on: the eight theory exports are `totalUnify`, `certifyTable`, ... on the
-# packet of the theory. The theorem is a contract statement, or a private lemma
+# on: ten of the eleven theory exports are `totalUnify`, `certifyTable`, ... on
+# the packet of the theory. The theorem is a contract statement, or a private lemma
 # of the proof root from which the contract statement named in the comment
 # beside it is proved, directly or through the lemma about that definition: a
 # contract statement that cites a lemma does not fail itself when the lemma
