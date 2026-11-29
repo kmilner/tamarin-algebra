@@ -16,11 +16,6 @@ structure PairingBackend where
   variants : Bool → UInt8
   project : Bool → UInt8
 
-/-- Recipe for a recognized reflexive conjunction: 2 = identity, 1 = unsat,
-0 = unsupported. The contract requires completion on recognized inputs. -/
-structure ReflexiveBackend where
-  solve : Bool → UInt8
-
 /-- Complete flat matching. Each answer has one nonempty atom row for every
 request-local variable ID; occurrences retain repeats. No proof fields at runtime. -/
 structure FlatMatchBackend where

@@ -14,9 +14,6 @@ its proofs in Tamarin.CandidateProofs before CI can accept the candidate. -/
   variants := fun hasProjection => if hasProjection then 3 else 1
   project := fun first => if first then 1 else 2
 
-@[inline] def reflexive : ReflexiveBackend where
-  solve := fun recognized => if recognized then 2 else 0
-
 /-- Enumerate assignments using one subject atom per variable. -/
 def singletons (rhs : List UInt64) : Nat → List (List (List UInt64))
   | 0 => [[]]
