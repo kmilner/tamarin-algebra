@@ -512,6 +512,32 @@ void *tamarin_lean_theory_maude_unify(uint64_t flags, whole_word_slice free, uin
                         word_rows(rows, count), atom_array(equations.data, equations.size)));
 }
 
+extern lean_object *tamarin_theory_unify_check(lean_object *, uint64_t, lean_object *, uint64_t,
+                                               lean_object *, lean_object *, lean_object *,
+                                               lean_object *);
+
+/* Whether a proposed family of unifiers of the packet of tamarin_lean_theory_unify is a complete
+   set of unifiers (lean/Tamarin/UnifyFamilyCheck.lean). The family rows are those of a reply of
+   tamarin_lean_theory_maude_unify after its status row: for each member an empty row, then one
+   binding row per query variable, all members in one order. hints[j], when present, is the index of
+   the member to try first for the member j of the family tamarin_lean_theory_unify replies; it
+   orders the search only. {1}: accepted; {2, reason, index}: refused, the reason 1 (the rows of
+   member index do not name the query's variables in the order of member 0, or those of member 0 do
+   not name each of them once), 2 (a term of member index has no sort at or below its variable's), 3
+   (member index is no unifier) or 4 (the member index of the total unifier's family is an instance
+   of no member); {0} for a malformed packet or family. NULL when the call was interrupted: see
+   interrupt_watch. */
+void *tamarin_lean_theory_unify_check(uint64_t flags, whole_word_slice free, uint64_t ac,
+                                      const whole_word_slice *rows, size_t count,
+                                      whole_word_slice equations, const whole_word_slice *family,
+                                      size_t family_count, whole_word_slice hints,
+                                      interrupt_watch *watch) {
+    return watched_rows(watch, tamarin_theory_unify_check(watch_closure(watch), flags,
+                        atom_array(free.data, free.size), ac, word_rows(rows, count),
+                        atom_array(equations.data, equations.size), word_rows(family, family_count),
+                        atom_array(hints.data, hints.size)));
+}
+
 extern uint8_t tamarin_theory_unify_exists(lean_object *, uint64_t, lean_object *, uint64_t,
                                            lean_object *, lean_object *);
 

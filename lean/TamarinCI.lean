@@ -51,17 +51,17 @@ import Lean
 Every public theorem of this module is a contract statement: the export audit
 pins its kernel statement in `ExportManifest.txt` and every definition the
 statement depends on in `SpecManifest.txt`. Each one mentions a contract
-export, one of the twelve exports whose reply the Rust backend uses as the
+export, one of the thirteen exports whose reply the Rust backend uses as the
 answer, or states a property of the specification itself:
 
 * `nameUnifiers`, `unpackConjunction`;
 * over the theory of a Tamarin file (`Tamarin.Theory`): `theoryUnify`,
-  `theoryMaudeUnify`, `theoryUnifyExists`, `theoryMatch`, `theoryMatchExists`,
+  `theoryMaudeUnify`, `theoryUnifyCheck`, `theoryUnifyExists`, `theoryMatch`, `theoryMatchExists`,
   `theoryCertify`, `theoryPathReduce`, `theoryReduce`, `theoryVariantCheck`,
   `theoryMaudeVariants`.
 
 The theory exports but `theoryMaudeVariants` are the definitions `totalUnify`,
-`maudeUnify`, `totalUnifyExists`, `totalMatch`, `totalMatchExists`,
+`maudeUnify`, `unifyCheck`, `totalUnifyExists`, `totalMatch`, `totalMatchExists`,
 `certifyTable`, `pathReduce`, `sessionReduce` and `sessionVariantCheck` on the
 packet of the theory. Those
 definitions are no exports; the private theorems about them below are lemmas
@@ -101,6 +101,11 @@ private theorem maudeUnify_quiet {poll : Unit → Bool} (quiet : poll () = false
   funext ds w fuel ns es
   rw [Executable.maudeUnify, Interrupt.run_quiet quiet, Executable.maudeUnifyFor,
     MaudeUnifyExport.runFast_eq]
+
+private theorem unifyCheck_quiet {poll : Unit → Bool} (quiet : poll () = false) :
+    Executable.unifyCheck poll = UnifyFamilyCheck.run := by
+  funext decls nodes roots family hints
+  exact Interrupt.run_quiet quiet _ _
 
 private theorem theoryMaudeVariants_quiet {poll : Unit → Bool} (quiet : poll () = false) :
     Executable.theoryMaudeVariants poll = @TheoryMaudeVariants.run Interrupt.never := by
@@ -830,6 +835,73 @@ theorem theoryMaudeUnify_interrupted (poll : Unit → Bool) (flags free ac ranks
     rw [Executable.theoryMaudeUnify, Executable.maudeUnify]
     exact Interrupt.run_stopped stop _ _
 
+/-! ### Checking a proposed family of unifiers
+
+`theoryUnifyCheck` takes the query of `theoryUnify`, a family of substitutions
+proposed by the caller, written as the rows of a reply of `theoryMaudeUnify`
+after its status row (for each member an empty row, then one binding row per
+variable of the query, in one order of those variables that all members
+share), and hints, which order the search and change nothing below: the
+statements hold for every value of them. An accepted family is a complete
+family of unifiers in the sense of `theoryUnify_correct`. -/
+
+/-- Arguments that are not those of a valid signature get the reply to a
+malformed packet. -/
+theorem theoryUnifyCheck_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
+    (foreign : Theory.Signature.ofWire flags free ac = none) (ns es family hints) :
+    Executable.theoryUnifyCheck poll flags free ac ns es family hints = #[#[0]] := by
+  rw [Executable.theoryUnifyCheck, unifyCheck_quiet quiet]
+  exact UnifyFamilyCheck.run_malformed (Theory.wire_query_none foreign ns es) family hints
+
+theorem theoryUnifyCheck_malformed {poll : Unit → Bool} (quiet : poll () = false)
+    {sig : Theory.Signature} {ns es} (malformed : sig.query ns es = none) (family hints) :
+    Executable.theoryUnifyCheck poll sig.flags sig.free sig.ac ns es family hints = #[#[0]] := by
+  rw [Executable.theoryUnifyCheck, unifyCheck_quiet quiet]
+  exact UnifyFamilyCheck.run_malformed ((Theory.wire_query sig ns es).trans malformed) family hints
+
+/-- On a decoded query the reply is `#[#[0]]`, `#[#[1]]`, a refusal
+`#[#[2, reason, index]]` or the give-up word `#[#[3]]`. Whatever the hints,
+the reply `#[#[1]]` means that the rows of the family decode, in an order `vs`
+of the query's variables, to a complete family of unifiers, with the notion of
+`theoryUnify_correct`: the conclusion of `theoryMaudeUnify_correct` for the
+rows of its own reply. -/
+theorem theoryUnifyCheck_correct {poll : Unit → Bool} (quiet : poll () = false)
+    {sig : Theory.Signature} {ns es d p} (decoded : sig.query ns es = some ⟨d,p⟩) (family hints) :
+    (Executable.theoryUnifyCheck poll sig.flags sig.free sig.ac ns es family hints = #[#[0]] ∨
+      Executable.theoryUnifyCheck poll sig.flags sig.free sig.ac ns es family hints = #[#[1]] ∨
+      (∃ reason index,
+        Executable.theoryUnifyCheck poll sig.flags sig.free sig.ac ns es family hints = #[#[2,reason,index]]) ∨
+      Executable.theoryUnifyCheck poll sig.flags sig.free sig.ac ns es family hints = #[#[3]]) ∧
+    (Executable.theoryUnifyCheck poll sig.flags sig.free sig.ac ns es family hints = #[#[1]] →
+      ∃ answers vs, vs.Nodup ∧ (∀ v, v ∈ vs ↔ p.Occurs v) ∧
+        TotalUnifyWire.Packet.Payload d vs family.toList answers ∧
+        (Outcome.complete answers).CorrectIn p []) := by
+  rw [Executable.theoryUnifyCheck, unifyCheck_quiet quiet]
+  have input := (Theory.wire_query sig ns es).trans decoded
+  refine ⟨?_, UnifyFamilyCheck.run_accepted input⟩
+  rcases UnifyFamilyCheck.run_status (Theory.wireDeclarations sig.flags sig.free sig.ac) ns es family hints
+    with h | h | h
+  · exact .inl h
+  · exact .inr (.inl h)
+  · exact .inr (.inr (.inl h))
+
+/-- The interrupted reply `#[#[4]]` is given exactly when the caller's `poll`
+says stop. It carries no answer. -/
+theorem theoryUnifyCheck_interrupted (poll : Unit → Bool) (flags free ac ns es family hints) :
+    Executable.theoryUnifyCheck poll flags free ac ns es family hints = #[#[4]] ↔ poll () = true := by
+  constructor
+  · intro reply
+    cases quiet : poll () with
+    | true => rfl
+    | false =>
+      exfalso
+      rw [Executable.theoryUnifyCheck, unifyCheck_quiet quiet] at reply
+      rcases UnifyFamilyCheck.run_status (Theory.wireDeclarations flags free ac) ns es family hints
+        with h | h | ⟨_, _, h⟩ <;> rw [h] at reply <;> cases reply
+  · intro stop
+    rw [Executable.theoryUnifyCheck, Executable.unifyCheck]
+    exact Interrupt.run_stopped stop _ _
+
 theorem theoryMatch_foreign {flags free ac} (foreign : Theory.Signature.ofWire flags free ac = none)
     (ns es ids) : Executable.theoryMatch flags free ac ns es ids = #[#[0]] :=
   exportedTotalMatch_correct.malformed _ _ _ ids (Theory.wire_query_none foreign ns es)
@@ -1259,6 +1331,7 @@ run_cmd do
     (``Tamarin.Executable.nameUnifiers, `tamarin_name_unifiers),
     (``Tamarin.Executable.theoryUnify, `tamarin_theory_unify),
     (``Tamarin.Executable.theoryMaudeUnify, `tamarin_theory_maude_unify),
+    (``Tamarin.Executable.theoryUnifyCheck, `tamarin_theory_unify_check),
     (``Tamarin.Executable.theoryUnifyExists, `tamarin_theory_unify_exists),
     (``Tamarin.Executable.theoryMatch, `tamarin_theory_match),
     (``Tamarin.Executable.theoryMatchExists, `tamarin_theory_match_exists),

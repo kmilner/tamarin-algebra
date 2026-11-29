@@ -135,6 +135,7 @@ import Tamarin.MaudeUnifyRun
 import Tamarin.MaudeUnifyBridge
 import Tamarin.MaudeUnifyWire
 import Tamarin.MaudeUnifyExport
+import Tamarin.UnifyFamilyCheck
 import Tamarin.MaudeVariantsTerms
 import Tamarin.MaudeVariantsMatch
 import Tamarin.MaudeVariantsNarrow

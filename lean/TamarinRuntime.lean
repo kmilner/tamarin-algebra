@@ -13,6 +13,7 @@ import Tamarin.UnifierNames
 import Tamarin.PackedConjunction
 import Tamarin.MaudeUnifyExport
 import Tamarin.MaudeUnifyFast
+import Tamarin.UnifyFamilyCheck
 import Tamarin.MaudeVariantsExport
 import Tamarin.TheoryMaudeVariants
 import TamarinRuntime.Candidate
@@ -200,6 +201,10 @@ where the searches get specialized for the declarations of a packet. -/
     (fuel : UInt64) (nodes : Array (Array UInt64)) (roots : Array UInt64) : Array (Array UInt64) :=
   @MaudeUnifyExport.runFast i decls ranks fuel nodes roots
 
+@[noinline] def unifyCheckFor (i : Interrupt) (decls : Array UInt64) (nodes : Array (Array UInt64))
+    (roots : Array UInt64) (family : Array (Array UInt64)) (hints : Array UInt64) : Array (Array UInt64) :=
+  @UnifyFamilyCheck.run i decls nodes roots family hints
+
 @[noinline] def pathReduceFor (i : Interrupt) (ds : Array UInt64) (ns : Array (Array UInt64))
     (rules : Array UInt64) (root fuel : UInt64) : Array (Array UInt64) :=
   @PathReductionWire.run i ds ns rules root fuel
@@ -220,6 +225,10 @@ def totalUnifyExists (poll : Unit → Bool) (decls : Array UInt64) (nodes : Arra
 def maudeUnify (poll : Unit → Bool) (decls : Array UInt64) (ranks : Array (Array UInt64)) (fuel : UInt64)
     (nodes : Array (Array UInt64)) (roots : Array UInt64) : Array (Array UInt64) :=
   Interrupt.run poll #[#[4]] fun i => maudeUnifyFor i decls ranks fuel nodes roots
+
+def unifyCheck (poll : Unit → Bool) (decls : Array UInt64) (nodes : Array (Array UInt64))
+    (roots : Array UInt64) (family : Array (Array UInt64)) (hints : Array UInt64) : Array (Array UInt64) :=
+  Interrupt.run poll #[#[4]] fun i => unifyCheckFor i decls nodes roots family hints
 
 /-- Tables that name the variables a family of unifiers adds to its query:
 see `Tamarin.UnifierNames`. -/
@@ -348,6 +357,16 @@ def theoryMaudeUnify (poll : Unit → Bool) (flags : UInt64) (free : Array UInt6
     (ranks : Array (Array UInt64)) (fuel : UInt64) (nodes : Array (Array UInt64)) (roots : Array UInt64) :
     Array (Array UInt64) :=
   maudeUnify poll (Theory.wireDeclarations flags free ac) ranks fuel nodes roots
+
+/-- Whether a proposed family of unifiers of the query of `theoryUnify`, written
+as the rows of a reply of `theoryMaudeUnify` after its status row, is a
+complete set of unifiers: see `Tamarin.UnifyFamilyCheck`. The hints order the
+search only. -/
+@[export tamarin_theory_unify_check]
+def theoryUnifyCheck (poll : Unit → Bool) (flags : UInt64) (free : Array UInt64) (ac : UInt64)
+    (nodes : Array (Array UInt64)) (roots : Array UInt64) (family : Array (Array UInt64))
+    (hints : Array UInt64) : Array (Array UInt64) :=
+  unifyCheck poll (Theory.wireDeclarations flags free ac) nodes roots family hints
 
 @[export tamarin_theory_unify_exists]
 def theoryUnifyExists (poll : Unit → Bool) (flags : UInt64) (free : Array UInt64) (ac : UInt64)
