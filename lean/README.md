@@ -21,15 +21,38 @@ Variant generation additionally requires the finite variant property. Both refer
 drivers retry unfinished stages while the budget and result fit the numeric interface.
 [Active-table reference](Tamarin/CompleteNarrowing.lean) · [Export contracts](TamarinCI.lean)
 
-**Layout.** [`TamarinRuntime.lean`](TamarinRuntime.lean) defines every export, and its import
-closure (with [`TamarinWire.lean`](TamarinWire.lean)) is the library Rust links. `Tamarin/` holds
-the specification, the proofs and the code that is proved where it is defined; `TamarinRuntime/`
-holds executable code (with the `@[csimp]` equations of a few of its functions). A module name
-that occurs in both directories names the code in `TamarinRuntime/` and what is proved about it
-in `Tamarin/`, usually in one namespace. [`TamarinCI.lean`](TamarinCI.lean) is the proof root of
-the contract, [`TamarinProposers.lean`](TamarinProposers.lean) holds the unpinned theorems about
-proposers, and [`Tamarin.lean`](Tamarin.lean) imports the library as a catalogue: both proof roots
-import it, so a module can look used only because it is listed there.
+**Layout.**
+
+| Path | What it holds |
+| --- | --- |
+| [`TamarinRuntime.lean`](TamarinRuntime.lean) | Every `@[export]`. Its import closure, with [`TamarinWire.lean`](TamarinWire.lean), is the library Rust links. |
+| `TamarinRuntime/` | Executable code, most of it the code of proposers, with the `@[csimp]` equations of a few of its functions. |
+| `Tamarin/` | The specification, the reference code, the proofs, and code that is proved where it is defined. A module name that occurs in both directories names the code in `TamarinRuntime/` and what is proved about it in `Tamarin/`, usually in one namespace. |
+| [`TamarinCI.lean`](TamarinCI.lean) | The proof root of the contract. Every public theorem is a contract statement, pinned by the audit. |
+| [`TamarinProposers.lean`](TamarinProposers.lean) | Unpinned theorems: about proposers, coverage statements stated through reference procedures, library facts. |
+| [`Tamarin.lean`](Tamarin.lean) | The catalogue: imports the library so that the two proof roots build all of it. |
+| `Tests/` | Regression tests, each run by [CI](../.github/workflows/ci.yml); the export audit `ExportAudit.lean` and its mutation tests `check_audit.py`; the Maude comparison `check_maude_operations.py`. `NativeCoverage.lean` is run by a tamarin-rs test. |
+| `ExportManifest.txt`, `SpecManifest.txt`, `BehaviourManifest.txt` | The records the audit compares the compiled modules with (below). |
+
+A module of `Tamarin/` or `TamarinRuntime/` has one or more of these roles, and `Tamarin.lean`
+lists the modules it imports under the first that applies:
+
+- **specification**: defines a constant of `SpecManifest.txt` (36 modules, among them `Algebra`,
+  `Substitution`, `Unification`, `Models`, `Rewriting`, `Theory` and the wire decoders);
+- **reference code**: defines a constant of `BehaviourManifest.txt` (102 modules: the port of
+  Maude's unifier `MaudeUnify*`, the generator of Maude's listings `MaudeVariants*` and
+  `TheoryMaudeVariants`, and the library code they run, the total unifier and the variant
+  checker among it);
+- **runtime code and contract proofs**: in the import closure of `TamarinRuntime.lean`, or needed
+  by a theorem of `TamarinCI.lean`;
+- **proofs about proposers**: needed only by `TamarinProposers.lean` and by tests;
+- **test support**: needed only by tests.
+
+Both proof roots import `Tamarin.lean`, so the import graph shows no module as unused: what uses a
+module has to be read from the compiled declarations and from what the tests elaborate. Five
+modules that nothing built needs, and the modules only they import, stay because comments in
+tamarin-rs cite their theorems as the argument for a Rust solver. The catalogue lists them last,
+with `ObservationRepresentative`, which this file cites under specification-generated coverage.
 
 ## Run the experimental backends
 
@@ -853,9 +876,9 @@ Lean proves this failure, and the Maude probe requests only the first six varian
 [Tamarin's theory assumptions](https://github.com/tamarin-prover/tamarin-prover/blob/573a43953195d83e62fdbe32fc98253031bca60f/manual/src/004_cryptographic-messages.md#L129-L143) ·
 [Counterexample](Tests/VariantCompositionLimit.lean) · [Bounded Maude probe](Tests/check_maude_operations.py)
 
-**Retiring older paths.** [`Tamarin.lean`](Tamarin.lean) imports the library as a catalogue,
-and both proof roots import it, so the import graph alone shows no module as unused. Review a
-module by its Rust caller and by the theorems that name it. For each candidate entry point, run its public regressions with the specialized branch
+**Retiring older paths.** The import graph shows no module as unused (see Layout above). Review
+a module by its Rust caller, by the theorems that name it and by the tamarin-rs comments that
+cite it. For each candidate entry point, run its public regressions with the specialized branch
 bypassed and check completion, first-answer behavior, and Boolean or paged queries that avoid
 materializing the full family. Preserve shared proof dependencies when retiring an entry point.
 
