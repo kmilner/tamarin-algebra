@@ -1,4 +1,5 @@
 import Tamarin.MaudeUnifyExport
+import Tamarin.MaudeUnifySparse
 
 /-!
 # A faster reply for `tamarin_theory_maude_unify`
@@ -14,7 +15,8 @@ evaluates the dag of each query variable to a term, collects the terms in an
 association list, and then, to write the reply, looks every variable up in
 that list again and writes its term. `runFast` writes the words of each
 binding straight from the answer's dags, without the terms, the list or the
-lookups.
+lookups. It runs the port as `unifyS` (`Tamarin.MaudeUnifySparse`), which is
+`unify` with a faster Diophantine basis and selections.
 -/
 namespace Tamarin.MaudeUnifyExport
 open TotalUnifyWire MaudeUnify
@@ -65,7 +67,7 @@ def answerFast [Interrupt] (w : Array (Array UInt64)) (fuel : Nat) (p : Problem 
     Array (Array UInt64) :=
   let vs := slotOrder w p
   let r := ranks w vs
-  match unify r fuel (sortsOf vs) (dagsOf r vs p) with
+  match unifyS r fuel (sortsOf vs) (dagsOf r vs p) with
   | .ok answers =>
     match answers.mapM (armFast vs (VariablePermutation.freshBound vs)) with
     | some rows => (#[1] :: rows.flatten).toArray
@@ -223,6 +225,7 @@ theorem answerFast_eq [Interrupt] (w : Array (Array UInt64)) (fuel : Nat) (p : P
     answerFast w fuel p = answer w fuel p := by
   unfold answerFast answer portSolveWith
   dsimp only
+  rw [unifyS_eq (ranks w (slotOrder w p))]
   split
   · rename_i answers hu
     symm
