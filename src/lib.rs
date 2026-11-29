@@ -20,6 +20,10 @@
 
 include!(concat!(env!("OUT_DIR"), "/bridge.rs"));
 
+// What this build of the runtime checked, and of which Lean source
+// (`build.rs`, `source_identity`).
+include!(concat!(env!("OUT_DIR"), "/provenance.rs"));
+
 impl WholeWordSlice {
     /// The slice must outlive every call that receives this value.
     pub fn new(words: &[u64]) -> Self {
@@ -33,6 +37,20 @@ impl WholeWordSlice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_build_records_its_lean_source() {
+        let (kind, rest) = LEAN_SOURCE.split_once(':').unwrap();
+        let hex = match kind {
+            "git" => rest.strip_suffix("-dirty").unwrap_or(rest),
+            "sha256" => rest,
+            _ => panic!("{LEAN_SOURCE}"),
+        };
+        assert!(
+            matches!(hex.len(), 40 | 64) && hex.bytes().all(|b| b.is_ascii_hexdigit()),
+            "{LEAN_SOURCE}"
+        );
+    }
 
     #[test]
     fn cargo_links_the_lean_solver() {

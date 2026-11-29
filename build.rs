@@ -267,6 +267,165 @@ fn rust_bindings(source: &str, lean_header: &str) -> String {
     out
 }
 
+/// SHA-256 of `data` (FIPS 180-4), for the content identity of a source tree
+/// without Git data. The build script has no dependencies.
+fn sha256(data: &[u8]) -> [u8; 32] {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let mut message = data.to_vec();
+    message.push(0x80);
+    while message.len() % 64 != 56 {
+        message.push(0);
+    }
+    message.extend_from_slice(&((data.len() as u64) * 8).to_be_bytes());
+    for block in message.chunks(64) {
+        let mut w = [0u32; 64];
+        for (i, word) in block.chunks(4).enumerate() {
+            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let mut v = h;
+        for i in 0..64 {
+            let s1 = v[4].rotate_right(6) ^ v[4].rotate_right(11) ^ v[4].rotate_right(25);
+            let ch = (v[4] & v[5]) ^ (!v[4] & v[6]);
+            let t1 = v[7]
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = v[0].rotate_right(2) ^ v[0].rotate_right(13) ^ v[0].rotate_right(22);
+            let maj = (v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]);
+            let t2 = s0.wrapping_add(maj);
+            v = [
+                t1.wrapping_add(t2),
+                v[0],
+                v[1],
+                v[2],
+                v[3].wrapping_add(t1),
+                v[4],
+                v[5],
+                v[6],
+            ];
+        }
+        for (state, value) in h.iter_mut().zip(v) {
+            *state = state.wrapping_add(value);
+        }
+    }
+    let mut out = [0u8; 32];
+    for (bytes, word) in out.chunks_mut(4).zip(h) {
+        bytes.copy_from_slice(&word.to_be_bytes());
+    }
+    out
+}
+
+/// The files whose content identifies the Lean source when there is no Git
+/// data: the three manifests, which pin every contract statement, the
+/// behaviour statements' references and the exports, and the two roots.
+const IDENTITY_FILES: [&str; 5] = [
+    "ExportManifest.txt",
+    "SpecManifest.txt",
+    "BehaviourManifest.txt",
+    "TamarinCI.lean",
+    "TamarinRuntime.lean",
+];
+
+/// The identity of the Lean source this build compiles, from the crate
+/// directory `crate_dir`:
+///
+/// * `git:<commit>` when the directory is the top of a Git work tree (a
+///   Cargo Git dependency's checkout is one, and so is a checkout or work
+///   tree selected by a `[patch]` path) whose `lean/`, `native/` and
+///   `build.rs` match that commit; `git:<commit>-dirty` when they do not;
+/// * otherwise `sha256:<hex>`, the SHA-256 of the concatenation of
+///   [`IDENTITY_FILES`] in `lean/`, in that order
+///   (`cat … | sha256sum`).
+///
+/// It also prints the `rerun-if-changed` lines that keep it current.
+fn source_identity(crate_dir: &std::path::Path) -> String {
+    use std::process::Command;
+    let git = |args: &[&str]| -> Option<String> {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(crate_dir)
+            .args(args)
+            .output()
+            .ok()?;
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8(output.stdout).ok())
+            .flatten()
+            .map(|text| text.trim().to_string())
+    };
+    let top = git(&["rev-parse", "--show-toplevel"]).map(std::path::PathBuf::from);
+    let here = crate_dir.canonicalize().ok();
+    let is_top = top
+        .and_then(|top| top.canonicalize().ok())
+        .is_some_and(|top| Some(top) == here);
+    if is_top && let Some(commit) = git(&["rev-parse", "--verify", "HEAD"]) {
+        // A new commit or a change of branch changes the identity.
+        for path in ["HEAD", "packed-refs"]
+            .into_iter()
+            .filter_map(|name| git(&["rev-parse", "--git-path", name]))
+            .chain(
+                git(&["symbolic-ref", "-q", "HEAD"])
+                    .and_then(|reference| git(&["rev-parse", "--git-path", &reference])),
+            )
+        {
+            let path = crate_dir.join(path);
+            if path.exists() {
+                println!("cargo:rerun-if-changed={}", path.display());
+            }
+        }
+        if let Some(status) = git(&[
+            "status",
+            "--porcelain",
+            "--untracked-files=no",
+            "--",
+            "lean",
+            "native",
+            "build.rs",
+        ]) {
+            let dirty = if status.is_empty() { "" } else { "-dirty" };
+            return format!("git:{commit}{dirty}");
+        }
+    }
+    let mut content = Vec::new();
+    for name in IDENTITY_FILES {
+        let path = crate_dir.join("lean").join(name);
+        content.extend(
+            std::fs::read(&path)
+                .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display())),
+        );
+    }
+    let hex: String = sha256(&content)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("sha256:{hex}")
+}
+
 fn main() {
     use std::path::PathBuf;
     use std::process::Command;
@@ -335,6 +494,29 @@ fn main() {
     // export escapes them. CI additionally replays the whole
     // environment in the kernel (`leanchecker --fresh`), which is too slow here.
     let skip_proofs = std::env::var_os("TAMARIN_ALGEBRA_SKIP_PROOFS").is_some_and(|v| v != "0");
+    // What this build checked, and of which source, for the consumer: as
+    // Cargo metadata (`DEP_TAMARIN_ALGEBRA_PROOFS_CHECKED`,
+    // `DEP_TAMARIN_ALGEBRA_SOURCE`) and as constants of this crate
+    // (`PROOFS_CHECKED`, `LEAN_SOURCE`), which a binary can report. Cargo
+    // shows the warning below for path dependencies only.
+    let identity = source_identity(&crate_dir);
+    println!("cargo::metadata=proofs_checked={}", !skip_proofs);
+    println!("cargo::metadata=source={identity}");
+    std::fs::write(
+        out_dir.join("provenance.rs"),
+        format!(
+            "/// Whether this build elaborated the proof root (`lake build TamarinCI`) and\n\
+             /// ran the export audit, both successfully, before linking the runtime.\n\
+             /// `false` when `TAMARIN_ALGEBRA_SKIP_PROOFS` was set.\n\
+             pub const PROOFS_CHECKED: bool = {};\n\
+             /// The Lean source this build compiled: `git:<commit>`, with `-dirty`\n\
+             /// when `lean/`, `native/` or `build.rs` differ from that commit, or\n\
+             /// `sha256:<hex>` of the manifests and roots where there is no Git data.\n\
+             pub const LEAN_SOURCE: &str = {identity:?};\n",
+            !skip_proofs
+        ),
+    )
+    .unwrap();
     if skip_proofs {
         println!(
             "cargo:warning=TAMARIN_ALGEBRA_SKIP_PROOFS is set: the Lean proofs and the export \
