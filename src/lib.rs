@@ -40,7 +40,18 @@ mod tests {
 
     #[test]
     fn the_build_records_its_lean_source() {
-        let (kind, rest) = LEAN_SOURCE.split_once(':').unwrap();
+        // One word: the source, then what chose the toolchain, if anything
+        // other than the pinned toolchain under the default Lake.
+        assert!(!LEAN_SOURCE.contains(char::is_whitespace), "{LEAN_SOURCE}");
+        let mut parts = LEAN_SOURCE.split('+');
+        let source = parts.next().unwrap();
+        for part in parts {
+            assert!(
+                part.starts_with("toolchain:") || part.starts_with("lake:"),
+                "{LEAN_SOURCE}"
+            );
+        }
+        let (kind, rest) = source.split_once(':').unwrap();
         let hex = match kind {
             "git" => rest.strip_suffix("-dirty").unwrap_or(rest),
             "sha256" => rest,

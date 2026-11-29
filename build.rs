@@ -350,22 +350,51 @@ const IDENTITY_FILES: [&str; 5] = [
     "TamarinRuntime.lean",
 ];
 
+/// The entries of `lean/` the build links into Lake's private directory:
+/// the only part of `lean/` Lake and the export audit see.
+const LEAN_ENTRIES: [&str; 14] = [
+    "lean-toolchain",
+    "lakefile.toml",
+    "lake-manifest.json",
+    "TamarinWire.lean",
+    "TamarinRuntime.lean",
+    "TamarinRuntime",
+    "Tamarin.lean",
+    "TamarinCI.lean",
+    "TamarinProposers.lean",
+    "Tamarin",
+    "Tests",
+    "ExportManifest.txt",
+    "SpecManifest.txt",
+    "BehaviourManifest.txt",
+];
+
 /// The identity of the Lean source this build compiles, from the crate
 /// directory `crate_dir`:
 ///
 /// * `git:<commit>` when the directory is the top of a Git work tree (a
 ///   Cargo Git dependency's checkout is one, and so is a checkout or work
-///   tree selected by a `[patch]` path) whose `lean/`, `native/` and
-///   `build.rs` match that commit; `git:<commit>-dirty` when they do not;
+///   tree selected by a `[patch]` path) that matches that commit;
+///   `git:<commit>-dirty` when a tracked file differs from it, anywhere in
+///   the crate, or an untracked file lies where the build can see it (in an
+///   entry of [`LEAN_ENTRIES`], `native/` or `src/`). Untracked files
+///   elsewhere are left out: Cargo writes `.cargo-ok` into every checkout of
+///   a Git dependency, and the build reads nothing else outside those
+///   places that Git does not track. Ignored files (Lake's `.lake/`, Cargo's
+///   `target/`) are not untracked files;
 /// * otherwise `sha256:<hex>`, the SHA-256 of the concatenation of
 ///   [`IDENTITY_FILES`] in `lean/`, in that order
 ///   (`cat … | sha256sum`).
 ///
-/// It also prints the `rerun-if-changed` lines that keep it current.
+/// It also prints the `rerun-if-changed` lines that keep it current: every
+/// tracked file, and the directories untracked files are looked for in.
 fn source_identity(crate_dir: &std::path::Path) -> String {
     use std::process::Command;
     let git = |args: &[&str]| -> Option<String> {
+        // Asking must not refresh the index, which would change a file
+        // this script watches.
         let output = Command::new("git")
+            .arg("--no-optional-locks")
             .arg("-C")
             .arg(crate_dir)
             .args(args)
@@ -398,16 +427,33 @@ fn source_identity(crate_dir: &std::path::Path) -> String {
                 println!("cargo:rerun-if-changed={}", path.display());
             }
         }
-        if let Some(status) = git(&[
-            "status",
-            "--porcelain",
-            "--untracked-files=no",
-            "--",
-            "lean",
-            "native",
-            "build.rs",
-        ]) {
-            let dirty = if status.is_empty() { "" } else { "-dirty" };
+        if let Some(tracked) = git(&["ls-files", "-z"]) {
+            for path in tracked.split('\0').filter(|path| !path.is_empty()) {
+                println!("cargo:rerun-if-changed={}", crate_dir.join(path).display());
+            }
+        }
+        for directory in ["native", "src"] {
+            println!(
+                "cargo:rerun-if-changed={}",
+                crate_dir.join(directory).display()
+            );
+        }
+        let visible: Vec<String> = LEAN_ENTRIES
+            .iter()
+            .map(|entry| format!("lean/{entry}"))
+            .chain(["native".to_owned(), "src".to_owned()])
+            .collect();
+        let mut untracked = vec!["status", "--porcelain", "--untracked-files=all", "--"];
+        untracked.extend(visible.iter().map(String::as_str));
+        if let (Some(tracked), Some(visible)) = (
+            git(&["status", "--porcelain", "--untracked-files=no"]),
+            git(&untracked),
+        ) {
+            let dirty = if tracked.is_empty() && visible.is_empty() {
+                ""
+            } else {
+                "-dirty"
+            };
             return format!("git:{commit}{dirty}");
         }
     }
@@ -424,6 +470,43 @@ fn source_identity(crate_dir: &std::path::Path) -> String {
         .map(|byte| format!("{byte:02x}"))
         .collect();
     format!("sha256:{hex}")
+}
+
+/// What the identity of the source adds about the toolchain that built it:
+/// `+toolchain:<name>` where the Lean toolchain at `prefix` (`lean
+/// --print-prefix` under the Lake that ran) is not the elan toolchain that
+/// `lean/lean-toolchain` names (an elan override, `ELAN_TOOLCHAIN`, a linked
+/// or a system toolchain), and `+lake:<path>` where `TAMARIN_LAKE` chose the
+/// Lake binary, each with whitespace and `+` written `_`. Empty for the
+/// pinned toolchain run by the default `lake`.
+fn toolchain_identity(
+    crate_dir: &std::path::Path,
+    prefix: &std::path::Path,
+    lake: Option<&std::ffi::OsStr>,
+) -> String {
+    let pinned = std::fs::read_to_string(crate_dir.join("lean/lean-toolchain"))
+        .map(|text| text.trim().replace(':', "---").replace('/', "--"))
+        .unwrap_or_default();
+    let used = prefix
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut identity = String::new();
+    if pinned.is_empty() || used != pinned {
+        identity.push_str(&format!("+toolchain:{}", one_word(&used)));
+    }
+    if let Some(lake) = lake {
+        identity.push_str(&format!("+lake:{}", one_word(&lake.to_string_lossy())));
+    }
+    identity
+}
+
+/// `text` with every whitespace character and `+` written `_`: the identity
+/// is one word of the line a binary prints, and `+` separates its parts.
+fn one_word(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_whitespace() || c == '+' { '_' } else { c })
+        .collect()
 }
 
 fn main() {
@@ -443,8 +526,20 @@ fn main() {
 
     let crate_dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-    let lake = std::env::var_os("TAMARIN_LAKE").unwrap_or_else(|| "lake".into());
+    let lake_override = std::env::var_os("TAMARIN_LAKE");
+    let lake = lake_override.clone().unwrap_or_else(|| "lake".into());
     println!("cargo:rerun-if-env-changed=TAMARIN_LAKE");
+    // Which toolchain elan runs (`toolchain_identity`).
+    println!("cargo:rerun-if-env-changed=ELAN_TOOLCHAIN");
+    println!("cargo:rerun-if-env-changed=ELAN_HOME");
+    let elan_home = std::env::var_os("ELAN_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".elan")));
+    if let Some(settings) = elan_home.map(|home| home.join("settings.toml"))
+        && settings.exists()
+    {
+        println!("cargo:rerun-if-changed={}", settings.display());
+    }
     println!("cargo:rerun-if-env-changed=LEAN_CC");
     println!("cargo:rerun-if-env-changed=TAMARIN_ALGEBRA_SKIP_PROOFS");
     println!("cargo:rerun-if-changed=native/lean_unification.c");
@@ -453,22 +548,7 @@ fn main() {
     let source_dir = crate_dir.join("lean");
     let lean_dir = out_dir.join("lean");
     std::fs::create_dir_all(&lean_dir).unwrap();
-    for name in [
-        "lean-toolchain",
-        "lakefile.toml",
-        "lake-manifest.json",
-        "TamarinWire.lean",
-        "TamarinRuntime.lean",
-        "TamarinRuntime",
-        "Tamarin.lean",
-        "TamarinCI.lean",
-        "TamarinProposers.lean",
-        "Tamarin",
-        "Tests",
-        "ExportManifest.txt",
-        "SpecManifest.txt",
-        "BehaviourManifest.txt",
-    ] {
+    for name in LEAN_ENTRIES {
         let source = source_dir.join(name);
         println!("cargo:rerun-if-changed={}", source.display());
         #[cfg(unix)]
@@ -499,7 +579,14 @@ fn main() {
     // `DEP_TAMARIN_ALGEBRA_SOURCE`) and as constants of this crate
     // (`PROOFS_CHECKED`, `LEAN_SOURCE`), which a binary can report. Cargo
     // shows the warning below for path dependencies only.
-    let identity = source_identity(&crate_dir);
+    let prefix_output = checked_output(Command::new(&lake).current_dir(&lean_dir).args([
+        "env",
+        "lean",
+        "--print-prefix",
+    ]));
+    let prefix = PathBuf::from(String::from_utf8(prefix_output.stdout).unwrap().trim());
+    let identity = source_identity(&crate_dir)
+        + &toolchain_identity(&crate_dir, &prefix, lake_override.as_deref());
     println!("cargo::metadata=proofs_checked={}", !skip_proofs);
     println!("cargo::metadata=source={identity}");
     std::fs::write(
@@ -510,8 +597,11 @@ fn main() {
              /// `false` when `TAMARIN_ALGEBRA_SKIP_PROOFS` was set.\n\
              pub const PROOFS_CHECKED: bool = {};\n\
              /// The Lean source this build compiled: `git:<commit>`, with `-dirty`\n\
-             /// when `lean/`, `native/` or `build.rs` differ from that commit, or\n\
-             /// `sha256:<hex>` of the manifests and roots where there is no Git data.\n\
+             /// when a tracked file differs from that commit or an untracked file\n\
+             /// lies where the build sees it, or `sha256:<hex>` of the manifests and\n\
+             /// roots where there is no Git data; then `+toolchain:<name>` where the\n\
+             /// Lean toolchain was not the one `lean/lean-toolchain` names, and\n\
+             /// `+lake:<path>` where `TAMARIN_LAKE` chose Lake.\n\
              pub const LEAN_SOURCE: &str = {identity:?};\n",
             !skip_proofs
         ),
@@ -591,12 +681,6 @@ fn main() {
         checked_output(&mut ar);
     }
 
-    let prefix_output = checked_output(Command::new(&lake).current_dir(&lean_dir).args([
-        "env",
-        "lean",
-        "--print-prefix",
-    ]));
-    let prefix = PathBuf::from(String::from_utf8(prefix_output.stdout).unwrap().trim());
     // The bridge declares the Lean exports by hand. Compile it against the
     // declarations Lean generated, so that a prototype which disagrees with
     // the compiled function is a compile error, and require that every
