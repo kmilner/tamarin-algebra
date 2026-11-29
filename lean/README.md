@@ -10,9 +10,12 @@ Maude missed a variant, a native backend must retain that witness. A three-rule 
 both the reachable trace and the false universal lemma. [Theory](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-prover/tests/fixtures/native_ac_marker_trace.spthy) · [Verdict test](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-prover/tests/native_backend.rs)
 
 With `--algebra-backend=proved-only`, every unification, matching and reduction request that
-reaches the backend is answered by the reply of a contract export; the constraint solver of
-tamarin-rs also settles some algebra questions in Rust before it asks the backend, on every
-backend (its README lists them under "What is trusted"). A family of variants is either the reply of the contract export
+reaches the backend is answered by the reply of a contract export, and the constraint solver of
+tamarin-rs sends it every unification (its equation store's included), every normal-form
+verdict and every match; the other two backends settle many of these in Rust first. What Rust
+still decides on proved-only (composing and reading proved answers, shape tests, equality of
+canonical terms, the rules built from variants, the variants a theory supplies itself) is listed
+in the README of tamarin-rs under "What is trusted". A family of variants is either the reply of the contract export
 `tamarin_theory_maude_variants` on a table the certifier accepted, or a family, whoever proposed
 it, that the contract export `tamarin_theory_variant_check` accepted (see the contract and the
 gate, below).
@@ -751,7 +754,10 @@ If the original equations do not directly justify the proposed bindings, the che
 single bindings, exposes matching free heads and compares the result modulo C/AC. The Rust
 backend calls this export only in variant joins, on the factoring of its free unifier; inside the backend, ordinary unification on `proved-only` uses a Rust factoring only as a proposal that `tamarin_theory_unify_check` must accept, and `native`,
 like the Maude backend, keeps the Rust free unifier in front of the proved one without checking
-it. The solver's equation store runs the Rust free unifier before it asks any backend.
+it. The solver's equation store runs the Rust free unifier first on every backend: on `maude`
+and `native` it decides with it, and on `proved-only` it only proposes a split of the request,
+which is kept where its compositions are the proved total unifier's family or
+`tamarin_theory_unify_check` accepts them.
 [Factoring laws](Tamarin/FactoredUnification.lean) · [Checker](TamarinRuntime/FactorCheck.lean)
 
 For completed homogeneous answers, Lean tags each row with its column and renumbers witness slots
