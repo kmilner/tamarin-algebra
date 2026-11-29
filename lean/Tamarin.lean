@@ -2,6 +2,7 @@ import Tamarin.DHTowerPacket
 import Tamarin.Algebra
 import Tamarin.Substitution
 import Tamarin.Unification
+import Tamarin.Reflexive
 import Tamarin.Models
 import Tamarin.Executable
 import Tamarin.GroundConjunction
