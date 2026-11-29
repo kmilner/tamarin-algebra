@@ -308,6 +308,7 @@ fn main() {
         "Tests",
         "ExportManifest.txt",
         "SpecManifest.txt",
+        "BehaviourManifest.txt",
     ] {
         let source = source_dir.join(name);
         println!("cargo:rerun-if-changed={}", source.display());
@@ -328,7 +329,9 @@ fn main() {
     // against this exact source and the export audit has accepted the result:
     // every exported function then has its contract theorems, their statements
     // and every definition those statements depend on are the recorded ones
-    // (ExportManifest.txt, SpecManifest.txt), and none of the code behind an
+    // (ExportManifest.txt, SpecManifest.txt), the frozen references of the
+    // behaviour statements are the recorded ones (BehaviourManifest.txt), and
+    // none of the code behind an
     // export escapes them. CI additionally replays the whole
     // environment in the kernel (`leanchecker --fresh`), which is too slow here.
     let skip_proofs = std::env::var_os("TAMARIN_ALGEBRA_SKIP_PROOFS").is_some_and(|v| v != "0");
