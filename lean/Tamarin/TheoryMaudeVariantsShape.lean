@@ -114,8 +114,7 @@ theorem answer_some {sig : Theory.Signature} {p : Theory.Packet} {extra : Array 
     exact g10
   · cases hq
 
-/-- The decoding of the check on the table of the theory: `checkIn` of
-`Tamarin.TheoryMaudeVariantsContract`, with the same body. -/
+/-- The decoding of the check on the table of the theory. -/
 def checkAt (sig : Theory.Signature) (nodes : Array (Array UInt64)) (rules : Array UInt64)
     (extra : Array (Array UInt64)) (roots : Array UInt64) (family : Array (Array UInt64)) :=
   let p := Theory.wirePacket sig.flags sig.free sig.ac nodes rules

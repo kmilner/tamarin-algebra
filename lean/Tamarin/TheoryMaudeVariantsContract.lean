@@ -34,13 +34,6 @@ open Tamarin MaudeUnify MaudeVariants Rewriting MaudeOperations
 
 /-! ### The two lemmas -/
 
-/-- The decoding of the check, on the table of the theory. -/
-def checkIn (sig : Theory.Signature) (nodes : Array (Array UInt64)) (rules : Array UInt64)
-    (extra : Array (Array UInt64)) (roots : Array UInt64) (family : Array (Array UInt64)) :=
-  let p := Theory.wirePacket sig.flags sig.free sig.ac nodes rules
-  SessionVariantCheckWire.input p.ds p.ns p.es (Theory.moveRows p.ns.size extra)
-    (roots.map (Theory.place p.ns.size extra.size)) (family.map (·.map (Theory.place p.ns.size extra.size)))
-
 section
 variable {y : Syms}
 
@@ -126,13 +119,13 @@ theorem answer_reply [Interrupt] {sig : Theory.Signature} {nodes : Array (Array 
     {extra : Array (Array UInt64)} {roots : Array UInt64} {w : Array (Array UInt64)} {fuel : Nat}
     {module : Array (Array UInt64)} {sides : Array UInt64} {d rs q}
     {members0 : List (Substitution (TableAmbient.sig d))}
-    (decoded : checkIn sig nodes rules extra roots #[] = some ⟨d, rs, q, members0⟩)
+    (decoded : checkAt sig nodes rules extra roots #[] = some ⟨d, rs, q, members0⟩)
     {reply : Array (Array UInt64)}
     (h : answer sig (Theory.wirePacket sig.flags sig.free sig.ac nodes rules) extra roots w fuel module sides =
       .ok reply) :
     ∃ (more family : Array (Array UInt64)) (members : List (Substitution (TableAmbient.sig d))),
       reply = #[#[1, more.size.toUInt64]] ++ more ++ family ∧
-      checkIn sig nodes rules (extra ++ more) roots family = some ⟨d, rs, q, members⟩ ∧
+      checkAt sig nodes rules (extra ++ more) roots family = some ⟨d, rs, q, members⟩ ∧
       (CanonicalPresentation (ruleRoot (TableAmbient.liftRules rs)) →
         ∃ rows, VariantReply (ruleRoot (TableAmbient.liftRules rs)) q [] rows ∧ rows.length = members.length ∧
           ∀ pair ∈ members.zip rows, ∀ v, Observed q v → pair.2.subst.image v = pair.1.image v) := by
@@ -224,7 +217,7 @@ theorem run_correct {T : Theory.Table} {extra roots d rs q}
         rw [fields.1, fields.2.1, fields.2.2]
       rw [same] at wire ha
       obtain ⟨more, family, members, shape, dec, sem⟩ :=
-        answer_reply (sig := sig) (by unfold checkIn; simpa using wire) ha
+        answer_reply (sig := sig) (by unfold checkAt; simpa using wire) ha
       refine ⟨more, family, members, by simpa using shape, ?_, sem⟩
       rw [← (Theory.wire_check T (extra ++ more) roots family), same]
       exact dec
@@ -261,7 +254,7 @@ theorem run_answers (flags free ac nodes rules extra roots ranks fuel module sid
         rw [hans] at reply
         dsimp only at reply
         obtain ⟨more, family, _, shape, _⟩ :=
-          answer_reply (sig := sig) (by unfold checkIn; simpa using hd) hans
+          answer_reply (sig := sig) (by unfold checkAt; simpa using hd) hans
         rw [reply] at shape
         have := congrArg (fun a : Array (Array UInt64) => a[0]?) shape
         simp only [Array.append_assoc] at this
