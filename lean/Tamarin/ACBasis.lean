@@ -620,12 +620,6 @@ theorem intersectQuick_correct {n} (r : Row n) (rs : List (Row n)) (gs : List (V
       exact (q.pullback gs.get).quick_holds _ (List.get_mem _ _)
     · exact system_mix rs _ _ (mem_sol rs gs hg) q hr
 
-/-- The shortcut changes how each row's generators are found, not what they span. -/
-theorem generateQuick_correct {n} (rows : List (Row n)) : BasisCorrect rows (generateQuick rows) := by
-  induction rows with
-  | nil => exact minimize_correct _ _ (units_correct n)
-  | cons r rs ih => exact minimize_correct _ _ (intersectQuick_correct r rs _ ih)
-
 private theorem dot_succ {n} (p v : Vec (n+1)) :
     dot p v = p 0 * v 0 + dot (fun i => p i.succ) (fun i => v i.succ) := by
   simp only [dot, total, List.ofFn_succ, List.sum_cons]

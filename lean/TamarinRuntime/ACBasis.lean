@@ -339,9 +339,4 @@ private def intersectQuickStored {n} (r : Row n) (gs : List (Vec n)) :=
     simp
   simp only [intersectQuick, intersectQuickStored, same]
 
-/-- `generate` with the unit-row shortcut at every intersection. -/
-def generateQuick {n} : List (Row n) → List (Vec n)
-  | [] => minimize (units n)
-  | r :: rs => minimize (intersectQuick r (generateQuick rs))
-
 end Tamarin.ACBasis

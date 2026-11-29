@@ -148,17 +148,4 @@ theorem refutesDecoded_iff (ns roots p) :
     simp [refutesDecoded,ok,never]
   · simp [refutesDecoded,ok,numericWithin,withinGraph_iff,and_assoc]
 
-theorem refutes_iff (ds ns roots) :
-    refutes ds ns roots = true ↔ ds.size ≤ 32768 ∧
-      ∃ p, Wire.decodeProblem ds ns roots = some p ∧ refutesDecoded ns roots p = true := by
-  cases h : Wire.decodeProblem ds ns roots with
-  | none => simp [refutes,h]
-  | some p =>
-    simp only [refutes,Bool.and_eq_true,decide_eq_true_eq,h,Option.any_some,Option.some.injEq,exists_eq_left']
-    constructor
-    · exact fun ⟨⟨bound,_⟩,rest⟩ => ⟨bound,rest⟩
-    · rintro ⟨bound,done⟩
-      obtain ⟨g,_⟩ := (refutesDecoded_iff ..).mp done
-      exact ⟨⟨bound,g.1,g.2.1,g.2.2.1⟩,done⟩
-
 end Tamarin.MixedSizeGraph

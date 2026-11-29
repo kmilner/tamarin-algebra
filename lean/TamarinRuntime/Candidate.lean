@@ -66,11 +66,6 @@ def flatMatch (n : Nat) (occ : List Nat) (tail rhs : List UInt64) : List (List (
 @[inline] def flatMatcher : FlatMatchBackend where
   run := flatMatch
 
-/-- Rows bind the two observed variables in input order; 0 is an opaque
-branch-local slot, independent of both request-local atom IDs. -/
-def sharedOffset (a b : UInt64) : Array (Array (Array UInt64)) :=
-  #[#[#[b, 0], #[a, 0]], #[#[b], #[a]]]
-
 /-- For x+y=z+a distribute the one rigid occurrence into x or y. The
 two longer branches retain its nonempty remainder as a separate witness. -/
 def rigidAllocation (_reversed : Bool) : Array (Array (Array UInt64)) :=

@@ -116,8 +116,4 @@ def refutesDecoded (ns : Array (Array UInt64)) (roots : Array UInt64) (p : List 
      let ks := keys s
      numericWithin s ks && ACFeasibility.checkRows (s.map (row ks)) == some false)
 
-def refutes (ds : Array UInt64) (ns : Array (Array UInt64)) (roots : Array UInt64) : Bool :=
-  decide (ds.size ≤ 32768 ∧ ns.size ≤ 4096 ∧ roots.size ≤ 128 ∧ (ns.toList.map Array.size).sum ≤ 16384) &&
-    ((Wire.decodeProblem ds ns roots).any (refutesDecoded ns roots))
-
 end Tamarin.MixedSizeGraph
