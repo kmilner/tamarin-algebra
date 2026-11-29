@@ -41,9 +41,7 @@ import Tamarin.ACResidual
 import Tamarin.OperandRefinement
 import Tamarin.ForcedOperandClasses
 import Tamarin.CompoundMatching
-import Tamarin.RigidAllocationRefinement
 import Tamarin.CompoundOffsetRefinement
-import Tamarin.DependentAllocation
 import Tamarin.CommutativeCandidateProofs
 import Tamarin.CommutativeLinear
 import Tamarin.XorVariants

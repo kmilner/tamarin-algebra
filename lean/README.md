@@ -857,9 +857,8 @@ equations before factoring. A confirmed clash rules out solutions in the caller'
 An inconclusive replay leaves the original equations open.
 [Refutation contract](Tamarin/TotalUnifyWire.lean) · [Checked replay](Tamarin/FactorRefutation.lean) · [Unfactored Maude comparison](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/lean_unification_integration_tests.rs)
 
-The atom case of `X + a = Y + b` now takes its completeness and freshness proof from the
-general compound-offset theorem. The dependent allocation path for `X + Y = Z + A[X]` still
-preserves the Rust caller's witness allocation after factoring. [Atom specialization](Tamarin/SharedOffset.lean) · [Dependent allocation](Tamarin/DependentAllocation.lean)
+The atom case of `X + a = Y + b` takes its completeness and freshness proof from the
+general compound-offset theorem. [Atom specialization](Tamarin/SharedOffset.lean)
 
 **AC reference.** The homogeneous solver is total for any finite system of variable products
 at one AC head when every variable has the operator’s sort. For arbitrary sorted operands,
