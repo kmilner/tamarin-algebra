@@ -63,9 +63,7 @@ structure GoodVariant (v : Variant y) : Prop where
 /-- A product with one factor more than an instance of an AC-headed left side
 is an instance of a left side (what `coherent` checks). -/
 def Coherent (th : Theory y) : Prop :=
-  ∀ e ∈ th.eqs, ∀ f ps, e.lhs = .ac f ps → ∃ e' ∈ th.eqs,
-    (Tuple.make #[e'.lhs] e'.sorts).Inst (Tuple.make #[.ac f (ps ++ [.var e.sorts.size])]
-      (e.sorts.push (y.ac.getD f .msg).toSort))
+  MaudeVariants.CoherentTh th
 
 /-- The children of a variant descend from it: every instance of the variant
 that keeps its bindings normal, whose products of an operator at the top of a

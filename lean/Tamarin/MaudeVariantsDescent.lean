@@ -4,12 +4,14 @@ import Tamarin.MaudeVariantsNarrowRedex
 /-!
 # What one narrowing step is to establish
 
-The statement of `TheoryMaudeVariants.narrow_spec`
-(`Tamarin.TheoryMaudeVariantsContract`) as a proposition (`NarrowSpec`), so
-that the proof of the contract of the Maude variants export can assume it
-before it is proved. The definitions are copies of those next to
-`narrow_spec`, which the contract module converts; `SortedProducts` is that of
-`Tamarin.MaudeVariantsNarrowRedex`.
+What one narrowing step establishes, as a proposition (`NarrowSpec`), so
+that the proof of the contract of the Maude variants export
+(`Tamarin.TheoryMaudeVariantsGen`, `Tamarin.TheoryMaudeVariantsProof`) can
+assume it; `Tamarin.TheoryMaudeVariantsContract` proves it from
+`MaudeVariants.narrow_spec'`. `CoherentTh` and `SortedProducts` are those of
+`Tamarin.MaudeVariantsNarrowRedex`; `NarrowGood` and `NarrowDescent` are
+restated next to `TheoryMaudeVariants.narrow_spec` as `GoodVariant` and
+`Descent`.
 -/
 namespace Tamarin.MaudeVariants
 open Tamarin MaudeUnify Rewriting
@@ -20,13 +22,8 @@ variable {y : Syms}
 def NarrowGood (v : Variant y) : Prop :=
   v.term.Wf ∧ (∀ d ∈ v.subst, d.Wf) ∧ ∀ j ∈ v.term.vars, ∃ d ∈ v.subst, j ∈ d.vars
 
-/-- `TheoryMaudeVariants.Coherent`. -/
-def NarrowCoherent (th : Theory y) : Prop :=
-  ∀ e ∈ th.eqs, ∀ f ps, e.lhs = .ac f ps → ∃ e' ∈ th.eqs,
-    (Tuple.make #[e'.lhs] e'.sorts).Inst (Tuple.make #[.ac f (ps ++ [.var e.sorts.size])]
-      (e.sorts.push (y.ac.getD f .msg).toSort))
-
-/-- `TheoryMaudeVariants.Descent`. -/
+/-- The children of a variant descend from it (`TheoryMaudeVariants.Descent`,
+with `SortedProducts`). -/
 def NarrowDescent (th : Theory y) (v : Variant y) (kids : Array (Variant y)) : Prop :=
   ∀ δ : Nat → Term (Sig y), (∀ j, HasSort (δ j) (v.sortFn j)) →
     (∀ d ∈ v.subst, Normal (ruleRoot th.rules) (Dag.eval δ d)) →
@@ -40,7 +37,7 @@ def NarrowDescent (th : Theory y) (v : Variant y) (kids : Array (Variant y)) : P
 
 /-- The statement of `TheoryMaudeVariants.narrow_spec`. -/
 def NarrowSpec [Interrupt] : Prop :=
-  ∀ {y : Syms} {th : Theory y}, th.Good → NarrowCoherent th →
+  ∀ {y : Syms} {th : Theory y}, th.Good → CoherentTh th →
     (∀ e ∈ th.eqs, ∃ k, topKey e.lhs = some k ∧ e ∈ th.at (some k)) →
     (∀ e ∈ th.eqs, ∀ e' ∈ th.eqs, e.idx = e'.idx → e = e') →
     (∀ e ∈ th.eqs, ∀ j ∈ e.lhs.vars, j < e.sorts.size) → ∀ fuel : Nat,

@@ -5,7 +5,7 @@ import Tamarin.MaudeVariantsDescent
 # The theory of `answer` meets the premises of the search proofs
 
 The checks `answer` makes of its theory (`sortedB`, `goodEqns`, `coherent` and
-the guard on fact wrappers) give `Theory.Good`, `NarrowCoherent`, that every
+the guard on fact wrappers) give `Theory.Good`, `CoherentTh`, that every
 equation is indexed under the top symbol of its left side, and that no left
 side has a fact wrapper at the top.
 -/
@@ -186,9 +186,9 @@ theorem theory_indexed {sig : Theory.Signature} {w : Array (Array UInt64)}
 section
 variable [Interrupt]
 
-/-- `coherent` decides `NarrowCoherent` once the symbols are sorted. -/
+/-- `coherent` decides `CoherentTh` once the symbols are sorted. -/
 theorem coherent_sound {th : Theory y} (hs : sortedB y = true) (hc : coherent th = true) :
-    NarrowCoherent th := by
+    CoherentTh th := by
   intro e he f ps hl
   unfold coherent at hc
   rw [Array.all_eq_true'] at hc
@@ -201,7 +201,7 @@ theorem coherent_sound {th : Theory y} (hs : sortedB y = true) (hc : coherent th
 /-- The theory of `answer` is coherent once `sortedB` and `coherent` hold. -/
 theorem theory_coherent {sig : Theory.Signature} {w : Array (Array UInt64)}
     {eqs : List (D (layout sig).syms × D (layout sig).syms)} (hs : sortedB (layout sig).syms = true)
-    (hc : coherent (theoryOf sig w eqs) = true) : NarrowCoherent (theoryOf sig w eqs) :=
+    (hc : coherent (theoryOf sig w eqs) = true) : CoherentTh (theoryOf sig w eqs) :=
   coherent_sound hs hc
 
 end

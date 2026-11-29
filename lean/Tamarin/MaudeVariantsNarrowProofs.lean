@@ -1,4 +1,5 @@
 import Tamarin.MaudeVariantsNarrowLift
+import Tamarin.MaudeVariantsDescent
 
 /-!
 # One narrowing step finds a step for every reducible instance
@@ -415,18 +416,6 @@ structure GoodV (v : Variant y) : Prop where
   subst : ∀ d ∈ v.subst, d.Wf
   slots : ∀ j ∈ v.term.vars, ∃ d ∈ v.subst, j ∈ d.vars
 
-/-- `TheoryMaudeVariants.Descent`. -/
-def DescentTh (th : Theory y) (v : Variant y) (kids : Array (Variant y)) : Prop :=
-  ∀ δ : Nat → Term (Sig y), (∀ j, HasSort (δ j) (v.sortFn j)) →
-    (∀ d ∈ v.subst, Normal (ruleRoot th.rules) (Dag.eval δ d)) →
-    SortedProducts (LhsHead th) (Dag.eval δ v.term) →
-    ¬ Normal (ruleRoot th.rules) (Dag.eval δ v.term) →
-    ∃ k ∈ kids.toList, ∃ u, StepModulo (ruleRoot th.rules) (Dag.eval δ v.term) u ∧
-      ∃ η : Nat → Term (Sig y), (∀ j, HasSort (η j) (k.sortFn j)) ∧ k.subst.size = v.subst.size ∧
-        (∀ j (hv : j < v.subst.size) (hk : j < k.subst.size),
-          EquivB (Dag.eval δ v.subst[j]) (Dag.eval η k.subst[j])) ∧
-        Reduces (ruleRoot th.rules) u (Dag.eval η k.term)
-
 theorem narrow_parts {th : Theory y} (g : th.Good) {fuel : Nat} {c : UCache y} {v : Variant y}
     {kids : Array (Variant y)} {c' : UCache y} (h : narrow th fuel c v = some (kids, c')) :
     v.below = true ∧ ∃ st : Step y, collect th fuel (Frame.of v) (positions v.term).toList { filter := #[], cache := c } =
@@ -450,7 +439,7 @@ theorem narrow_spec' {th : Theory y} (g : th.Good) (coh : CoherentTh th)
     (fits : ∀ e ∈ th.eqs, ∀ j ∈ e.lhs.vars, j < e.sorts.size) (fuel : Nat) :
     ∃ Ok : UCache y → Prop, Ok {} ∧ (∀ c v kids c', Ok c → narrow th fuel c v = some (kids, c') → Ok c') ∧
       ∀ c v kids c', Ok c → GoodV v → narrow th fuel c v = some (kids, c') →
-        DescentTh th v kids ∧ ∀ k ∈ kids.toList, GoodV k := by
+        NarrowDescent th v kids ∧ ∀ k ∈ kids.toList, GoodV k := by
   refine ⟨CacheOk th, cacheOk_empty th, fun c v kids c' hc h => ?_, fun c v kids c' hc gv h => ?_⟩
   · obtain ⟨-, st, hst, rfl, -⟩ := narrow_parts g h
     exact collect_cache g inj fits _ _ st hc hst

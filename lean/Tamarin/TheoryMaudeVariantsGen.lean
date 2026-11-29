@@ -1226,7 +1226,7 @@ theorem gen_descends [Interrupt] {lay : Layout} {th : Theory lay.syms} (g : th.G
     simpa using all.get a.val (by simp) (by simp)
 
 theorem gen_reach [Interrupt] (narrowS : NarrowSpec) {lay : Layout} {th : Theory lay.syms} (g : th.Good)
-    (coh : NarrowCoherent th) (indexed : ∀ e ∈ th.eqs, ∃ k, topKey e.lhs = some k ∧ e ∈ th.at (some k))
+    (coh : CoherentTh th) (indexed : ∀ e ∈ th.eqs, ∃ k, topKey e.lhs = some k ∧ e ∈ th.at (some k))
     (inert : ∀ e ∈ th.eqs, ∀ f, topKey e.lhs = some (0, f) → f < lay.wrap)
     (inj : ∀ e ∈ th.eqs, ∀ e' ∈ th.eqs, e.idx = e'.idx → e = e')
     (slots : ∀ e ∈ th.eqs, ∀ j ∈ e.lhs.vars, j < e.sorts.size)
