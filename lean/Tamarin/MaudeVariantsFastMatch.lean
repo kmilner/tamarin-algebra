@@ -299,26 +299,70 @@ def distributeF {α : Type} (c : MC) : Nat → Nat → List (Nat × Nat) → Lis
 
 /-- `chooseRun` with `distributeF`, the choices so far kept reversed (`takenR`,
 `leftR`), so that a choice is put in front of them instead of appended, one
-copy at a time (`repOnto`). -/
+copy at a time (`repOnto`). The last variable takes every remaining copy: the
+counts it cannot take are passed over without asking the caller or trying
+them, and once it has taken all, the larger counts are not tried. -/
 def chooseRunF {α : Type} (c : MC) : Nat → Nat → Nat → Nat → Bool → List (Nat × Nat) →
     List (D y × Nat) → List (D y) → List (D y) → Nat → Sb y → Bool →
     (Sb y → List (D y) → Option α) → Option α
   | 0, _, _, _, _, _, _, _, _, _, _, _, _ => none
   | n + 1, f, x, m, last, more, rs, takenR, leftR, j, σ, ext, k =>
-    Interrupt.guard none fun _ =>
     match rs with
     | [] =>
+      Interrupt.guard none fun _ =>
       if takenR.isEmpty then none else
       let taken := takenR.reverse
       let b : D y := match taken with | [t] => t | _ => .ac f taken
       if fits c x b then distributeF c n f more leftR.reverse (σ.set! x (some b)) ext k else none
     | (e, cnt) :: rest =>
+      if last && j * m < cnt then chooseRunF c n f x m last more rs takenR leftR (j + 1) σ ext k
+      else if last && 0 < m && j * m == cnt then
+        chooseRunF c n f x m last more rest (repOnto j e takenR) leftR 0 σ ext k
+      else
+      Interrupt.guard none fun _ =>
       if j * m > cnt then none else
       let here : Option α :=
         if last && j * m != cnt then none
         else chooseRunF c n f x m last more rest (repOnto j e takenR) (repOnto (cnt - j * m) e leftR) 0 σ ext k
       here <|> chooseRunF c n f x m last more rs takenR leftR (j + 1) σ ext k
 end
+
+omit [Interrupt] in
+/-- `chooseRun` finds nothing once the count exceeds the run. -/
+theorem chooseRun_over [Interrupt] {α : Type} (c : MC) (n f x m : Nat) (last : Bool) (more : List (Nat × Nat))
+    (e : D y) (cnt : Nat) (rest : List (D y × Nat)) (taken left : List (D y)) (j : Nat) (σ : Sb y) (ext : Bool)
+    (k : Sb y → List (D y) → Option α) (h : cnt < j * m) :
+    chooseRun c n f x m last more ((e, cnt) :: rest) taken left j σ ext k = none := by
+  cases n with
+  | zero => rfl
+  | succ n => simp only [chooseRun, Interrupt.guard, show j * m > cnt from h, ite_true]
+
+omit [Interrupt] in
+/-- The last variable passes over a count that leaves copies of the run. -/
+theorem chooseRun_skip [Interrupt] {α : Type} (c : MC) (n f x m : Nat) (more : List (Nat × Nat))
+    (e : D y) (cnt : Nat) (rest : List (D y × Nat)) (taken left : List (D y)) (j : Nat) (σ : Sb y) (ext : Bool)
+    (k : Sb y → List (D y) → Option α) (h : j * m < cnt) :
+    chooseRun c (n + 1) f x m true more ((e, cnt) :: rest) taken left j σ ext k =
+      chooseRun c n f x m true more ((e, cnt) :: rest) taken left (j + 1) σ ext k := by
+  have h1 : ¬ j * m > cnt := by omega
+  have h2 : (j * m != cnt) = true := by simp only [bne_iff_ne, ne_eq]; omega
+  simp only [chooseRun, Interrupt.guard, h1, h2, ite_false, Bool.true_and, ite_true]
+  rfl
+
+omit [Interrupt] in
+/-- The last variable that takes every copy of the run tries no larger count. -/
+theorem chooseRun_exact [Interrupt] {α : Type} (c : MC) (n f x m : Nat) (more : List (Nat × Nat))
+    (e : D y) (cnt : Nat) (rest : List (D y × Nat)) (taken left : List (D y)) (j : Nat) (σ : Sb y) (ext : Bool)
+    (k : Sb y → List (D y) → Option α) (hm : 0 < m) (h : j * m = cnt) :
+    chooseRun c (n + 1) f x m true more ((e, cnt) :: rest) taken left j σ ext k =
+      chooseRun c n f x m true more rest (taken ++ List.replicate j e) left 0 σ ext k := by
+  subst h
+  have h3 : j * m < (j + 1) * m := by rw [Nat.succ_mul]; omega
+  rw [chooseRun]
+  simp only [Interrupt.guard, gt_iff_lt, Nat.lt_irrefl, ite_false, bne_self_eq_false, Bool.true_and,
+    Bool.false_eq_true, chooseRun_over c n f x m true more e (j * m) rest taken left (j + 1) σ ext k h3,
+    Nat.sub_self, List.replicate_zero, List.append_nil]
+  cases chooseRun c n f x m true more rest (taken ++ List.replicate j e) left 0 σ ext k <;> rfl
 
 /-- One step of `mtList` on two nonempty lists. -/
 theorem mtList_cons {α : Type} (c : MC) (n : Nat) (q : D y) (qs : List (D y)) (t : D y) (ts : List (D y))
@@ -397,8 +441,20 @@ theorem matchF_eq : ∀ (n : Nat),
       | none => simp only [removeBoundF_eq, removeAllF_eq, h5] <;> rfl
     · simp only [tryEachF, tryEach, beqD_eq, h1, h3, h4] <;> rfl
     · simp only [distributeF, distribute, runsOfF_eq, h6, List.reverse_nil] <;> rfl
-    · simp only [chooseRunF, chooseRun, h5, h6, repOnto_eq, List.reverse_append, List.reverse_replicate,
-        List.isEmpty_reverse] <;> rfl
+    · match rs with
+      | [] =>
+        simp only [chooseRunF, chooseRun, h5, List.isEmpty_reverse] <;> rfl
+      | (e, cnt) :: rest =>
+        by_cases hs : (last && decide (j * m < cnt)) = true
+        · obtain ⟨rfl, hj⟩ : last = true ∧ j * m < cnt := by simpa using hs
+          rw [chooseRunF]; simp only [hs, ↓reduceIte]; rw [h6, chooseRun_skip c n f x m more e cnt rest _ _ j σ ext k hj]
+        · by_cases hx : (last && decide (0 < m) && j * m == cnt) = true
+          · obtain ⟨⟨rfl, hm⟩, hj⟩ : (last = true ∧ 0 < m) ∧ j * m = cnt := by simpa using hx
+            rw [chooseRunF]; simp only [hs, hx, Bool.false_eq_true, ↓reduceIte]
+            rw [h6, chooseRun_exact c n f x m more e cnt rest _ _ j σ ext k hm hj]
+            simp only [repOnto_eq, List.reverse_append, List.reverse_replicate]
+          · rw [chooseRunF]; simp only [hs, hx, Bool.false_eq_true]
+            simp only [chooseRun, h6, repOnto_eq, List.reverse_append, List.reverse_replicate] <;> rfl
 
 theorem mtListF_eq {α : Type} (c : MC) (n : Nat) (ps ts : List (D y)) (σ : Sb y) (k : Sb y → Option α) :
     mtListF c n ps ts σ k = mtList c n ps ts σ k := (matchF_eq n).2.1 c ps ts σ k
