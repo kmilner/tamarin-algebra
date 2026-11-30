@@ -62,12 +62,34 @@ variables `vs` in order. -/
 def armFast (vs : List Variable) (base : Nat) (ans : Answer d.sig) : Option (List (Array UInt64)) := do
   return #[] :: (← vs.zipIdx.mapM (rowFast base ans))
 
+/-- The slots whose names `ranksFast` keeps in a table. -/
+def nameTable : Nat := 1024
+
+/-- `ranks`, with the names of the first slots computed once. A slot after
+the query's variables is named by a number above every word, which takes an
+allocation each time it is computed. -/
+def ranksFast (w : Array (Array UInt64)) (vs : List Variable) : Ranks d.sig :=
+  let r := ranks (d := d) w vs
+  let table : Array Nat := Array.ofFn (n := vs.length + nameTable) fun j => r.name j.val
+  { r with name := fun j => if h : j < table.size then table[j] else r.name j }
+
+theorem ranksFast_eq (w : Array (Array UInt64)) (vs : List Variable) :
+    ranksFast (d := d) w vs = ranks w vs := by
+  have names : (fun j => if h : j < (Array.ofFn (n := vs.length + nameTable)
+      fun j => (ranks (d := d) w vs).name j.val).size then
+        (Array.ofFn (n := vs.length + nameTable) fun j => (ranks (d := d) w vs).name j.val)[j]
+      else (ranks (d := d) w vs).name j) = (ranks (d := d) w vs).name := by
+    funext j
+    split <;> simp
+  unfold ranksFast
+  simp only [names]
+
 /-- `answer`, writing the reply straight from the port's answers. -/
 def answerFast [Interrupt] (w : Array (Array UInt64)) (fuel : Nat) (p : Problem d.sig) :
     Array (Array UInt64) :=
   let vs := slotOrder w p
   let r := ranks w vs
-  match unifyS r fuel (sortsOf vs) (dagsOf r vs p) with
+  match unifyS (ranksFast w vs) fuel (sortsOf vs) (dagsOf r vs p) with
   | .ok answers =>
     match answers.mapM (armFast vs (VariablePermutation.freshBound vs)) with
     | some rows => (#[1] :: rows.flatten).toArray
@@ -225,7 +247,7 @@ theorem answerFast_eq [Interrupt] (w : Array (Array UInt64)) (fuel : Nat) (p : P
     answerFast w fuel p = answer w fuel p := by
   unfold answerFast answer portSolveWith
   dsimp only
-  rw [unifyS_eq (ranks w (slotOrder w p))]
+  rw [ranksFast_eq, unifyS_eq (ranks w (slotOrder w p))]
   split
   · rename_i answers hu
     symm
