@@ -517,13 +517,24 @@ omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [Decidab
 /-- The keyed dags, each as often as its multiplicity says. -/
 def expandKeyed : List ((Dag s × Nat × Nat) × Nat) → List (Dag s)
   | [] => []
-  | (k, m) :: rest => List.replicate m k.1 ++ expandKeyed rest
+  | (k, m) :: rest => replOnto m k.1 (expandKeyed rest)
+where
+  /-- `List.replicate m x ++ acc` without the intermediate list. -/
+  replOnto : Nat → Dag s → List (Dag s) → List (Dag s)
+    | 0, _, acc => acc
+    | m + 1, x, acc => x :: replOnto m x acc
+
+omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
+theorem expandKeyed.replOnto_eq : ∀ (m : Nat) (x : Dag s) (acc : List (Dag s)),
+    expandKeyed.replOnto m x acc = List.replicate m x ++ acc
+  | 0, _, _ => rfl
+  | m + 1, x, acc => by rw [replOnto, replOnto_eq m x acc]; rfl
 
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
 theorem expandKeyed_eq : ∀ (l : List ((Dag s × Nat × Nat) × Nat)),
     expandKeyed l = l.flatMap fun p => List.replicate p.2 p.1.1
   | [] => rfl
-  | (k, m) :: rest => by rw [expandKeyed, expandKeyed_eq rest, List.flatMap_cons]
+  | (k, m) :: rest => by rw [expandKeyed, expandKeyed.replOnto_eq, expandKeyed_eq rest, List.flatMap_cons]
 
 /-- `normPicks` without sorting a single pick. -/
 def normPicksFast (sortOf : Nat → Option SortId) (f : s.ACSym) (picks : List (Dag s × Nat)) : List (Dag s) :=
