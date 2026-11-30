@@ -92,16 +92,15 @@ compares a normal-form shortcut with Maude's reply) is set.
 `TAM_RS_NATIVE_REFERENCE` changes how the native backends answer two of the four operations: `reduce`
 skips the memo of reductions and accepts the convergence premise for a table the certifier did not
 accept, and `variants` takes the reference search `tamarin_general_variants` as the only proposer
-in place of the Rust solvers (`1` selects both, or name them in a comma-separated list;
-`TAM_RS_NATIVE_REFERENCE_VARIANTS=1` adds `variants`). A family it proposes is checked like any
-other. Unification and matching always use their contract exports alone. A protocol regression
+in place of the Rust solvers (`1` selects both, or name them in a comma-separated list). A
+family it proposes is checked like any other. Unification and matching always use their contract exports alone. A protocol regression
 combines user-defined AC, subterm and ground-result equations, pairing and DH exponent cancellation.
 [Theory](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-prover/tests/fixtures/native_mixed_subterms.spthy)
 
-Rust callers can also invoke the four operations without a session through
-`unify_modulo_attributes`, `match_modulo_attributes`, `reduction_for_convergent_theory`
-and `variants_for_convergent_theory`. The matcher takes the pattern on the left,
-the subject on the right and an explicit predicate selecting bindable pattern variables.
+Rust callers can compute variants without a session through `variants_for_convergent_theory`.
+The tests reach the other three operations without a session through the hidden module
+`test_support` (`unify_modulo_attributes`, `match_modulo_attributes`,
+`reduction_for_convergent_theory`), which is no supported API.
 [Rust API](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/lean_unification.rs)
 
 ## What an implementation must prove
@@ -832,7 +831,7 @@ emit redundant instances. [Table admission and reduction](Tamarin/DestructorTabl
 
 The reference search `GeneralVariants.run` (export `tamarin_general_variants`) accepts an
 arbitrary range-restricted table, including user
-equations mixed with builtins. Set `TAM_RS_NATIVE_REFERENCE_VARIANTS=1` with a native
+equations mixed with builtins. Set `TAM_RS_NATIVE_REFERENCE=variants` with a native
 backend to make it the only proposer for variant queries. Rust callers can use
 `variants_for_convergent_theory` directly.
 Lean checks each row against the original tuple. For a sort-preserving, terminating and
