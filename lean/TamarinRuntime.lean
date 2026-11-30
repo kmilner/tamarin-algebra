@@ -14,6 +14,7 @@ import Tamarin.PackedConjunction
 import Tamarin.MaudeUnifyExport
 import Tamarin.MaudeUnifyFast
 import Tamarin.UnifyFamilyCheck
+import Tamarin.UnifyChecked
 import Tamarin.MaudeVariantsExport
 import Tamarin.TheoryMaudeVariants
 import TamarinRuntime.Candidate
@@ -230,6 +231,14 @@ def unifyCheck (poll : Unit → Bool) (decls : Array UInt64) (nodes : Array (Arr
     (roots : Array UInt64) (family : Array (Array UInt64)) (hints : Array UInt64) : Array (Array UInt64) :=
   Interrupt.run poll #[#[4]] fun i => unifyCheckFor i decls nodes roots family hints
 
+@[noinline] def unifyCheckedFor (i : Interrupt) (decls : Array UInt64) (nodes : Array (Array UInt64))
+    (roots : Array UInt64) (family : Array (Array UInt64)) : Array (Array UInt64) :=
+  @UnifyChecked.run i decls nodes roots family
+
+def unifyChecked (poll : Unit → Bool) (decls : Array UInt64) (nodes : Array (Array UInt64))
+    (roots : Array UInt64) (family : Array (Array UInt64)) : Array (Array UInt64) :=
+  Interrupt.run poll #[#[4], #[4]] fun i => unifyCheckedFor i decls nodes roots family
+
 /-- Tables that name the variables a family of unifiers adds to its query:
 see `Tamarin.UnifierNames`. -/
 @[export tamarin_name_unifiers]
@@ -367,6 +376,15 @@ def theoryUnifyCheck (poll : Unit → Bool) (flags : UInt64) (free : Array UInt6
     (nodes : Array (Array UInt64)) (roots : Array UInt64) (family : Array (Array UInt64))
     (hints : Array UInt64) : Array (Array UInt64) :=
   unifyCheck poll (Theory.wireDeclarations flags free ac) nodes roots family hints
+
+/-- The reply of `theoryUnifyCheck` on the family, with hints of its own,
+followed by the reply of `theoryUnify`, from one run of the total unifier: see
+`Tamarin.UnifyChecked`. -/
+@[export tamarin_theory_unify_checked]
+def theoryUnifyChecked (poll : Unit → Bool) (flags : UInt64) (free : Array UInt64) (ac : UInt64)
+    (nodes : Array (Array UInt64)) (roots : Array UInt64) (family : Array (Array UInt64)) :
+    Array (Array UInt64) :=
+  unifyChecked poll (Theory.wireDeclarations flags free ac) nodes roots family
 
 @[export tamarin_theory_unify_exists]
 def theoryUnifyExists (poll : Unit → Bool) (flags : UInt64) (free : Array UInt64) (ac : UInt64)

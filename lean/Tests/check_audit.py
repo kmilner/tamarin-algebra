@@ -175,6 +175,7 @@ SESSION_CHECK = "@SessionVariantCheckWire.run i ds ns rules extra roots family f
 NAME_RUN = "UnifierNames.run names heads ranges proposal nat low"
 MAUDE_RUN = "@MaudeUnifyExport.runFast i decls ranks fuel nodes roots"
 CHECK_RUN = "@UnifyFamilyCheck.run i decls nodes roots family hints"
+CHECKED_RUN = "@UnifyChecked.run i decls nodes roots family"
 VARIANTS_RUN = "@TheoryMaudeVariants.run i flags free ac nodes rules extra roots ranks fuel module sides"
 # The same reply with its answers in reverse order. Each answer is an empty row
 # followed by its binding rows, after the status row #[1].
@@ -245,6 +246,20 @@ EXPORT_MUTATIONS = [
      "Interrupt.run poll #[#[4]] fun i => unifyCheckFor i decls nodes roots family hints",
      "unifyCheckFor Interrupt.never decls nodes roots family hints",
      "theorem theoryUnifyCheck_interrupted"),
+    # The combined export is tied to the check and the unifier by one
+    # equation, on which theoryUnifyChecked_eq rests: a verdict that is not
+    # the check's on the family sent, or a reply that ignores the caller,
+    # breaks it.
+    ("unify_checked_accepts_everything", CHECKED_RUN,
+     "#[#[1]] ++ @TotalUnifyWire.run i decls nodes roots",
+     "theorem unifyChecked_eq"),  # theoryUnifyChecked_eq
+    ("unify_checked_ignores_family_tail", CHECKED_RUN,
+     "@UnifyChecked.run i decls nodes roots (family.extract 0 5)",
+     "theorem unifyChecked_eq"),  # theoryUnifyChecked_eq
+    ("unify_checked_ignores_its_caller",
+     "Interrupt.run poll #[#[4], #[4]] fun i => unifyCheckedFor i decls nodes roots family",
+     "unifyCheckedFor Interrupt.never decls nodes roots family",
+     "theorem unifyChecked_eq"),  # theoryUnifyChecked_eq
     ("maude_variants_accepts_foreign", VARIANTS_RUN,
      f"(if (Theory.Signature.ofWire flags free ac).isNone then #[#[1, 0]] else {VARIANTS_RUN})",
      "theorem theoryMaudeVariants_quiet"),  # theoryMaudeVariants_foreign

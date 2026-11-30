@@ -538,6 +538,23 @@ void *tamarin_lean_theory_unify_check(uint64_t flags, whole_word_slice free, uin
                         atom_array(hints.data, hints.size)));
 }
 
+extern lean_object *tamarin_theory_unify_checked(lean_object *, uint64_t, lean_object *, uint64_t,
+                                                 lean_object *, lean_object *, lean_object *);
+
+/* The reply of tamarin_lean_theory_unify_check on the family, with hints the export computes
+   itself, followed by the reply of tamarin_lean_theory_unify, from one run of the total unifier
+   (lean/Tamarin/UnifyChecked.lean, theoryUnifyChecked_eq). The first row is the check's reply, which
+   is one row; the rows after it are the unifier's reply. NULL when the call was interrupted: see
+   interrupt_watch. */
+void *tamarin_lean_theory_unify_checked(uint64_t flags, whole_word_slice free, uint64_t ac,
+                                        const whole_word_slice *rows, size_t count,
+                                        whole_word_slice equations, const whole_word_slice *family,
+                                        size_t family_count, interrupt_watch *watch) {
+    return watched_rows(watch, tamarin_theory_unify_checked(watch_closure(watch), flags,
+                        atom_array(free.data, free.size), ac, word_rows(rows, count),
+                        atom_array(equations.data, equations.size), word_rows(family, family_count)));
+}
+
 extern uint8_t tamarin_theory_unify_exists(lean_object *, uint64_t, lean_object *, uint64_t,
                                            lean_object *, lean_object *);
 

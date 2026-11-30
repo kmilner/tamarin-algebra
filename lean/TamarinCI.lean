@@ -51,17 +51,17 @@ import Lean
 Every public theorem of this module is a contract statement: the export audit
 pins its kernel statement in `ExportManifest.txt` and every definition the
 statement depends on in `SpecManifest.txt`. Each one mentions a contract
-export, one of the thirteen exports whose reply the Rust backend uses as the
+export, one of the fourteen exports whose reply the Rust backend uses as the
 answer, or states a property of the specification itself:
 
 * `nameUnifiers`, `unpackConjunction`;
 * over the theory of a Tamarin file (`Tamarin.Theory`): `theoryUnify`,
-  `theoryMaudeUnify`, `theoryUnifyCheck`, `theoryUnifyExists`, `theoryMatch`, `theoryMatchExists`,
-  `theoryCertify`, `theoryPathReduce`, `theoryReduce`, `theoryVariantCheck`,
+  `theoryMaudeUnify`, `theoryUnifyCheck`, `theoryUnifyChecked`, `theoryUnifyExists`, `theoryMatch`,
+  `theoryMatchExists`, `theoryCertify`, `theoryPathReduce`, `theoryReduce`, `theoryVariantCheck`,
   `theoryMaudeVariants`.
 
 The theory exports but `theoryMaudeVariants` are the definitions `totalUnify`,
-`maudeUnify`, `unifyCheck`, `totalUnifyExists`, `totalMatch`, `totalMatchExists`,
+`maudeUnify`, `unifyCheck`, `unifyChecked`, `totalUnifyExists`, `totalMatch`, `totalMatchExists`,
 `certifyTable`, `pathReduce`, `sessionReduce` and `sessionVariantCheck` on the
 packet of the theory. Those
 definitions are no exports; the private theorems about them below are lemmas
@@ -902,6 +902,32 @@ theorem theoryUnifyCheck_interrupted (poll : Unit → Bool) (flags free ac ns es
     rw [Executable.theoryUnifyCheck, Executable.unifyCheck]
     exact Interrupt.run_stopped stop _ _
 
+/-! ### The total unifier and the check in one call
+
+`theoryUnifyChecked` replies the reply of `theoryUnifyCheck` on the family,
+which is one row, followed by the reply of `theoryUnify`, from one run of the
+total unifier. It orders the check's search by hints of its own; the
+statements of `theoryUnifyCheck` hold for every value of them. -/
+
+private theorem unifyChecked_eq (poll : Unit → Bool) (decls nodes roots family) :
+    Executable.unifyChecked poll decls nodes roots family =
+      Executable.unifyCheck poll decls nodes roots family #[] ++
+        Executable.totalUnify poll decls nodes roots := by
+  rw [Executable.unifyChecked, Executable.unifyCheck, Executable.totalUnify]
+  cases quiet : poll () with
+  | false =>
+    rw [Interrupt.run_quiet quiet, Interrupt.run_quiet quiet, Interrupt.run_quiet quiet]
+    exact UnifyChecked.run_eq _ _ _ _
+  | true =>
+    rw [Interrupt.run_stopped quiet, Interrupt.run_stopped quiet, Interrupt.run_stopped quiet]
+    rfl
+
+theorem theoryUnifyChecked_eq (poll : Unit → Bool) (flags free ac ns es family) :
+    Executable.theoryUnifyChecked poll flags free ac ns es family =
+      Executable.theoryUnifyCheck poll flags free ac ns es family #[] ++
+        Executable.theoryUnify poll flags free ac ns es :=
+  unifyChecked_eq _ _ _ _ _
+
 theorem theoryMatch_foreign {flags free ac} (foreign : Theory.Signature.ofWire flags free ac = none)
     (ns es ids) : Executable.theoryMatch flags free ac ns es ids = #[#[0]] :=
   exportedTotalMatch_correct.malformed _ _ _ ids (Theory.wire_query_none foreign ns es)
@@ -1332,6 +1358,7 @@ run_cmd do
     (``Tamarin.Executable.theoryUnify, `tamarin_theory_unify),
     (``Tamarin.Executable.theoryMaudeUnify, `tamarin_theory_maude_unify),
     (``Tamarin.Executable.theoryUnifyCheck, `tamarin_theory_unify_check),
+    (``Tamarin.Executable.theoryUnifyChecked, `tamarin_theory_unify_checked),
     (``Tamarin.Executable.theoryUnifyExists, `tamarin_theory_unify_exists),
     (``Tamarin.Executable.theoryMatch, `tamarin_theory_match),
     (``Tamarin.Executable.theoryMatchExists, `tamarin_theory_match_exists),
