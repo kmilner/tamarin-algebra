@@ -306,6 +306,75 @@ namespace Tamarin.TheoryMaudeVariants
 open Tamarin MaudeUnify MaudeVariants MaudeVariantsExport Rewriting
 
 section
+variable {y : Syms}
+
+/-- `emitD` reading the number of rows before it pushes the root's row, so
+that the push does not copy the rows. -/
+def emitDF (wrap : Nat) (vs : Array SortId) (off : Nat) :
+    D y → Array (Array UInt64) → Option (Array (Array UInt64) × UInt64)
+  | .var k, rows =>
+    let n := rows.size
+    some (rows.push #[0, (base + k).toUInt64, (codeOfSort (vs.getD k .msg)).toUInt64], (off + n).toUInt64)
+  | .atom a, rows =>
+    let n := rows.size
+    some (rows.push #[1, (atomArg a).toUInt64, (a % 8).toUInt64], (off + n).toUInt64)
+  | .free f args, rows => do
+    guard (f < wrap)
+    let (rows, cs) ← args.attach.foldlM (fun (rows, cs) ⟨d, _⟩ => do
+      let (rows, c) ← emitDF wrap vs off d rows
+      pure (rows, cs.push c)) (rows, (#[] : Array UInt64))
+    let n := rows.size
+    pure (rows.push (#[2, f.toUInt64] ++ cs), (off + n).toUInt64)
+  | .comm f a b, rows => do
+    let (rows, ca) ← emitDF wrap vs off a rows
+    let (rows, cb) ← emitDF wrap vs off b rows
+    let n := rows.size
+    pure (rows.push #[3, f.toUInt64, ca, cb], (off + n).toUInt64)
+  | .ac f args, rows => do
+    let (rows, cs) ← args.attach.foldlM (fun (rows, cs) ⟨d, _⟩ => do
+      let (rows, c) ← emitDF wrap vs off d rows
+      pure (rows, cs.push c)) (rows, (#[] : Array UInt64))
+    let n := rows.size
+    pure (rows.push (#[4, f.toUInt64] ++ cs), (off + n).toUInt64)
+
+theorem emitDF_eq (wrap : Nat) (vs : Array SortId) (off : Nat) :
+    ∀ (d : D y) (rows : Array (Array UInt64)), emitDF wrap vs off d rows = emitD wrap vs off d rows
+  | .var _, _ => by simp only [emitDF, emitD]
+  | .atom _, _ => by simp only [emitDF, emitD]
+  | .free f args, rows => by
+    have ih : ∀ (d : {x // x ∈ args}) (rows : Array (Array UInt64)),
+        emitDF wrap vs off d.val rows = emitD wrap vs off d.val rows := fun d rows => emitDF_eq wrap vs off d.val rows
+    simp only [emitDF, emitD, ih]
+  | .comm f a b, rows => by simp only [emitDF, emitD, emitDF_eq wrap vs off a, emitDF_eq wrap vs off b]
+  | .ac f args, rows => by
+    have ih : ∀ (d : {x // x ∈ args}) (rows : Array (Array UInt64)),
+        emitDF wrap vs off d.val rows = emitD wrap vs off d.val rows := fun d rows => emitDF_eq wrap vs off d.val rows
+    simp only [emitDF, emitD, ih]
+termination_by d _ => sizeOf d
+decreasing_by
+  all_goals first
+    | (have := List.sizeOf_lt_of_mem d.2; simp_all; omega)
+    | (simp_all; omega)
+
+/-- `encode` with `emitDF`. -/
+def encodeF (wrap : Nat) (qsorts : Array SortId) (qnames : Array Nat) (order : Array Nat) (off : Nat)
+    (out : Array (MaudeVariants.Variant y)) : Option (Array (Array UInt64) × Array (Array UInt64)) :=
+  out.foldlM (fun (more, family) v => do
+    let (more, row) ← v.subst.zipIdx.foldlM (fun (more, row) (d, j) => do
+      let q := order.getD j 0
+      let more := more.push #[0, (qnames.getD q 0).toUInt64, (codeOfSort (qsorts.getD q .msg)).toUInt64]
+      let x := (off + more.size - 1).toUInt64
+      let (more, b) ← emitDF wrap v.sorts off d more
+      pure (more, row ++ #[x, b])) (more, (#[] : Array UInt64))
+    pure (more, family.push row)) ((#[] : Array (Array UInt64)), (#[] : Array (Array UInt64)))
+
+theorem encodeF_eq (wrap : Nat) (qsorts : Array SortId) (qnames : Array Nat) (order : Array Nat) (off : Nat)
+    (out : Array (MaudeVariants.Variant y)) : encodeF wrap qsorts qnames order off out = encode wrap qsorts qnames order off out := by
+  simp only [encodeF, encode, emitDF_eq]
+
+end
+
+section
 variable [Interrupt]
 
 /-- `fits` with `nfF` and `normF`. -/
@@ -371,7 +440,7 @@ def answerF (sig : Theory.Signature) (p : Theory.Packet) (extra : Array (Array U
   need (st.orphans.all fun o => st.folder.any fun e => e.tup.subsumesCheckedF th.vr o) checkFailed
   -- the reply, read back as the check reads it
   need (out.all fun v => v.sorts.size < idLimit) checkFailed
-  let (more, family) ← got (encode lay.wrap qsorts qnames order extra.size out) checkFailed
+  let (more, family) ← got (encodeF lay.wrap qsorts qnames order extra.size out) checkFailed
   let whole := extra ++ more
   need (p.ns.size + whole.size < UInt64.size) checkFailed
   let ⟨_, rs, q', members⟩ ← got (SessionVariantCheckWire.input p.ds p.ns p.es (Theory.moveRows p.ns.size whole)
@@ -393,7 +462,7 @@ theorem answerF_eq (sig : Theory.Signature) (p : Theory.Packet) (extra : Array (
     (roots : Array UInt64) (w : Array (Array UInt64)) (fuel : Nat) (module : Array (Array UInt64))
     (sides : Array UInt64) :
     answerF sig p extra roots w fuel module sides = answer sig p extra roots w fuel module sides := by
-  simp only [answerF, answer, searchF_eq, Tuple.subsumesCheckedF_eq, fitsF_eq]
+  simp only [answerF, answer, searchF_eq, Tuple.subsumesCheckedF_eq, fitsF_eq, encodeF_eq]
   rfl
 
 /-- `run` with `answerF`. -/
