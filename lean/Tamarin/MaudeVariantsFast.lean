@@ -1,4 +1,5 @@
 import Tamarin.TheoryMaudeVariants
+import Tamarin.MaudeVariantsFastNarrow
 
 /-!
 # The Maude-order variant generator, compiled faster
@@ -31,10 +32,10 @@ variable [Interrupt]
 
 /-- `Tuple.subsumesChecked`, the matcher's yes checked. -/
 def Tuple.subsumesCheckedF (r : Ranks (Sig y)) (a b : Tuple y) : Bool :=
-  a.subsumesChecked r b
+  a.subsumesCheckedFast r b
 
 theorem Tuple.subsumesCheckedF_eq (r : Ranks (Sig y)) (a b : Tuple y) :
-    a.subsumesCheckedF r b = a.subsumesChecked r b := rfl
+    a.subsumesCheckedF r b = a.subsumesChecked r b := Tuple.subsumesCheckedFast_eq r a b
 
 /-- `subsumesV` with `Tuple.subsumesCheckedF`. -/
 def subsumesVF (th : Theory y) (a b : Tuple y) : Bool :=
@@ -150,20 +151,21 @@ def canonicalF (th : Theory y) (fuel : Nat) (e : Eqn y) (node' : D y) (ranks : A
       let soN := fun j => outSorts[j]?
       let vsN := fun j => outSorts.getD j .msg
       let raw := a.images.toArray
-      let mine := (raw.extract ne (ne + m)).map (norm th.rt.vranks soN)
+      let mine := (raw.extract ne (ne + m)).map (normF th.rt.vranks soN)
       let (dropped, memo) := mine.foldl (fun (found, memo) d =>
-        if found then (found, memo) else reducibleMemo th vsN d memo) (false, memo)
+        if found then (found, memo) else reducibleMemoF th vsN d memo) (false, memo)
       if dropped then
         (out.push { imgs := #[], sorts := #[], origin := #[], dropped, tup := Tuple.make #[] #[] }, memo)
       else
-        let imgs := (raw.extract 0 ne).map (norm th.rt.vranks soN) ++ mine
+        let imgs := (raw.extract 0 ne).map (normF th.rt.vranks soN) ++ mine
         (out.push { imgs, sorts := outSorts, origin := free, dropped, tup := Tuple.make mine outSorts }, memo))
       ((#[] : Array (CAnswer y)), memo)
 
 theorem canonicalF_eq (th : Theory y) (fuel : Nat) (e : Eqn y) (node' : D y) (ranks : Array Nat)
     (csorts : Array SortId) (memo : Std.HashMap (RKey y) Bool) :
     canonicalF th fuel e node' ranks csorts memo = canonical th fuel e node' ranks csorts memo := by
-  simp only [canonicalF, canonical, narrowNameF_eq]
+  have hn : ∀ r so, normF (y := y) r so = norm r so := fun r so => funext (normF_eq r so)
+  simp only [canonicalF, canonical, narrowNameF_eq, reducibleMemoF_eq, hn]
   rfl
 
 /-- `offerAt` with `canonicalF` and `offerF`. -/
@@ -215,14 +217,14 @@ def narrowF (th : Theory y) (fuel : Nat) (cache : UCache y) (v : Variant y) :
   if th.checked && !v.below then none else do
   let fr := Frame.of v
   let st ← collectF th fuel fr (positions v.term).toList { filter := #[], cache }
-  let out ← st.filter.foldlM (fun out u => (child th fuel fr u).map fun c => match c with
+  let out ← st.filter.foldlM (fun out u => (childF th fuel fr u).map fun c => match c with
     | some w => out.push w
     | none => out) #[]
   return (out, st.cache)
 
 theorem narrowF_eq (th : Theory y) (fuel : Nat) (cache : UCache y) (v : Variant y) :
     narrowF th fuel cache v = narrow th fuel cache v := by
-  simp only [narrowF, narrow, collectF_eq]
+  simp only [narrowF, narrow, collectF_eq, childF_eq]
   rfl
 
 /-! ### The search -/
@@ -291,6 +293,28 @@ open Tamarin MaudeUnify MaudeVariants MaudeVariantsExport Rewriting
 section
 variable [Interrupt]
 
+/-- `fits` with `nfF` and `normF`. -/
+def fitsF (lay : Layout) (th : Theory lay.syms) (fuel n : Nat) (qsorts : Array SortId) (order : Array Nat)
+    (qroot : D lay.syms) (v : Variant lay.syms) : Bool :=
+  let inV := fun j => decide (j < v.sorts.size)
+  let sorted := fun (m : MS) (S : SortId) => match m with
+    | .top | .kind => false
+    | m => m.le (MS.ofSort S)
+  wfD v.term && v.subst.all wfD && v.term.vars.all inV && v.subst.all (fun d => d.vars.all inV) &&
+  v.term.vars.all (fun j => v.subst.any fun d => d.vars.contains j) &&
+  v.subst.size == order.size &&
+  v.subst.zipIdx.all (fun (d, j) => cleanD lay d && sorted (msortW v.sortFn d) (qsorts.getD (order.getD j 0) .msg)) &&
+  (match components lay.wrap n v.term with
+   | some cs => cs.all fun c => cleanD lay c && prodsOk th v.sortFn c
+   | none => false) &&
+  nfF th v.sortFn fuel (normF th.rt.vranks (fun j => v.sorts[j]?) (subst (fun j => v.subst.getD j (.var 0)) qroot)) ==
+    some v.term
+
+theorem fitsF_eq (lay : Layout) (th : Theory lay.syms) (fuel n : Nat) (qsorts : Array SortId) (order : Array Nat)
+    (qroot : D lay.syms) (v : Variant lay.syms) :
+    fitsF lay th fuel n qsorts order qroot v = fits lay th fuel n qsorts order qroot v := by
+  simp only [fitsF, fits, nfF_eq, normF_eq] <;> rfl
+
 /-- `answer` with `searchF` and `Tuple.subsumesCheckedF`. -/
 def answerF (sig : Theory.Signature) (p : Theory.Packet) (extra : Array (Array UInt64)) (roots : Array UInt64)
     (w : Array (Array UInt64)) (fuel : Nat) (module : Array (Array UInt64)) (sides : Array UInt64) :
@@ -346,7 +370,7 @@ def answerF (sig : Theory.Signature) (p : Theory.Packet) (extra : Array (Array U
   -- variant's term is not the normal form of its query instance (equations that are not
   -- confluent), the variant check decides
   let qroot := rootInput th qsorts qnames q order
-  need (out.all (fits lay th fuel args.length qsorts order qroot) ||
+  need (out.all (fun v => fitsF lay th fuel args.length qsorts order qroot v) ||
     VariantCertificate.check lifted q' members fuel 0 == .accepted) checkFailed
   return #[#[1, more.size.toUInt64]] ++ more ++ family
 
@@ -354,7 +378,7 @@ theorem answerF_eq (sig : Theory.Signature) (p : Theory.Packet) (extra : Array (
     (roots : Array UInt64) (w : Array (Array UInt64)) (fuel : Nat) (module : Array (Array UInt64))
     (sides : Array UInt64) :
     answerF sig p extra roots w fuel module sides = answer sig p extra roots w fuel module sides := by
-  simp only [answerF, answer, searchF_eq, Tuple.subsumesCheckedF_eq]
+  simp only [answerF, answer, searchF_eq, Tuple.subsumesCheckedF_eq, fitsF_eq]
   rfl
 
 /-- `run` with `answerF`. -/
