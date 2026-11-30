@@ -443,6 +443,44 @@ def shiftFast (a b : Vector Int m) : Vector Int m := addLoop b 0 a
   funext m a b
   rw [shift, shiftFast, addLoop_eq a b 0 a (fun j hj => by rw [ite_eq_right (Nat.not_lt_zero j)])]
 
+/-- Add the entries of a column to a residue, updating a copy in place. -/
+def addCol (v : Vector Int m) : List (Fin m × Int) → Vector Int m
+  | [] => v
+  | (r, c) :: rest => addCol (v.set r (v[r] + c)) rest
+
+theorem addCol_filterMap (cols : Vector (Vector Int m) n) (i : Fin n) :
+    ∀ (l : List (Fin m)) (v : Vector Int m), l.Nodup → ∀ r : Fin m,
+      (addCol v (l.filterMap fun r => if cols[i][r] = 0 then none else some (r, cols[i][r])))[r] =
+        v[r] + (if r ∈ l then cols[i][r] else 0)
+  | [], v, _, r => by simp [addCol]
+  | r0 :: l, v, nd, r => by
+    rw [List.nodup_cons] at nd
+    rw [List.filterMap_cons]
+    by_cases z : cols[i][r0] = 0
+    · rw [ite_eq_left z]
+      dsimp only
+      rw [addCol_filterMap cols i l v nd.2 r]
+      by_cases e : r = r0
+      · subst e
+        have z' : cols[i.val][r.val] = 0 := z
+        simp [z', nd.1]
+      · simp [e]
+    · rw [ite_eq_right z]
+      dsimp only
+      rw [addCol, addCol_filterMap cols i l _ nd.2 r]
+      by_cases e : r = r0
+      · subst e; simp [nd.1]
+      · have : r0.val ≠ r.val := fun h => e (Fin.ext h).symm
+        simp [e, this]
+
+theorem addCol_eq (cols : Vector (Vector Int m) n) (i : Fin n) (v : Vector Int m) :
+    addCol v (colEntries cols i) = shift v cols[i] := by
+  refine Vector.ext fun r hr => ?_
+  have := addCol_filterMap cols i (List.finRange m) v (List.nodup_finRange m) ⟨r, hr⟩
+  simp only [List.mem_finRange, ite_true] at this
+  rw [colEntries]
+  exact this.trans (by rw [shift, Vector.getElem_zipWith]; rfl)
+
 /-- The coordinates of a vector that are not zero, with their values, in order. -/
 def sparseOf (g : Vector Nat n) : List (Fin n × Nat) :=
   Fin.foldr n (fun i acc => if g[i] = 0 then acc else (i, g[i]) :: acc) []
@@ -886,7 +924,7 @@ def kidsOnto {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vector (Op
       let p := bump x.point i
       if minimalS p fs then
         kidsOnto T upper fs x is fz'
-          (⟨p, shift x.residue cols[i], if atBound upper[i] p[i] then fz' else fz⟩ :: acc)
+          (⟨p, addCol x.residue T.colz[i], if atBound upper[i] p[i] then fz' else fz⟩ :: acc)
       else kidsOnto T upper fs x is fz' acc
     else kidsOnto T upper fs x is fz acc
 
@@ -915,7 +953,7 @@ theorem kidsOnto_eq {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vec
       · rw [kidsOnto_eq T upper found x is, List.reverse_cons, List.append_assoc, freeze]
         simp only [List.map_cons, List.singleton_append]
         congr 2
-        simp only [FSt.toState, atBound_eq]
+        simp only [FSt.toState, atBound_eq, T.colz_eq, addCol_eq]
         congr 1
         split
         · next h => rw [ite_eq_left (of_decide_eq_true h)]
