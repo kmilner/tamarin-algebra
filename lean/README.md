@@ -54,10 +54,12 @@ lists the modules it imports under the first that applies:
 - **test support**: needed only by tests.
 
 Both proof roots import `Tamarin.lean`, so the import graph shows no module as unused: what uses a
-module has to be read from the compiled declarations and from what the tests elaborate. Five
+module has to be read from the compiled declarations and from what the tests elaborate. Six
 modules that nothing built needs, and the modules only they import, stay because comments in
 tamarin-rs cite their theorems as the argument for a Rust solver. The catalogue lists them last,
-with `ObservationRepresentative`, which this file cites under specification-generated coverage.
+with `ObservationRepresentative`, which this file cites under specification-generated coverage,
+and with `InertProductReduction` and `InertProductVariants`, which `TotalFreeVariants` builds on
+together with the cited `TotalFree`.
 
 ## Run the experimental backends
 
@@ -1104,10 +1106,11 @@ separately exercise ordering and proof search.
   a source is ambiguous. Duplicating or reordering solutions preserves this choice.
   [Order contract](Tamarin/MatchOrder.lean) · [Source selection](https://github.com/tamarin-prover/tamarin-prover/blob/573a43953195d83e62fdbe32fc98253031bca60f/lib/theory/src/Theory/Constraint/Solver/Sources.hs#L279)
 - **Existence and enumeration.** Two captures against 64 distinct AC factors already give an
-  exponential family. Boolean matching and unifiability have decision paths. In paged matching,
-  a page can advance without producing a binding, and sort filtering precedes the collection
-  limit. Tests check the Boolean answer on the wide input and the entire family on smaller ones.
-  [AC feasibility](Tamarin/ACFeasibility.lean) · [Page contract](Tamarin/ACPagePacket.lean) · [Public matching tests](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/native_backend/paged_bag_matches.rs)
+  exponential family. Boolean matching and unifiability have decision paths, so existence does
+  not collect the family. Tests check the Boolean answer on the wide input and the entire family
+  on smaller ones. No export returns matches in pages: Tamarin/ACPagePacket.lean proves a page
+  contract that no export or contract theorem uses.
+  [AC feasibility](Tamarin/ACFeasibility.lean) · [Public matching tests](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/native_backend/paged_bag_matches.rs)
 - **Shared variables.** An ordinary unifier must account for earlier bindings and residual equations
   together. For tuple variants such as `[fst(x), snd(x)]`, both values and the caller's image of
   `x` must share one substitution. Reopening witnesses and combining independent answer families

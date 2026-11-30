@@ -6,7 +6,7 @@
 # owner and can be changed under the gate alone.
 #
 # The exports are in two classes, both listed in lean/ExportManifest.txt.
-#   * A contract export (`export` lines, thirteen of them) is one whose reply
+#   * A contract export (`export` lines, fourteen of them) is one whose reply
 #     the Rust backend uses as the answer. What is promised about it is
 #     exactly the theorems of lean/TamarinCI.lean that mention it.
 #   * A proposer export (`proposer` lines) has no contract. The Rust backend

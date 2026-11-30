@@ -59,7 +59,6 @@ import Tamarin.LinearACMatch
 import Tamarin.TermEncoding
 import Tamarin.MatchingFlatAC
 import Tamarin.MatchingConjunction
-import Tamarin.TotalFree
 import Tamarin.ACResidual
 import Tamarin.CompoundMatching
 import Tamarin.BinaryXorClassification
@@ -82,8 +81,6 @@ import Tamarin.MatchOrder
 import Tamarin.NestedTreeMatch
 import Tamarin.DHPeerComplete
 import Tamarin.ACSubgroups
-import Tamarin.InertProductReduction
-import Tamarin.InertProductVariants
 import Tamarin.ACUnifierExclusion
 import Tamarin.NarrowingFrontier
 import Tamarin.DHBase
@@ -170,7 +167,12 @@ import Tamarin.MatchViaUnification
 
 -- Needed by nothing that is built. Comments in tamarin-rs cite their theorems
 -- as the argument for a Rust solver (ObservationRepresentative is also cited by
--- README.md and imported by the others).
+-- README.md and imported by the others; InertProductReduction and
+-- InertProductVariants are cited by none, but TotalFreeVariants, which
+-- TamarinCI imports without using, builds on them and on TotalFree).
+import Tamarin.TotalFree
+import Tamarin.InertProductReduction
+import Tamarin.InertProductVariants
 import Tamarin.ACMatchProfilesAdapter
 import Tamarin.RepeatedACDecoder
 import Tamarin.GuardedRuleBuckets
