@@ -453,7 +453,52 @@ theorem varsAgreeF_eq (a b : Tuple y) :
   | [], _ => rfl
   | (i, v) :: more, seen => by simp only [varsAgreeF, varsAgree, beqD_eq, varsAgreeF_eq a b more] <;> rfl
 
-/-- `mtDet` with `beqD`, `removeAllF` and `runsOfF`. -/
+/-- The fold of `mtDet` over the argument pairs of two free nodes, `g` for
+`mtDet` at the fuel of the arguments, without listing the pairs. -/
+def detListF (g : D y → D y → Sb y → Det y) : List (D y) → List (D y) → Sb y → Det y
+  | p :: ps, s :: ss, σ => match g p s σ with
+    | .ok σ => detListF g ps ss σ
+    | other => other
+  | _, _, σ => .ok σ
+
+theorem detFold_stuck (g : D y → D y → Sb y → Det y) (d : Det y) (hd : ∀ σ, d ≠ .ok σ) :
+    ∀ (l : List (D y × D y)), l.foldl (fun acc (p, s) => match acc with
+      | .ok σ => g p s σ
+      | other => other) d = d
+  | [] => rfl
+  | _ :: l => by
+    cases d with
+    | ok σ => exact absurd rfl (hd σ)
+    | fail => exact detFold_stuck g .fail hd l
+    | unknown => exact detFold_stuck g .unknown hd l
+
+theorem detListF_eq (g : D y → D y → Sb y → Det y) : ∀ (ps ss : List (D y)) (σ : Sb y),
+    detListF g ps ss σ = (ps.zip ss).foldl (fun acc (p, s) => match acc with
+      | .ok σ => g p s σ
+      | other => other) (.ok σ)
+  | p :: ps, s :: ss, σ => by
+    rw [detListF, List.zip_cons_cons, List.foldl_cons]
+    dsimp only
+    cases g p s σ with
+    | ok σ' => exact detListF_eq g ps ss σ'
+    | fail => exact (detFold_stuck g .fail (fun _ h => by cases h) _).symm
+    | unknown => exact (detFold_stuck g .unknown (fun _ h => by cases h) _).symm
+  | [], _, _ => by simp [detListF]
+  | _ :: _, [], _ => by simp [detListF]
+
+/-- `runs.flatMap fun (e, k) => List.replicate (k / m) e`, without the copies. -/
+def shareOfF (m : Nat) : List (D y × Nat) → List (D y)
+  | [] => []
+  | (e, k) :: rs => repOnto (k / m) e (shareOfF m rs)
+
+theorem shareOfF_eq (m : Nat) : ∀ (rs : List (D y × Nat)),
+    shareOfF m rs = rs.flatMap fun (e, k) => List.replicate (k / m) e
+  | [] => rfl
+  | (e, k) :: rs => by rw [shareOfF, repOnto_eq, shareOfF_eq m rs, List.flatMap_cons]
+
+/-- `mtDet` with `beqD`, `runsOfF`, the arguments of free nodes folded by
+`detListF`, and the factors of the bound variables of an AC pattern removed
+by `removeBoundF`. -/
 def mtDetF (c : MC) : Nat → D y → D y → Sb y → Det y
   | 0, _, _, _ => .unknown
   | n + 1, pt, t, σ =>
@@ -465,24 +510,20 @@ def mtDetF (c : MC) : Nat → D y → D y → Sb y → Det y
     | .atom a, .atom b => if a == b then .ok σ else .fail
     | .free f ps, .free g ts =>
       if f != g || ps.length != ts.length then .fail else
-      (ps.zip ts).foldl (fun acc (p, s) => match acc with
-        | .ok σ => mtDetF c n p s σ
-        | other => other) (.ok σ)
+      detListF (mtDetF c n) ps ts σ
     | .ac f ps, .ac g ts =>
       if f != g then .fail else
       if !ps.all isVar then .unknown else
       let groups := groupVars ps
       let unbound := groups.filter fun (x, _) => (σ.getD x none).isNone
-      let need : List (D y) := (groups.filter fun (x, _) => (σ.getD x none).isSome).flatMap fun (x, m) =>
-        (List.replicate m (factors f ((σ.getD x none).getD (.var 0)))).flatten
-      match removeAllF need ts, unbound with
+      match removeBoundF f σ groups ts, unbound with
       | none, _ => .fail
       | some [], [] => .ok σ
       | some _, [] => .fail
       | some left, [(x, m)] =>
         let runs := runsOfF left
         if left.isEmpty || !runs.all (fun (_, k) => k % m == 0) then .fail else
-        let taken := runs.flatMap fun (e, k) => List.replicate (k / m) e
+        let taken := shareOfF m runs
         let b : D y := match taken with | [t] => t | _ => .ac f taken
         if fits c x b then .ok (σ.set! x (some b)) else .fail
       | some _, _ => .unknown
@@ -493,7 +534,9 @@ theorem mtDetF_eq (c : MC) : ∀ (n : Nat) (pt t : D y) (σ : Sb y), mtDetF c n 
   | 0, _, _, _ => rfl
   | n + 1, pt, t, σ => by
     have ih : ∀ (pt t : D y) (σ : Sb y), mtDetF c n pt t σ = mtDet c n pt t σ := mtDetF_eq c n
-    simp only [mtDetF, mtDet, beqD_eq, removeAllF_eq, runsOfF_eq, ih] <;> rfl
+    have hg : mtDetF c n = mtDet c n := funext fun pt => funext fun t => funext fun σ => ih pt t σ
+    simp only [mtDetF, mtDet, beqD_eq, detListF_eq, removeBoundF_eq, removeAllF_eq, runsOfF_eq, shareOfF_eq, hg] <;>
+      rfl
 
 section
 variable [Interrupt]
