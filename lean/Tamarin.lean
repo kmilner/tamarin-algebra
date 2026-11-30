@@ -110,6 +110,7 @@ import Tamarin.MaudeUnifyFinishProofs
 import Tamarin.MaudeUnifyRun
 import Tamarin.MaudeUnifyBridge
 import Tamarin.UnifyFamilyCheck
+import Tamarin.UnifyChecked
 import Tamarin.MaudeVariantsClosure
 import Tamarin.MaudeVariantsSemantics
 import Tamarin.MaudeVariantsSearchProofs
