@@ -237,7 +237,70 @@ theorem rebuildNfF_eq (th : Theory y) (vs : Nat → SortId) (θ : Nat → D y) (
     have hn : nfF th vs fuel = nf th vs fuel := funext (nfF_eq th vs fuel)
     simp only [rebuildNfF, rebuildNf, rewriteTopF_eq, ih, hi, hn] <;> rfl
 
-/-- `child` with `reducibleCF`, `rebuildNfF` and `normF`. -/
+/-! ### The checks of a new variant -/
+
+/-- The slots of `l` marked in `m`. -/
+def markVars (m : Array Bool) (l : List Nat) : Array Bool := l.foldl (fun m v => m.setIfInBounds v true) m
+
+omit [Interrupt] in
+theorem markVars_size : ∀ (l : List Nat) (m : Array Bool), (markVars m l).size = m.size
+  | [], _ => rfl
+  | v :: l, m => by
+    have ih := markVars_size l (m.setIfInBounds v true)
+    simp only [markVars, List.foldl_cons, Array.size_setIfInBounds] at ih ⊢
+    exact ih
+
+omit [Interrupt] in
+theorem markVars_getD : ∀ (l : List Nat) (m : Array Bool) (j : Nat), j < m.size →
+    (markVars m l).getD j false = (m.getD j false || l.contains j)
+  | [], m, j, _ => by simp [markVars]
+  | v :: l, m, j, hj => by
+    have ih := markVars_getD l (m.setIfInBounds v true) j (by rw [Array.size_setIfInBounds]; exact hj)
+    simp only [markVars, List.foldl_cons] at ih ⊢
+    rw [ih]
+    by_cases hv : v = j
+    · subst hv
+      simp [Array.getD_eq_getD_getElem?, hj]
+    · have hjv : ¬ j = v := fun h => hv h.symm
+      simp [Array.getD_eq_getD_getElem?, hv, hjv]
+
+/-- The slots that occur in some binding of the variant, marked. -/
+def substMarks (v : Variant y) : Array Bool :=
+  v.subst.foldl (fun m d => markVars m d.vars) (Array.replicate v.sorts.size false)
+
+omit [Interrupt] in
+theorem marks_fold (j : Nat) : ∀ (L : List (D y)) (m : Array Bool), j < m.size →
+    (L.foldl (fun m d => markVars m d.vars) m).getD j false = (m.getD j false || L.any fun d => d.vars.contains j)
+  | [], m, _ => by simp
+  | d :: L, m, hj => by
+    rw [List.foldl_cons, marks_fold j L (markVars m d.vars) (by rw [markVars_size]; exact hj),
+      markVars_getD _ _ _ hj, List.any_cons, Bool.or_assoc]
+
+omit [Interrupt] in
+theorem substMarks_getD (v : Variant y) (j : Nat) (hj : j < v.sorts.size) :
+    (substMarks v).getD j false = v.subst.any fun d => d.vars.contains j := by
+  rw [substMarks, ← Array.foldl_toList, marks_fold j _ _ (by simpa using hj), ← Array.any_toList]
+  simp [Array.getD_eq_getD_getElem?, hj]
+
+/-- `Variant.ok` with `allVarsD`, the slots of the bindings marked once
+(`substMarks`) instead of listed for each slot of the term. -/
+def Variant.okF (v : Variant y) : Bool :=
+  let n := v.sorts.size
+  (allVarsD (· < n) v.term && v.subst.all (allVarsD (· < n))) && wfD v.term && v.subst.all wfD &&
+    let marks := substMarks v
+    allVarsD (fun j => if j < n then marks.getD j false else v.subst.any fun d => d.vars.contains j) v.term
+
+omit [Interrupt] in
+theorem Variant.okF_eq (v : Variant y) : v.okF = v.ok := by
+  have hp : (fun j => if j < v.sorts.size then (substMarks v).getD j false
+      else v.subst.any fun d => d.vars.contains j) = fun j => v.subst.any fun d => d.vars.contains j := by
+    funext j
+    split
+    · next hj => exact substMarks_getD v j hj
+    · rfl
+  simp only [Variant.okF, Variant.ok, Variant.below, allVarsD_eq, hp]
+
+/-- `child` with `reducibleCF`, `rebuildNfF`, `normF` and `Variant.okF`. -/
 def childF (th : Theory y) (fuel : Nat) (fr : Frame y) (u : Unifier y) : Option (Option (Variant y)) :=
   Interrupt.guard none fun _ =>
   let (eImgs, tImgs, sorts) := lift fr u.ne u.cs u.ans
@@ -258,12 +321,12 @@ def childF (th : Theory y) (fuel : Nat) (fr : Frame y) (u : Unifier y) : Option 
     | none => true
   (rebuildNfF th vsN θ bad fuel fr.v.term u.path repl).bind fun t =>
     let w : Variant y := { subst := newSubst, term := t, sorts }
-    if th.checked && !w.ok then none else some (some w)
+    if th.checked && !w.okF then none else some (some w)
 
 theorem childF_eq (th : Theory y) (fuel : Nat) (fr : Frame y) (u : Unifier y) :
     childF th fuel fr u = child th fuel fr u := by
   have hr : ∀ vs, reducibleCF th vs = reducibleC th vs := fun vs => funext (reducibleCF_eq th vs)
-  simp only [childF, child, normF_eq, hr, rebuildNfF_eq] <;> rfl
+  simp only [childF, child, normF_eq, hr, rebuildNfF_eq, Variant.okF_eq] <;> rfl
 
 end
 
