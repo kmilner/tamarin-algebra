@@ -666,6 +666,53 @@ private theorem rigid_inventory (p : Problem s) :
   unfold inventory List.eraseDups List.eraseDupsBy
   exact filter_loop rigid _ []
 
+/-- `quietPair` of the pair of `t` and `u`, given what `linkUntil` lists for
+`t`, which is all that `quietPair` reads of the first term but the term. -/
+private def quietFrom (eqs : List (Keyed s × Keyed s)) (linked : Option (List (Keyed s)))
+    (t u : Term s) : Bool :=
+  match linked.map fun S => hasK S (keyed u) with
+  | some false => true
+  | some true =>
+    (align t u).any fun es => es.all fun e => sameSlot? eqs e.lhs e.rhs == some true
+  | none => false
+
+private theorem quietPair_from (eqs : List (Keyed s × Keyed s)) (z : Pair s) :
+    quietPair eqs z =
+      quietFrom eqs (linkUntil eqs (2 * eqs.length + 2) [keyed z.2.2.1]) z.2.2.1 z.2.2.2 := rfl
+
+/-- Whether every pair of `pairs i ts` is quiet, with `linkUntil` run once for
+each term that is the first of a pair rather than once for each pair. -/
+private def allQuiet (eqs : List (Keyed s × Keyed s)) : List (Term s) → Bool
+  | [] => true
+  | t :: ts =>
+    (match ts.filter (fun u => !(align t u).isEmpty) with
+      | [] => true
+      | us => us.all (quietFrom eqs (linkUntil eqs (2 * eqs.length + 2) [keyed t]) t)) &&
+      allQuiet eqs ts
+
+private theorem all_pairs_of (eqs : List (Keyed s × Keyed s)) (i : Nat) (t : Term s) :
+    ∀ (ts : List (Term s)) (k : Nat),
+      ((ts.zipIdx k).filterMap fun u =>
+          if (align t u.1).isEmpty then none else some (i,u.2,t,u.1)).all (quietPair eqs) =
+        (ts.filter fun u => !(align t u).isEmpty).all
+          (quietFrom eqs (linkUntil eqs (2 * eqs.length + 2) [keyed t]) t)
+  | [], _ => rfl
+  | u :: us, k => by
+    rw [List.zipIdx_cons, List.filterMap_cons, List.filter_cons]
+    by_cases h : (align t u).isEmpty = true
+    · simp only [h, ↓reduceIte, Bool.not_true, Bool.false_eq_true]
+      exact all_pairs_of eqs i t us (k+1)
+    · simp only [h, Bool.false_eq_true, ↓reduceIte, Bool.not_false, List.all_cons]
+      rw [all_pairs_of eqs i t us (k+1), quietPair_from]
+
+private theorem all_pairs (eqs : List (Keyed s × Keyed s)) :
+    ∀ (i : Nat) (ts : List (Term s)), (pairs i ts).all (quietPair eqs) = allQuiet eqs ts
+  | _, [] => rfl
+  | i, t :: ts => by
+    rw [pairs, List.all_append, all_pairs eqs (i+1) ts, allQuiet, all_pairs_of]
+    congr 1
+    split <;> simp_all
+
 /-- `refineProblem` of a problem without free or C subterms, or whose pairs of
 rigid terms are surely not enabled. There is no rigid pair to align, and the
 problem is its own only child. -/
@@ -673,8 +720,8 @@ private def refineProblemPlain (p : Problem s) :
     {ps : List (Problem s) // (∀ child ∈ ps, ∀ e ∈ p, e ∈ child) ∧
       ∀ θ, Solves p θ → ∃ child ∈ ps, Solves child θ} :=
   if p.any (fun e => hasRigid e.lhs || hasRigid e.rhs) then
-    if (pairs 0 (Buckets.dedup bucketKey (p.flatMap fun e => rigidSubterms e.lhs ++
-        rigidSubterms e.rhs))).all (quietPair (keyedSides p)) then
+    if allQuiet (keyedSides p) (Buckets.dedup bucketKey (p.flatMap fun e =>
+        rigidSubterms e.lhs ++ rigidSubterms e.rhs)) then
       ⟨[p],by simp,fun _ h => ⟨_,List.mem_singleton_self _,h⟩⟩
     else refineProblem p
   else ⟨[p],by simp,fun _ h => ⟨_,List.mem_singleton_self _,h⟩⟩
@@ -687,7 +734,7 @@ private def refineProblemPlain (p : Problem s) :
     · next quiet =>
       apply Subtype.ext
       unfold refineProblem
-      rw [← rigid_inventory] at quiet
+      rw [← all_pairs _ 0, ← rigid_inventory] at quiet
       exact loop_quiet _ _ _ _ quiet
     · rfl
   · next plain =>
