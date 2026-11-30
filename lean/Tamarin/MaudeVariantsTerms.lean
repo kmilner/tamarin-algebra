@@ -14,8 +14,9 @@ sort `TOP` above `Msg` and `Node`, and the kind `[TOP]` of ill-sorted terms. The
 operators `list`, `cons` and `nil` that wrap the arguments of a fact live there.
 `MS` is that sort structure and `Syms` gives each symbol its sorts in it.
 
-Everything here is a plain total function. Nothing is proved: the generator is
-a proposer, whose families are checked before they are used.
+Everything here is a plain total function. What the generator's search
+promises is proved where the contract export `tamarin_theory_maude_variants`
+runs it with its matcher's answers checked (`Tamarin.TheoryMaudeVariants`).
 -/
 namespace Tamarin.MaudeVariants
 open Tamarin MaudeUnify

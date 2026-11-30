@@ -51,7 +51,6 @@ jobs:
           lake env lean Tests/MaudeUnifyExport.lean
           lake env lean Tests/TheoryUnifyCheck.lean
           lake env lean Tests/TheoryUnifyChecked.lean
-          lake env lean Tests/MaudeVariantsExport.lean
           lake env lean Tests/TheoryMaudeVariants.lean
           lake env lean Tests/UnifierNames.lean
           lake env lean Tests/TotalMatchPacket.lean

@@ -17,10 +17,28 @@ private def fuel : UInt64 := 1048576
 
 /-! #### Pairing (the `Tutorial` theory)
 
-The module and ranks of the first case of `Tests/MaudeVariantsExport.lean`:
-`get variants` of `list(cons(x0, cons(fst(x0), cons(fst(x0), nil))))` lists
-`x0 --> #1` and `x0 --> pair(%1, %2)`. The table's user rules are the module's
-three equations; the observations are the three arguments of the fact. -/
+A command of a captured Maude 3.5.1 session and Maude's reply:
+
+```
+get variants in MSG : list(cons(x0:Msg,cons(tamXCFUfst(x0:Msg),cons(tamXCFUfst(x0:Msg),nil)))) .
+
+Variant 1
+rewrites: 0
+TOP: list(cons(#1:Msg, cons(tamXCFUfst(#1:Msg), cons(tamXCFUfst(#1:Msg), nil))))
+x0:Msg --> #1:Msg
+
+Variant 2
+rewrites: 2
+TOP: list(cons(tamXCFUpair(%1:Msg, %2:Msg), cons(%1:Msg, cons(%1:Msg, nil))))
+x0:Msg --> tamXCFUpair(%1:Msg, %2:Msg)
+```
+
+The module's user symbols `adec aenc fst h pair pk snd` (ids 16 to 22), its
+equations `adec(aenc(x0,pk(x1)),x1) = x0`, `fst(pair(x0,x1)) = x0` and
+`snd(pair(x0,x1)) = x1`. The rank of an operator is its arity times `2^24`
+plus its position in the module; the variable symbols come after every
+operator. The table's user rules are the module's three equations; the
+observations are the three arguments of the fact. -/
 
 private def tutorialFree : Array UInt64 := #[2, 2, 1, 1, 2, 1, 1]
 
@@ -49,12 +67,19 @@ private def tutorialSides : Array UInt64 := #[11, 12, 16, 17, 21, 22]
 
 /-! #### Exclusive or (`native_free_variant_context`)
 
-The module and ranks of the second case of `Tests/MaudeVariantsExport.lean`:
-`get variants` of `list(cons(x0, cons(tamxor(x0, p(1)), nil)))` lists
-`x0 --> #1`, `x0 --> p(1)`, `x0 --> tamxor(%1, p(1))` and
-`x0 --> tamXCFUzero`. The table has the builtin rules of exclusive or (flag 2)
-and the pairing equations of the module as user rules; the module's equations
-are those two and the three of exclusive or as the module writes them. -/
+```
+get variants in MSG : list(cons(x0:Msg,cons(tamxor(x0:Msg,p(1)),nil))) .
+
+Variant 1:  x0:Msg --> #1:Msg
+Variant 2:  x0:Msg --> p(1)
+Variant 3:  x0:Msg --> tamxor(%1:Msg, p(1))
+Variant 4:  x0:Msg --> tamXCFUzero
+```
+
+User symbols `box fst h pair snd` (ids 16 to 20). The table has the builtin
+rules of exclusive or (flag 2) and the pairing equations of the module as user
+rules; the module's equations are those two and the three of exclusive or as
+the module writes them. -/
 
 private def xorFree : Array UInt64 := #[2, 1, 1, 2, 1]
 
@@ -84,6 +109,82 @@ private def xorRules : Array UInt64 := #[8, 9, 13, 14]
     #[0, 0, 2], #[0, 9223372036854775808, 2], #[0, 0, 2], #[1, 1, 0], #[0, 0, 2],
     #[0, 9223372036854775808, 2], #[1, 1, 0], #[4, 1, 9, 10], #[0, 0, 2], #[2, 4],
     #[4, 5], #[6, 7], #[8, 11], #[12, 13]]
+
+/-! #### Diffie-Hellman (`native_shared_exponent`), over two layers
+
+```
+get variants in MSG : list(cons(x0:Fresh,cons(x1:Msg,cons(tamXCFUexp(p(2),x1:Msg),
+  cons(tamXCFUexp(tamXCFUexp(p(2),x1:Msg),x0:Fresh),nil))))) .
+
+Variant 1:  x0:Fresh --> #1:Fresh  x1:Msg --> #2:Msg
+Variant 2:  x0:Fresh --> %1:Fresh  x1:Msg --> tamXCFUone
+Variant 3:  x0:Fresh --> %2:Fresh  x1:Msg --> tammult(%1:Msg, tamXCFUinv(%2:Fresh))
+Variant 4:  x0:Fresh --> %1:Fresh  x1:Msg --> tamXCFUinv(%1:Fresh)
+Variant 5:  x0:Fresh --> %3:Fresh  x1:Msg --> tammult(%1:Msg, tamXCFUinv(tammult(%2:Msg, %3:Fresh)))
+Variant 6:  x0:Fresh --> %2:Fresh  x1:Msg --> tamXCFUinv(tammult(%1:Msg, %2:Fresh))
+```
+
+User symbols `fst pair snd` (ids 16 to 18). Rows 0 to 10 are Maude's command,
+the fact at row 10; the observations are its four arguments (rows 0, 1, 4 and
+9). The module's equations of Diffie-Hellman and pairing follow, in module
+order. The table has the builtin rules of Diffie-Hellman (flag 1) and the
+pairing equations as user rules; in the rows of the table and of the module
+the fact is replaced by a name. The family is Maude's six bindings in Maude's
+order. -/
+
+private def dhFree : Array UInt64 := #[1, 2, 1]
+
+private def dhRanks : Array (Array UInt64) := #[
+  #[33554541, 16777327, 107, 108, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16777328, 33554545, 16777330],
+  #[], #[33554542],
+  #[16777317, 16777316, 16777318, 16777319],
+  #[120, 117, 116, 115, 118, 121],
+  #[0, 4, 5, 2, 3, 54],
+  #[16777320, 33554537, 106]]
+
+private def dhNodes : Array (Array UInt64) := #[
+  #[0, 0, 1], #[0, 1, 2], #[1, 2, 0], #[0, 1, 2], #[2, 0, 2, 3], #[1, 2, 0], #[0, 1, 2], #[2, 0, 5, 6],
+  #[0, 0, 1], #[2, 0, 7, 8], #[5, 0, 1, 4, 9],
+  #[0, 0, 2], #[2, 2], #[2, 0, 11, 12], #[0, 0, 2],
+  #[2, 3], #[0, 0, 2], #[2, 0, 15, 16], #[2, 3],
+  #[0, 0, 2], #[0, 1, 2], #[2, 0, 19, 20], #[0, 2, 2], #[2, 0, 21, 22], #[0, 0, 2], #[0, 1, 2],
+  #[0, 2, 2], #[4, 0, 25, 26], #[2, 0, 24, 27],
+  #[0, 0, 2], #[0, 1, 2], #[2, 17, 29, 30], #[2, 16, 31], #[0, 0, 2],
+  #[0, 0, 2], #[2, 1, 34], #[2, 1, 35], #[0, 0, 2],
+  #[2, 2], #[2, 1, 38], #[2, 2],
+  #[0, 0, 2], #[0, 1, 2], #[2, 1, 42], #[4, 0, 41, 43], #[2, 1, 44], #[0, 1, 2], #[0, 0, 2], #[2, 1, 47],
+  #[4, 0, 46, 48],
+  #[0, 0, 2], #[0, 1, 2], #[2, 17, 50, 51], #[2, 18, 52], #[0, 1, 2],
+  #[0, 0, 2], #[0, 1, 2], #[0, 0, 2], #[2, 1, 57], #[4, 0, 55, 56, 58], #[0, 1, 2],
+  #[0, 0, 2], #[0, 0, 2], #[2, 1, 62], #[4, 0, 61, 63], #[2, 2],
+  #[0, 0, 2], #[2, 2], #[4, 0, 66, 67], #[0, 0, 2],
+  #[0, 0, 2], #[0, 1, 2], #[0, 0, 2], #[0, 2, 2], #[4, 0, 72, 73], #[2, 1, 74], #[4, 0, 70, 71, 75],
+  #[0, 1, 2], #[0, 2, 2], #[2, 1, 78], #[4, 0, 77, 79],
+  #[0, 0, 2], #[0, 0, 2], #[0, 1, 2], #[4, 0, 82, 83], #[2, 1, 84], #[4, 0, 81, 85], #[0, 1, 2], #[2, 1, 87],
+  #[0, 0, 2], #[0, 1, 2], #[2, 1, 90], #[0, 2, 2], #[2, 1, 92], #[4, 0, 89, 91, 93],
+  #[0, 0, 2], #[0, 1, 2], #[0, 2, 2], #[4, 0, 96, 97], #[2, 1, 98], #[4, 0, 95, 99],
+  #[0, 0, 2], #[2, 1, 101], #[0, 1, 2], #[2, 1, 103], #[4, 0, 102, 104],
+  #[0, 0, 2], #[0, 1, 2], #[4, 0, 106, 107], #[2, 1, 108]]
+
+/-- The left and right side of each equation of the module. -/
+private def dhSides : Array UInt64 :=
+  #[13, 14, 17, 18, 23, 28, 32, 33, 36, 37, 39, 40, 45, 49, 53, 54, 59, 60, 64, 65, 68, 69, 76, 80, 86, 88,
+    94, 100, 105, 109]
+
+private def dhRows : Array (Array UInt64) := dhNodes.set! 10 #[1, 0, 0]
+
+#guard kernel 1 dhFree 0 dhRows #[32, 33, 53, 54] (dhNodes.extract 0 10) #[0, 1, 4, 9] dhRanks fuel dhRows dhSides ==
+  #[#[1, 36],
+    #[0, 0, 1], #[0, 9223372036854775808, 1], #[0, 1, 2], #[0, 9223372036854775809, 2], #[0, 0, 1],
+    #[0, 9223372036854775808, 1], #[0, 1, 2], #[2, 2], #[0, 0, 1], #[0, 9223372036854775809, 1], #[0, 1, 2],
+    #[0, 9223372036854775808, 2], #[0, 9223372036854775809, 1], #[2, 1, 22], #[4, 0, 21, 23], #[0, 0, 1],
+    #[0, 9223372036854775808, 1], #[0, 1, 2], #[0, 9223372036854775808, 1], #[2, 1, 28], #[0, 0, 1],
+    #[0, 9223372036854775810, 1], #[0, 1, 2], #[0, 9223372036854775808, 2], #[0, 9223372036854775809, 2],
+    #[0, 9223372036854775810, 1], #[4, 0, 34, 35], #[2, 1, 36], #[4, 0, 33, 37], #[0, 0, 1],
+    #[0, 9223372036854775809, 1], #[0, 1, 2], #[0, 9223372036854775808, 2], #[0, 9223372036854775809, 1],
+    #[4, 0, 42, 43], #[2, 1, 44],
+    #[10, 11, 12, 13], #[14, 15, 16, 17], #[18, 19, 20, 24], #[25, 26, 27, 29], #[30, 31, 32, 38],
+    #[39, 40, 41, 45]]
 
 /-! #### An AC equation without its remainder
 

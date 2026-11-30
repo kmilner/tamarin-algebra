@@ -79,8 +79,8 @@ structure Theory (y : Syms) where
   eqs : Array (Eqn y)
   byTop : Std.HashMap (Nat × Nat) (Array (Eqn y))
   /-- Whether the search acts on a yes of the matcher only once its assignment
-  is checked (`checkInst`, `checkTop`). The proposer does not check; the
-  contract export does, and its proof rests on the checks. -/
+  is checked (`checkInst`, `checkTop`). The contract export checks, and its
+  proof rests on the checks. -/
   checked : Bool := false
   /-- `rt.vranks`, built once for the checks. -/
   vr : Ranks (Sig y) := rt.vranks

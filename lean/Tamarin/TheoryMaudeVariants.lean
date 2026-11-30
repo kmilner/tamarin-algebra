@@ -13,7 +13,8 @@ call: a reply that the check would decode.
 
 **Request.** The theory and the observations as for `theoryVariantCheck`
 (`flags free ac nodes rules extra roots`); the rank rows of
-`Tamarin.MaudeVariantsExport` and its fuel; the equations of the module as
+`Tamarin.MaudeVariantsExport` and a fuel, a bound on the depth of every
+recursion of the search and on its number of layers; the equations of the module as
 Maude reads them: node rows (`module`, in the row format of
 `Tamarin.MaudeVariantsExport`) and the left and right side of each equation in
 module order (`sides`). The order of the equations and the names of their
@@ -35,7 +36,7 @@ module, the search or its family failed (`checkFailed`), `5` anything else
 (`otherReason`). The reason is advice to the caller; no statement depends on
 it. `#[0]` for a request that does not decode.
 
-The search is the proposer's with every yes of its matcher checked
+The search is that of `Tamarin.MaudeVariantsSearch` with every yes of its matcher checked
 (`Theory.checked`). Before the search the export checks what the proof of its
 completeness assumes of the module (`Pre`): the equations are well formed and
 range restricted, an AC-headed left side absorbs one more factor

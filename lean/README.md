@@ -251,8 +251,7 @@ computation (`Interrupt.guard d x` is `x ()`, `Interrupt.map f xs` is `xs.map f`
 through a proved `@[csimp]` equation, to code that asks `poll` first and returns a default when
 told to stop. A proof never sees the question. All instances are equal, so the library's theorems,
 which are stated for the default instance, hold for the instance an export builds. A search that
-is given no instance (the matchers, the certifier, every proposer but `fold_variants` and
-`maude_variants`) runs as
+is given no instance (the matchers, the certifier, every proposer but `fold_variants`) runs as
 before and is compiled without the questions. The variant checker hands its instance to every unification,
 matching and reduction it runs, and asks itself before every member, every narrowing successor
 and every choice of a product. [Combinators and proofs](Tamarin/Interrupt.lean)
@@ -273,7 +272,7 @@ What an interrupted search computes is therefore irrelevant. The export's own re
 produced only when the very first question is answered `true`.
 
 **Proposer exports** are the other exports (`proposer` lines of the manifest): the pieces of the
-specialised variant solvers that still run in Lean, and four searches that each list a whole
+specialised variant solvers that still run in Lean, and three searches that each list a whole
 family of variants:
 
 | Export | What it runs | When the Rust backend calls it |
@@ -281,13 +280,16 @@ family of variants:
 | `tamarin_fold_variants` | Folding variant narrowing in the order of Maude's `VariantSearch` and `VariantFolder` ([`VariantFold`](Tamarin/VariantFold.lean)). | A sorted query that no specialised Rust solver covers, on a table the certifier accepted. |
 | `tamarin_checked_variants` | Narrowing bounded by a frontier depth ([`CheckedVariantsWire`](Tamarin/CheckedVariantsWire.lean)). | Kind-level queries, and every query on a table the certifier did not accept. |
 | `tamarin_general_variants` | The reference search `GeneralVariants.run`: folding variant narrowing over the whole table, which the caller retries with more fuel ([`GeneralVariants`](Tamarin/GeneralVariants.lean), [export](TamarinRuntime/Candidates/Table.lean)). | When the bounded search stops at its frontier on a certified table; in a batch session when no other search answered; under `TAM_RS_NATIVE_REFERENCE=variants`; and from `variants_for_convergent_theory`. |
-| `tamarin_maude_variants` | What Maude 3.5.1 lists for `get variants` on the module the Maude backend writes: its folding variant narrowing on the port of Maude's unifier, under the caller's ranks, with Maude's order of the variants, of their bindings and Maude's numbering of their variables ([`MaudeVariantsSearch`](Tamarin/MaudeVariantsSearch.lean), [wire](Tamarin/MaudeVariantsExport.lean)). | On native only, where the contract export `tamarin_theory_maude_variants` gave up for a reason other than running out (below). Where it gives up too or the checker does not accept its family, native's own route (the rows above) answers. |
 
-Three of the four fold, with different code. Below, *the folding proposer* is `fold_variants`
-(`VariantFold`), *the reference search* is `general_variants` (`GeneralVariants.run`) and *the
-generator of Maude's listings* is `maude_variants` (`MaudeVariantsSearch`).
+Two of the three fold, with different code. Below, *the folding proposer* is `fold_variants`
+(`VariantFold`) and *the reference search* is `general_variants` (`GeneralVariants.run`).
 
-The generator of Maude's listings reproduces Maude's `VariantSearch`, `VariantNarrowingSearchState`,
+*The generator of Maude's listings* ([`MaudeVariantsSearch`](Tamarin/MaudeVariantsSearch.lean),
+[request](Tamarin/MaudeVariantsExport.lean)) is the search behind the contract export
+`tamarin_theory_maude_variants`: what Maude 3.5.1 lists for `get variants` on the module the
+Maude backend writes, its folding variant narrowing on the port of Maude's unifier, under the
+caller's ranks, with Maude's order of the variants, of their bindings and Maude's numbering of
+their variables. It reproduces Maude's `VariantSearch`, `VariantNarrowingSearchState`,
 `UnifierFilter` and `VariantFolder`: positions breadth first, the equations of a position's top
 symbol in module order, each unified with the subterm by the port of Maude's unifier, unifiers that
 bind a variable of the term to a reducible term dropped, the others filtered by subsumption, new
@@ -298,8 +300,8 @@ a renaming of the subterm's variables that keeps the order of their slots and na
 corpus (4,566 distinct requests) it lists exactly the bindings Maude prints, in Maude's order; that
 is checked, not proved.
 
-The same search, with every yes of its matcher checked (`Theory.checked`: a subsumption, a redex
-or a rewrite step is used only once its assignment, instantiated, is the subject), runs behind the
+The search runs, with every yes of its matcher checked (`Theory.checked`: a subsumption, a redex
+or a rewrite step is used only once its assignment, instantiated, is the subject), behind the
 contract export `tamarin_theory_maude_variants` ([`TheoryMaudeVariants`](Tamarin/TheoryMaudeVariants.lean)),
 which takes the theory and observations of `theory_variant_check` with the module's equations and
 writes its family as that check's family. It gives up (`#[#[3, r]]`) when the fuel or the work runs
@@ -332,10 +334,7 @@ writes is read back by the check as those variants over the table's signature
 ([`TheoryMaudeVariantsProof`](Tamarin/TheoryMaudeVariantsProof.lean)). So a family it lists needs no
 run of `theory_variant_check`. Both native backends ask this export first. Native uses its family
 as it is. Proved-only uses it as it is on a table the certifier accepted and has the checker check
-it on any other table; where the export gives up, proved-only goes to its own route. Where it gives
-up on native, the backend calls the proposer `tamarin_maude_variants` and has the checker check
-its family, as described above, except after the reason `1`: the proposer would repeat the same
-search with the same fuel, so the backend goes straight to its own path.
+it on any other table. Where the export gives up, both go to their own route (the rows above).
 
 The folding proposer uses the narrowing layer and the subsumption test of the certificate
 checker: a successor that is an instance of a retained variant is dropped, a successor that is
@@ -352,9 +351,7 @@ straight to that export in the same call (see the names of the range below).
 
 Proposers carry no contract. The Rust backend
 assembles their output into a proposed family of variants and uses that family only after
-`tamarin_theory_variant_check` accepted it; a rejected or undecided family fails the session,
-except a family of `tamarin_maude_variants`, whose refusal sends the query to the other
-proposers.
+`tamarin_theory_variant_check` accepted it; a rejected or undecided family fails the session.
 A wrong proposal, including a wrong pruning decision inside the proposer, therefore costs a
 rejection and never a wrong answer, which is why nothing has to be promised about a proposer.
 It follows that a proposer's output must never reach the prover without that check. The Rust
@@ -623,9 +620,8 @@ Known weak clauses:
   component search and the partition fallback. Nothing proves that every long loop asks.
   The variant checker is interruptible as well: it hands `poll` to every unification, matching
   and reduction it runs and asks before every member and every narrowing successor.
-  So are the folding proposer `tamarin_fold_variants` and the generator of Maude's listings
-  `tamarin_maude_variants` and its contract export `tamarin_theory_maude_variants`, which take a
-  `poll` as well.
+  So are the folding proposer `tamarin_fold_variants` and the contract export of Maude's
+  listings `tamarin_theory_maude_variants`, which take a `poll` as well.
   Still uninterruptible: `theory_match` and `theory_match_exists` (a fuzzing run found a
   scoped match that ignores its cancellation), `theory_certify` and every other proposer.
 
