@@ -27,17 +27,162 @@ def support (v : Vector Nat n) : Vector Bool n := Vector.ofFn fun i => decide (0
 /-- Pointwise or. -/
 def union (a b : Vector Bool n) : Vector Bool n := Vector.ofFn fun i => a[i] || b[i]
 
+/-- `Vector.zipWith f a b` by updates of a copy of `a`, from coordinate `i` on. -/
+def zipInto {α β : Type} (f : α → β → α) (b : Vector β n) (i : Nat) (acc : Vector α n) : Vector α n :=
+  if h : i < n then zipInto f b (i + 1) (acc.set i (f acc[i] b[i])) else acc
+termination_by n - i
+
+theorem zipInto_eq {α β : Type} (f : α → β → α) (a : Vector α n) (b : Vector β n) (i : Nat) (acc : Vector α n)
+    (h : ∀ j (hj : j < n), acc[j] = if j < i then f a[j] b[j] else a[j]) :
+    zipInto f b i acc = Vector.zipWith f a b := by
+  unfold zipInto
+  split
+  · next hi =>
+    apply zipInto_eq f a b (i + 1)
+    intro j hj
+    rw [Vector.getElem_set]
+    split
+    · next e => subst e; rw [h i hi, ite_eq_right (Nat.lt_irrefl i), ite_eq_left (Nat.lt_succ_self i)]
+    · next ne =>
+      rw [h j hj]
+      by_cases lt : j < i
+      · rw [ite_eq_left lt, ite_eq_left (Nat.lt_succ_of_lt lt)]
+      · have : ¬ j < i + 1 := by omega
+        rw [ite_eq_right lt, ite_eq_right this]
+  · next hi =>
+    refine Vector.ext fun j hj => ?_
+    rw [h j hj, ite_eq_left (by omega), Vector.getElem_zipWith]
+termination_by n - i
+
+theorem zipInto_zero {α β : Type} (f : α → β → α) (a : Vector α n) (b : Vector β n) :
+    zipInto f b 0 a = Vector.zipWith f a b :=
+  zipInto_eq f a b 0 a fun j _ => by rw [ite_eq_right (Nat.not_lt_zero j)]
+
+/-- `zipInto (· + ·)` as a loop of its own, so that no function is applied per
+coordinate. -/
+def addInto (b : Vector Nat n) (i : Nat) (acc : Vector Nat n) : Vector Nat n :=
+  if h : i < n then addInto b (i + 1) (acc.set i (acc[i] + b[i])) else acc
+termination_by n - i
+
+theorem addInto_eq (b : Vector Nat n) (i : Nat) (acc : Vector Nat n) :
+    addInto b i acc = zipInto (· + ·) b i acc := by
+  unfold addInto zipInto
+  split
+  · rw [addInto_eq]
+  · rfl
+termination_by n - i
+
+/-- `zipInto (· || ·)` as a loop of its own. -/
+def unionInto (b : Vector Bool n) (i : Nat) (acc : Vector Bool n) : Vector Bool n :=
+  if h : i < n then unionInto b (i + 1) (acc.set i (acc[i] || b[i])) else acc
+termination_by n - i
+
+theorem unionInto_eq (b : Vector Bool n) (i : Nat) (acc : Vector Bool n) :
+    unionInto b i acc = zipInto (· || ·) b i acc := by
+  unfold unionInto zipInto
+  split
+  · rw [unionInto_eq]
+  · rfl
+termination_by n - i
+
+/-- `zipInto (fun a b => a && !decide (0 < b))` as a loop of its own. -/
+def coverInto (b : Vector Nat n) (i : Nat) (acc : Vector Bool n) : Vector Bool n :=
+  if h : i < n then coverInto b (i + 1) (acc.set i (acc[i] && !decide (0 < b[i]))) else acc
+termination_by n - i
+
+theorem coverInto_eq (b : Vector Nat n) (i : Nat) (acc : Vector Bool n) :
+    coverInto b i acc = zipInto (fun a b => a && !decide (0 < b)) b i acc := by
+  unfold coverInto zipInto
+  split
+  · rw [coverInto_eq]
+  · rfl
+termination_by n - i
+
+/-- Whether every index from `i` on satisfies a test. -/
+def allFrom (p : Fin n → Bool) (i : Nat) : Bool :=
+  if h : i < n then p ⟨i, h⟩ && allFrom p (i + 1) else true
+termination_by n - i
+
+theorem allFrom_eq (p : Fin n → Bool) (i : Nat) :
+    allFrom p i = decide (∀ j (h : j < n), i ≤ j → p ⟨j, h⟩ = true) := by
+  unfold allFrom
+  split
+  · next hi =>
+    rw [allFrom_eq p (i + 1)]
+    apply Bool.eq_iff_iff.mpr
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    constructor
+    · rintro ⟨here, later⟩ j hj le
+      rcases Nat.lt_or_eq_of_le le with lt | rfl
+      · exact later j hj lt
+      · exact here
+    · intro all
+      exact ⟨all i hi (Nat.le_refl i), fun j hj le => all j hj (Nat.le_of_succ_le le)⟩
+  · next hi =>
+    symm
+    apply decide_eq_true
+    intro j hj le
+    omega
+termination_by n - i
+
+theorem allFrom_zero (p : Fin n → Bool) : allFrom p 0 = (List.finRange n).all p := by
+  rw [allFrom_eq]
+  apply Bool.eq_iff_iff.mpr
+  simp only [decide_eq_true_eq, List.all_eq_true, List.mem_finRange, true_implies]
+  exact ⟨fun h i => h i.val i.isLt (Nat.zero_le _), fun h j hj _ => h ⟨j, hj⟩⟩
+
+/-- `includable` from coordinate `i` on, stopping at the first coordinate
+that would exceed its bound. -/
+def includableFrom (upper : Vector (Option Nat) n) (tot v : Vector Nat n) (i : Nat) : Bool :=
+  if h : i < n then fits upper[i] (tot[i] + v[i]) && includableFrom upper tot v (i + 1) else true
+termination_by n - i
+
+theorem includableFrom_eq (upper : Vector (Option Nat) n) (tot v : Vector Nat n) (i : Nat) :
+    includableFrom upper tot v i = allFrom (fun j : Fin n => fits upper[j] (tot[j] + v[j])) i := by
+  unfold includableFrom allFrom
+  split
+  · rw [includableFrom_eq]; rfl
+  · rfl
+termination_by n - i
+
+/-- `reaches` from coordinate `i` on, stopping at the first uncovered
+coordinate outside the remainder. -/
+def reachesFrom (rem unc : Vector Bool n) (i : Nat) : Bool :=
+  if h : i < n then (!unc[i] || rem[i]) && reachesFrom rem unc (i + 1) else true
+termination_by n - i
+
+theorem reachesFrom_eq (rem unc : Vector Bool n) (i : Nat) :
+    reachesFrom rem unc i = allFrom (fun j : Fin n => !unc[j] || rem[j]) i := by
+  unfold reachesFrom allFrom
+  split
+  · rw [reachesFrom_eq]; rfl
+  · rfl
+termination_by n - i
+
+/-- Whether no coordinate from `i` on is uncovered. -/
+def coveredFrom (unc : Vector Bool n) (i : Nat) : Bool :=
+  if h : i < n then !unc[i] && coveredFrom unc (i + 1) else true
+termination_by n - i
+
+theorem coveredFrom_eq (unc : Vector Bool n) (i : Nat) :
+    coveredFrom unc i = allFrom (fun j : Fin n => !unc[j]) i := by
+  unfold coveredFrom allFrom
+  split
+  · rw [coveredFrom_eq]; rfl
+  · rfl
+termination_by n - i
+
 /-- `support` as a map. -/
 def supportFast (v : Vector Nat n) : Vector Bool n := v.map fun x => decide (0 < x)
 
 @[csimp] theorem support_eq_supportFast : @support = @supportFast := by
   funext n v; exact Vector.ext fun i hi => by simp [support, supportFast]
 
-/-- `union` as a pointwise combination. -/
-def unionFast (a b : Vector Bool n) : Vector Bool n := Vector.zipWith (· || ·) a b
+/-- `union` as a pointwise combination, updating a copy of `a`. -/
+def unionFast (a b : Vector Bool n) : Vector Bool n := unionInto b 0 a
 
 @[csimp] theorem union_eq_unionFast : @union = @unionFast := by
-  funext n a b; exact Vector.ext fun i hi => by simp [union, unionFast]
+  funext n a b; rw [unionFast, unionInto_eq, zipInto_zero]; exact Vector.ext fun i hi => by simp [union]
 
 /-- The basis in Maude's list order with remainders: each element's remainder
 is the union of the supports of the elements after it. -/
@@ -58,18 +203,18 @@ def reaches (rem unc : Vector Bool n) : Bool := (List.finRange n).all fun i => !
 
 /-- `includable` by a loop over the coordinates. -/
 def includableFast (upper : Vector (Option Nat) n) (tot : Vector Nat n) (e : Elem n) : Bool :=
-  allFin n fun i => fits upper[i] (tot[i] + e.vec[i])
+  includableFrom upper tot e.vec 0
 
 @[csimp] theorem includable_eq_includableFast : @includable = @includableFast := by
   funext n upper tot e
-  rw [includable, includableFast, allFin_eq]
+  rw [includable, includableFast, includableFrom_eq, allFrom_zero]
 
 /-- `reaches` by a loop over the coordinates. -/
-def reachesFast (rem unc : Vector Bool n) : Bool := allFin n fun i => !unc[i] || rem[i]
+def reachesFast (rem unc : Vector Bool n) : Bool := reachesFrom rem unc 0
 
 @[csimp] theorem reaches_eq_reachesFast : @reaches = @reachesFast := by
   funext n rem unc
-  rw [reaches, reachesFast, allFin_eq]
+  rw [reaches, reachesFast, reachesFrom_eq, allFrom_zero]
 
 /-- Add a vector to the totals. -/
 def add (tot v : Vector Nat n) : Vector Nat n := Vector.ofFn fun i => tot[i] + v[i]
@@ -78,18 +223,18 @@ def add (tot v : Vector Nat n) : Vector Nat n := Vector.ofFn fun i => tot[i] + v
 def cover (unc : Vector Bool n) (v : Vector Nat n) : Vector Bool n :=
   Vector.ofFn fun i => unc[i] && !decide (0 < v[i])
 
-/-- `add` as a pointwise combination. -/
-def addFast (tot v : Vector Nat n) : Vector Nat n := Vector.zipWith (· + ·) tot v
+/-- `add` as a pointwise combination, updating a copy of the totals. -/
+def addFast (tot v : Vector Nat n) : Vector Nat n := addInto v 0 tot
 
 @[csimp] theorem add_eq_addFast : @add = @addFast := by
-  funext n tot v; exact Vector.ext fun i hi => by simp [add, addFast]
+  funext n tot v; rw [addFast, addInto_eq, zipInto_zero]; exact Vector.ext fun i hi => by simp [add]
 
-/-- `cover` as a pointwise combination. -/
+/-- `cover` as a pointwise combination, updating a copy of `unc`. -/
 def coverFast (unc : Vector Bool n) (v : Vector Nat n) : Vector Bool n :=
-  Vector.zipWith (fun a b => a && !decide (0 < b)) unc v
+  coverInto v 0 unc
 
 @[csimp] theorem cover_eq_coverFast : @cover = @coverFast := by
-  funext n unc v; exact Vector.ext fun i hi => by simp [cover, coverFast]
+  funext n unc v; rw [coverFast, coverInto_eq, zipInto_zero]; exact Vector.ext fun i hi => by simp [cover]
 
 /-- The selections, include before exclude, as Maude's forward and backtracking
 passes produce them. -/
@@ -105,7 +250,7 @@ def selections [Interrupt] (upper : Vector (Option Nat) n) :
 to stop has no selections. -/
 private def selectionsAsking [Interrupt] (upper : Vector (Option Nat) n) :
     List (Elem n) → Vector Nat n → Vector Bool n → List (List (Elem n))
-  | [], _, unc => if (List.finRange n).all (fun i => !unc[i]) then [[]] else []
+  | [], _, unc => if coveredFrom unc 0 then [[]] else []
   | e :: rest, tot, unc =>
     if Interrupt.poll () then [] else
     (if includable upper tot e then
@@ -115,7 +260,7 @@ private def selectionsAsking [Interrupt] (upper : Vector (Option Nat) n) :
 @[csimp] private theorem selections_eq_asking : @selections = @selectionsAsking := by
   funext n i upper L tot unc
   induction L generalizing tot unc with
-  | nil => rfl
+  | nil => simp only [selections, selectionsAsking, coveredFrom_eq, allFrom_zero]
   | cons e rest ih =>
     simp only [selections, selectionsAsking, Interrupt.quiet, Bool.false_eq_true, ite_false, ih]
 
