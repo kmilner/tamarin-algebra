@@ -1,5 +1,7 @@
 import Tamarin.PresentationComponents
-import Tamarin.XorPresentation
+import Tamarin.XorProductCanonical
+import Tamarin.XorProductPaths
+import Tamarin.XorTable
 import Tamarin.DHConstructorExtension
 
 /-! The DH and exponent-two group certificates, projected onto an arbitrary

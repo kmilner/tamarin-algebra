@@ -2,7 +2,6 @@ import Tamarin.ConstructorPresentation
 import Tamarin.DHConstructorExtension
 import Tamarin.DHWireSymbols
 import Tamarin.SubtermDecrease
-import Tamarin.XorPresentation
 import Tamarin.XorTableWire
 import Tamarin.GroupTable
 import Tamarin.BilinearTableWire
