@@ -912,6 +912,11 @@ theorem checkF_eq {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vecto
 
 /-! ### Children -/
 
+/-- `Nat.testBit` written out, so that the compiler inlines it. -/
+@[inline] def bitAt (m i : Nat) : Bool := 1 &&& (m >>> i) != 0
+
+theorem bitAt_eq (m i : Nat) : bitAt m i = m.testBit i := rfl
+
 /-- The children of a state, as `kids` gives them, put on the stack `acc` in
 the order of `(kids …).reverse ++ acc`. `fz` holds the frozen coordinates
 of the next child, as the bits of a number. -/
@@ -919,7 +924,7 @@ def kidsOnto {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vector (Op
     (fs : List (List (Fin n × Nat))) (x : FSt n m) : List (Fin n) → Nat → List (FSt n m) → List (FSt n m)
   | [], _, acc => acc
   | i :: is, fz, acc =>
-    if !fz.testBit i.val && decide (scalarE x.residue T.colz[i] 0 < 0) then
+    if !bitAt fz i.val && decide (scalarE x.residue T.colz[i] 0 < 0) then
       let fz' := fz ||| T.bits[i]
       let p := bump x.point i
       if minimalS p fs then
@@ -936,7 +941,7 @@ theorem kidsOnto_eq {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vec
           acc.map FSt.toState
   | [], _, _ => rfl
   | i :: is, fz, acc => by
-    rw [kidsOnto, kids]
+    rw [kidsOnto, kids, bitAt_eq]
     have fzAt : (Vector.ofFn fun j : Fin n => fz.testBit j.val)[i] = fz.testBit i.val := by simp
     have cond : (!fz.testBit i.val && decide (scalarE x.residue T.colz[i] 0 < 0)) = true ↔
         ((Vector.ofFn fun j : Fin n => fz.testBit j.val)[i] = false ∧ scalar x.toState.residue cols[i] < 0) := by
