@@ -53,6 +53,86 @@ others pushed to the front. -/
 def basisList {n : Nat} (stable : List (Option (Top s))) (sols : List (Vector Nat n)) : List (Vector Nat n) :=
   sols.foldl (fun acc v => if clashes stable v.toList then acc else v :: acc) []
 
+/-- `clashes` in one pass, without the list of stable symbols: `first` is the
+first stable symbol met so far. -/
+def clashGo : List (Option (Top s)) → List Nat → Option (Top s) → Bool
+  | t :: ts, x :: xs, first =>
+    if x = 0 then clashGo ts xs first else
+    match t with
+    | none => clashGo ts xs first
+    | some u =>
+      match first with
+      | none => clashGo ts xs (some u)
+      | some f => if !f.beq u then true else clashGo ts xs first
+  | _, _, _ => false
+
+theorem clashGo_eq : ∀ (ts : List (Option (Top s))) (xs : List Nat) (first : Option (Top s)),
+    clashGo ts xs first =
+      let tops := (ts.zip xs).filterMap fun (t, x) => if x = 0 then none else t
+      match first with
+      | some f => tops.any fun u => !f.beq u
+      | none => match tops with
+        | [] => false
+        | t :: rest => rest.any fun u => !t.beq u
+  | [], _, first => by cases first <;> rfl
+  | _ :: _, [], first => by cases first <;> rfl
+  | t :: ts, x :: xs, first => by
+    simp only [clashGo, List.zip_cons_cons, List.filterMap_cons]
+    by_cases z : x = 0
+    · simp only [z, ↓reduceIte, clashGo_eq ts xs first]
+    · simp only [z, ↓reduceIte]
+      cases t with
+      | none => simp only [clashGo_eq ts xs first]
+      | some u =>
+        cases first with
+        | none => simp only [clashGo_eq ts xs (some u)]
+        | some f =>
+          simp only [List.any_cons]
+          cases (!f.beq u) with
+          | true => rfl
+          | false => simp only [clashGo_eq ts xs (some f), Bool.false_or, ite_false, Bool.false_eq_true]
+
+/-- `clashGo` reading the coordinates of a vector from `i` on. -/
+def clashGoV {n : Nat} (v : Vector Nat n) : List (Option (Top s)) → Nat → Option (Top s) → Bool
+  | t :: ts, i, first =>
+    if h : i < n then
+      if v[i] = 0 then clashGoV v ts (i + 1) first else
+      match t with
+      | none => clashGoV v ts (i + 1) first
+      | some u =>
+        match first with
+        | none => clashGoV v ts (i + 1) (some u)
+        | some f => if !f.beq u then true else clashGoV v ts (i + 1) first
+    else false
+  | [], _, _ => false
+
+theorem clashGoV_eq {n : Nat} (v : Vector Nat n) : ∀ (ts : List (Option (Top s))) (i : Nat) (first : Option (Top s)),
+    clashGoV v ts i first = clashGo ts (v.toList.drop i) first
+  | [], _, first => by cases first <;> rfl
+  | t :: ts, i, first => by
+    simp only [clashGoV]
+    split
+    · next h =>
+      have hl : i < v.toList.length := by simpa using h
+      rw [List.drop_eq_getElem_cons hl]
+      have get : v.toList[i] = v[i] := by simp
+      simp only [clashGo, get, clashGoV_eq v ts (i + 1)]
+    · next h =>
+      have : v.toList.drop i = [] := List.drop_eq_nil_of_le (by simp; omega)
+      rw [this]
+      cases first <;> rfl
+
+/-- `basisList` testing each element in one pass over its coordinates. -/
+def basisListFast {n : Nat} (stable : List (Option (Top s))) (sols : List (Vector Nat n)) : List (Vector Nat n) :=
+  sols.foldl (fun acc v => if clashGoV v stable 0 none then acc else v :: acc) []
+
+@[csimp] theorem basisList_eq_basisListFast : @basisList = @basisListFast := by
+  funext s i1 i2 i3 i4 n stable sols
+  have same : ∀ v : Vector Nat n, clashGoV v stable 0 none = clashes stable v.toList := by
+    intro v
+    rw [clashGoV_eq, List.drop_zero, clashGo_eq, clashes]
+  simp only [basisList, basisListFast, same]
+
 end
 
 /-- The coefficient matrix by columns, one column per subterm. -/
