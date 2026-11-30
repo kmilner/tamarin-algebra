@@ -17,6 +17,7 @@ import Tamarin.UnifyFamilyCheck
 import Tamarin.UnifyChecked
 import Tamarin.MaudeVariantsExport
 import Tamarin.TheoryMaudeVariants
+import Tamarin.MaudeVariantsFast
 import TamarinRuntime.Candidate
 import TamarinRuntime.BinaryCancellation
 import TamarinRuntime.XorMatchings
