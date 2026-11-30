@@ -210,25 +210,27 @@ def distributeF {α : Type} (c : MC) : Nat → Nat → List (Nat × Nat) → Lis
     | (x, m) :: more =>
       chooseRunF c n f x m (more.isEmpty && !ext) more (runsOfF ss) [] [] 0 σ ext k
 
-/-- `chooseRun` with `distributeF`. -/
+/-- `chooseRun` with `distributeF`, the choices so far kept reversed (`takenR`,
+`leftR`), so that a choice is put in front of them instead of appended. -/
 def chooseRunF {α : Type} (c : MC) : Nat → Nat → Nat → Nat → Bool → List (Nat × Nat) →
     List (D y × Nat) → List (D y) → List (D y) → Nat → Sb y → Bool →
     (Sb y → List (D y) → Option α) → Option α
   | 0, _, _, _, _, _, _, _, _, _, _, _, _ => none
-  | n + 1, f, x, m, last, more, rs, taken, left, j, σ, ext, k =>
+  | n + 1, f, x, m, last, more, rs, takenR, leftR, j, σ, ext, k =>
     Interrupt.guard none fun _ =>
     match rs with
     | [] =>
-      if taken.isEmpty then none else
+      if takenR.isEmpty then none else
+      let taken := takenR.reverse
       let b : D y := match taken with | [t] => t | _ => .ac f taken
-      if fits c x b then distributeF c n f more left (σ.set! x (some b)) ext k else none
+      if fits c x b then distributeF c n f more leftR.reverse (σ.set! x (some b)) ext k else none
     | (e, cnt) :: rest =>
       if j * m > cnt then none else
       let here : Option α :=
         if last && j * m != cnt then none
-        else chooseRunF c n f x m last more rest (taken ++ List.replicate j e)
-          (left ++ List.replicate (cnt - j * m) e) 0 σ ext k
-      here <|> chooseRunF c n f x m last more rs taken left (j + 1) σ ext k
+        else chooseRunF c n f x m last more rest (List.replicate j e ++ takenR)
+          (List.replicate (cnt - j * m) e ++ leftR) 0 σ ext k
+      here <|> chooseRunF c n f x m last more rs takenR leftR (j + 1) σ ext k
 end
 
 /-- The copies of the matcher are the matcher, at every fuel. -/
@@ -245,7 +247,8 @@ theorem matchF_eq : ∀ (n : Nat),
       (k : Sb y → List (D y) → Option α), distributeF c n f vars ss σ ext k = distribute c n f vars ss σ ext k) ∧
     (∀ {α : Type} (c : MC) (f x m : Nat) (last : Bool) (more : List (Nat × Nat)) (rs : List (D y × Nat))
       (taken left : List (D y)) (j : Nat) (σ : Sb y) (ext : Bool) (k : Sb y → List (D y) → Option α),
-      chooseRunF c n f x m last more rs taken left j σ ext k = chooseRun c n f x m last more rs taken left j σ ext k)
+      chooseRunF c n f x m last more rs taken left j σ ext k =
+        chooseRun c n f x m last more rs taken.reverse left.reverse j σ ext k)
   | 0 => ⟨by intros; simp only [mtF, mt], by intros; simp only [mtListF, mtList],
       by intros; simp only [macF, mac], by intros; simp only [tryEachF, tryEach],
       by intros; simp only [distributeF, distribute], by intros; simp only [chooseRunF, chooseRun]⟩
@@ -258,8 +261,9 @@ theorem matchF_eq : ∀ (n : Nat),
     · simp only [mtListF, mtList, h1, h2] <;> rfl
     · simp only [macF, mac, removeAllF_eq, h4, h5] <;> rfl
     · simp only [tryEachF, tryEach, beqD_eq, h1, h3, h4] <;> rfl
-    · simp only [distributeF, distribute, runsOfF_eq, h6] <;> rfl
-    · simp only [chooseRunF, chooseRun, h5, h6] <;> rfl
+    · simp only [distributeF, distribute, runsOfF_eq, h6, List.reverse_nil] <;> rfl
+    · simp only [chooseRunF, chooseRun, h5, h6, List.reverse_append, List.reverse_replicate,
+        List.isEmpty_reverse] <;> rfl
 
 theorem mtListF_eq {α : Type} (c : MC) (n : Nat) (ps ts : List (D y)) (σ : Sb y) (k : Sb y → Option α) :
     mtListF c n ps ts σ k = mtList c n ps ts σ k := (matchF_eq n).2.1 c ps ts σ k
@@ -365,10 +369,11 @@ def Tuple.witnessF (a b : Tuple y) : Option (Sb y) :=
     a.keyed.all (fun (i, k) => k == b.keys.getD i 0) &&
     (b.msgOk || a.linMsg.all fun i => (b.ms.getD i .kind).le .msg) &&
     a.linSorted.all (fun (i, s) => (b.ms.getD i .kind).le s)) then none else
-  let linear := fun (σ : Sb y) => (a.linMsg ++ a.linSorted.map (·.1)).foldl (fun σ i =>
+  let one := fun (σ : Sb y) (i : Nat) =>
     match a.items.getD i (.var 0) with
     | .var v => σ.set! v (some (b.items.getD i (.var 0)))
-    | _ => σ) σ
+    | _ => σ
+  let linear := fun (σ : Sb y) => a.linSorted.foldl (fun σ p => one σ p.1) (a.linMsg.foldl one σ)
   if a.rest.isEmpty then
     if varsAgreeF a b a.vars [] then
       some (linear (a.vars.foldl (fun σ (i, v) => σ.set! v (some (b.items.getD i (.var 0))))
@@ -395,7 +400,8 @@ def Tuple.witnessF (a b : Tuple y) : Option (Sb y) :=
         (fun σ => some σ)).map linear
 
 theorem Tuple.witnessF_eq (a b : Tuple y) : a.witnessF b = a.witness b := by
-  simp only [Tuple.witnessF, Tuple.witness, varsAgreeF_eq, assignVarsF_eq, mtDetF_eq, mtListF_eq] <;> rfl
+  simp only [Tuple.witnessF, Tuple.witness, varsAgreeF_eq, assignVarsF_eq, mtDetF_eq, mtListF_eq,
+    List.foldl_append, List.foldl_map] <;> rfl
 
 end
 
