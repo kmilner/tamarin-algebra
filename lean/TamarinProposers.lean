@@ -54,8 +54,8 @@ Three kinds of theorem live here.
   ready.
 * Coverage statements that are stated relative to a reference procedure (a
   classifier, a bounded search, a retry schedule): when the folding variant
-  generator must succeed, which tables the checked reducer and variant
-  generator must accept. The contract keeps what a reply of a contract export
+  generator must succeed, which tables the checked variant generator must
+  accept. The contract keeps what a reply of a contract export
   means and does not limit declining through such a procedure, because that
   pinned the procedure itself.
 * Library facts that mention no export (reference procedures, encodings,
@@ -263,119 +263,6 @@ theorem exportedDefinitionVariants_complete {ds ns es roots n d rs q}
     (cls : ConstantDefinitions.Presentation rs) (sorts : ∀ r ∈ rs, HasSort r.rhs r.lhs.rootSort) :
     CheckedVariantsWire.Decodes rs q (Executable.checkedVariants ds ns es roots n) :=
   exportedCheckedVariants_correct.definitions_complete _ _ _ _ _ _ _ _ h cls sorts
-
-/-- The all-paths reference reducer `GeneralReductionWire.run` is no export:
-it lists every match of every rule at every step, which no depth bounds on a
-wide AC product. It stays as a reference procedure with its specification.
-
-Once `certifyTable` accepts the table of a packet, the table is canonical
-in the dictionary of the packet, and the reference reducer returns the unique
-normal form at every depth beyond the height of the rewrite tree of the term.
-The height belongs to the rewrite relation, so no reducer can keep asking for
-more depth. -/
-theorem exportedCertifiedReduce_complete {ds ns es root d t rs budget}
-    (decoded : TableWire.input ds ns es #[root] = some ⟨d,rs,[t]⟩)
-    (hit : Executable.certifyTable ds ns es budget = true) :
-    ∃ (bound : ReferenceReduction.Bound rs)
-      (can : MaudeOperations.CanonicalPresentation (Rewriting.ruleRoot rs)), ∀ n : UInt64,
-      ReductionHeight.height bound can.terminating t < n.toNat →
-      GeneralReductionWire.Answer d rs t (GeneralReductionWire.run ds ns es root n) :=
-  GeneralReductionWire.correct.completes_certified CertifiedTableWire.correct decoded hit
-
-/-- Every prefix of the host retry schedule is safe on a canonical table. Once
-the final word covers the rewrite height, the driver must return the answer. -/
-theorem exportedReduction_fallback {ds ns es root d t rs}
-    (decoded : TableWire.input ds ns es #[root] = some ⟨d,rs,[t]⟩)
-    (bound : ReferenceReduction.Bound rs) (can : MaudeOperations.CanonicalPresentation (Rewriting.ruleRoot rs))
-    (earlier : List UInt64) (last : UInt64) (fits : ReductionHeight.height bound can.terminating t < last.toNat) :
-    GeneralReductionWire.Answer d rs t (TableStages.firstTerminal (GeneralReductionWire.run ds ns es root) last earlier) := by
-  apply TableStages.completes (GeneralReductionWire.correct.completes decoded bound can last fits)
-  intro n _
-  rcases GeneralReductionWire.correct.valid _ _ _ _ n _ _ _ decoded with ok | ⟨_,out | clash⟩ | ⟨retry,_⟩
-  · exact .inl ok
-  · exact (out bound).elim
-  · obtain ⟨a,b,na,nb,ne⟩ := clash
-    have unique := ((ReferenceReduction.reducer rs bound can).correct t).unique
-    exact (ne ((unique a na).trans (unique b nb).symm)).elim
-  · exact .inr retry
-
-/-- Additional caller symbols cannot change the unique normal form of a
-concrete request under a range-restricted active table. -/
-theorem exportedCheckedReduce_ambient {ds ns es root n d t rs}
-    (h : TableWire.input ds ns es #[root] = some ⟨d,rs,[t]⟩) (admitted : CheckedReductionWire.admitted rs t n)
-    (bound : ReferenceReduction.Bound rs)
-    (completes : CheckedReduction.run rs (CheckedReductionWire.fuel rs t n) t ≠ none) :
-    ∃ u, CheckedReductionWire.Decodes d (CheckedReductionWire.run ds ns es root n) u ∧
-      ∀ extra : Signature, MaudeOperations.ReductionReply (Rewriting.ruleRoot (SignatureExtension.query extra rs))
-        (SignatureExtension.embed extra t) (SignatureExtension.embed extra u) := by
-  rcases CheckedReductionWire.correct.valid _ _ _ _ _ _ _ _ h with ⟨u,packet,reply⟩ | ⟨_,_,_,stop⟩
-  · exact ⟨u,packet,fun extra => SignatureExtension.reduction extra rs bound t u reply⟩
-  · exact (stop.elim (fun bad => by simp [bad] at admitted) completes).elim
-
-/-! The all-paths reducer `CheckedReductionWire.run` was the export
-`tamarin_checked_reduce`. It is a library procedure now: no caller needs it,
-since a session reduces along one path (`tamarin_theory_reduce` on a table
-the certifier accepted, `tamarin_theory_path_reduce` otherwise). What was stated of
-the export is kept for the procedure. -/
-
-theorem checkedReduce_malformed {ds ns es root n}
-    (malformed : TableWire.input ds ns es #[root] = none) :
-    CheckedReductionWire.run ds ns es root n = #[#[0]] :=
-  CheckedReductionWire.correct.malformed _ _ _ _ _ malformed
-
-/-- A status 1 reply of the all-paths reducer decodes to the normal form of
-the term, in the dictionary of the packet and in every extension of it. The
-only other reply to a decoded packet is the decline `#[#[2]]`. -/
-theorem checkedReduce_sound {ds ns es root n d t rs}
-    (decoded : TableWire.input ds ns es #[root] = some ⟨d,rs,[t]⟩) :
-    GeneralReductionWire.Answer d rs t (CheckedReductionWire.run ds ns es root n) ∨
-      CheckedReductionWire.run ds ns es root n = #[#[2]] := by
-  rcases CheckedReductionWire.correct.valid _ _ _ _ n _ _ _ decoded with ⟨u,packet,reply⟩ | ⟨declined,_⟩
-  · suffices bound : ReferenceReduction.Bound rs from
-      .inl ⟨u,packet,reply,fun extra => SignatureExtension.reduction extra rs bound t u reply⟩
-    obtain ⟨words,_,shape,_⟩ := packet
-    cases defs : CheckedReductionWire.definitions rs with
-    | true => exact ConstantDefinitions.bound (Bool.and_eq_true_iff.mp defs).1
-    | false =>
-      cases proj : CheckedReductionWire.destructors rs with
-      | true =>
-        exact TableDecrease.bound ((DestructorTable.accepts_iff rs).mp (Bool.and_eq_true_iff.mp proj).1).decreasing
-      | false =>
-        cases ok : CheckedReductionWire.admitted rs t n with
-        | true =>
-          have parts : (CheckedReduction.rangeBound rs ∧ TableDecrease.sorted rs) ∧
-              CheckedReduction.affordable rs (CheckedReductionWire.fuel rs t n) 100000 t := by
-            simpa only [CheckedReductionWire.admitted,Bool.and_eq_true] using ok
-          exact (CheckedReduction.rangeBound_iff _).mp parts.1.1
-        | false =>
-          have stop : CheckedReductionWire.run ds ns es root n = #[#[2]] := by
-            simp [CheckedReductionWire.run,decoded,defs,proj,ok]
-          rw [stop] at shape
-          simp at shape
-  · exact .inr declined
-
-/-- On a sorted table of constructor definitions the all-paths reducer never
-declines. -/
-theorem definitionReduce_ambient {ds ns es root n d t rs}
-    (h : TableWire.input ds ns es #[root] = some ⟨d,rs,[t]⟩) (cls : ConstantDefinitions.Presentation rs)
-    (typed : ∀ r ∈ rs, HasSort r.rhs r.lhs.rootSort) :
-    GeneralReductionWire.Answer d rs t (CheckedReductionWire.run ds ns es root n) := by
-  have sorted := (DefinitionCertificate.sorted_iff cls).mpr typed
-  have ok := (ConstantDefinitions.accepts_iff rs).mpr cls
-  rcases CheckedReductionWire.correct.valid _ _ _ _ n _ _ _ h with ⟨u,packet,reply⟩ | ⟨_,reject,_⟩
-  · exact ⟨u,packet,reply,fun extra => SignatureExtension.reduction extra rs (ConstantDefinitions.bound ok) t u reply⟩
-  · simp [CheckedReductionWire.definitions,ok,sorted] at reject
-
-/-- On a sorted table of constructor-pattern projections the all-paths
-reducer never declines, including on kind-level contexts. -/
-theorem destructorReduce_ambient {ds ns es root n d t rs}
-    (h : TableWire.input ds ns es #[root] = some ⟨d,rs,[t]⟩) (cls : DestructorTable.Presentation rs)
-    (typed : ∀ r ∈ rs, HasSort r.rhs r.lhs.rootSort) :
-    GeneralReductionWire.Answer d rs t (CheckedReductionWire.run ds ns es root n) := by
-  have sorted := cls.sorted_iff.mpr typed
-  rcases CheckedReductionWire.correct.valid _ _ _ _ n _ _ _ h with ⟨u,packet,reply⟩ | ⟨_,_,reject,_⟩
-  · exact ⟨u,packet,reply,fun extra => SignatureExtension.reduction extra rs (TableDecrease.bound cls.decreasing) t u reply⟩
-  · simp [CheckedReductionWire.destructors,(DestructorTable.accepts_iff rs).mpr cls,sorted] at reject
 
 /-! `tamarin_checked_variants` is a proposer: the Rust backend uses its family
 only after `tamarin_theory_variant_check` accepted it. What was promised of

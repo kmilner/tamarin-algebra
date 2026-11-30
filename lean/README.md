@@ -512,8 +512,8 @@ What the tightening gave up, relative to the previous contract:
   proved irreducible and sort preserving but not unique, so the Rust backend counts every such
   reduction as assumed (it counted those the all-paths check settled as proved), and a raw
   session, which follows no path, reports the uncertified table. Proofs are unaffected: same
-  verdicts and step counts. The procedure `CheckedReductionWire.run` and what was proved of it
-  (its two floors included) stay in the library and in `TamarinProposers.lean`.
+  verdicts and step counts. The procedure `CheckedReductionWire.run` and its specification stay
+  in the library; no theorem of either proof root mentions it.
 - `general_variants` is a proposer. Measured on the whole corpus, all 10,282 families of
   variants reached the prover through a Rust proposer and the checker and none through this
   export. The caller loses its two statements (`exportedGeneralVariants_malformed`, `_sound`):
@@ -806,8 +806,9 @@ Tamarin’s proof search even when two answer sets cover the same solutions.
 | Reduction | On a table the certifier accepted, `tamarin_theory_reduce` returns the unique normal form. On any other table, protocol sessions take the irreducible reduct of `tamarin_theory_path_reduce` and count it as assumed; raw sessions report the uncertified table. A finite stage suffices on every range-restricted, sort-preserving canonical table, including proper AC subproducts. | The packet must decode and the final numeric budget must cover the rewrite height. [Export and driver proofs](TamarinCI.lean) |
 | Variants | `tamarin_theory_maude_variants` lists Maude's family first; it is used without a check on native (on an uncertified table that rests on the author's premise that the equations are convergent, `CanonicalPresentation` in the statement), and on proved-only on a certified table. Otherwise a Rust solver or a Lean proposer lists a family (see the proposer exports above), and the family is used only after `tamarin_theory_variant_check` accepted it; a rejected or undecided family fails the session. Each accepted substitution reconstructs unique values even without assuming confluence. | The stages and bindings must fit the interface. Raw library sessions still offer certificate-only admission. [Export and driver proofs](TamarinCI.lean) · [Replay](Tamarin/GeneralVariants.lean) |
 
-The all-paths reference reducer (`GeneralReductionWire.run`, a library procedure and no longer
-an export) has its progress specified in terms of the rewrite relation. Once the
+The all-paths reference reducer (`GeneralReductionWire.run`, a library procedure that no export
+runs and no theorem of either proof root mentions; a regression test compares it with the
+certified reducer) has its progress specified in terms of the rewrite relation. Once the
 stage covers every path from this input and all reachable normal endpoints preserve its
 sorts, it must return the unique normal form or report a conflict between inequivalent
 normal forms. This obligation applies even when other terms in the module have divergent
