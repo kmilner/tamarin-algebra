@@ -160,12 +160,27 @@ def mtF {α : Type} (c : MC) : Nat → D y → D y → Sb y → (Sb y → Option
         else none
       | _ => none
 
-/-- `mtList` with `mtF`. -/
+/-- `mtList` with `mtF`, a variable or an atom matched in place: its match is
+`mtF`'s without the continuation built for the rest of the list. -/
 def mtListF {α : Type} (c : MC) : Nat → List (D y) → List (D y) → Sb y → (Sb y → Option α) → Option α
   | 0, _, _, _, _ => none
   | n + 1, ps, ts, σ, k =>
     match ps, ts with
     | [], [] => k σ
+    | .var i :: qs, t :: ts =>
+      match n with
+      | 0 => none
+      | _ + 1 =>
+        match σ.getD i none with
+        | some b => if beqD b t then mtListF c n qs ts σ k else none
+        | none => if fits c i t then mtListF c n qs ts (σ.set! i (some t)) k else none
+    | .atom a :: qs, t :: ts =>
+      match n with
+      | 0 => none
+      | _ + 1 =>
+        match t with
+        | .atom b => if a == b then mtListF c n qs ts σ k else none
+        | _ => none
     | q :: qs, t :: ts => mtF c n q t σ fun σ => mtListF c n qs ts σ k
     | _, _ => none
 
@@ -233,6 +248,39 @@ def chooseRunF {α : Type} (c : MC) : Nat → Nat → Nat → Nat → Bool → L
       here <|> chooseRunF c n f x m last more rs takenR leftR (j + 1) σ ext k
 end
 
+/-- One step of `mtList` on two nonempty lists. -/
+theorem mtList_cons {α : Type} (c : MC) (n : Nat) (q : D y) (qs : List (D y)) (t : D y) (ts : List (D y))
+    (σ : Sb y) (k : Sb y → Option α) :
+    mtList c (n + 1) (q :: qs) (t :: ts) σ k = mt c n q t σ (fun σ => mtList c n qs ts σ k) := rfl
+
+/-- One step of `mt` on a variable. -/
+theorem mt_var {α : Type} (c : MC) (n i : Nat) (t : D y) (σ : Sb y) (k : Sb y → Option α) :
+    mt c (n + 1) (.var i) t σ k = match σ.getD i none with
+      | some b => if Dag.beq b t then k σ else none
+      | none => if fits c i t then k (σ.set! i (some t)) else none := rfl
+
+/-- One step of `mt` on an atom. -/
+theorem mt_atom {α : Type} (c : MC) (n : Nat) (a : Nat) (t : D y) (σ : Sb y) (k : Sb y → Option α) :
+    mt c (n + 1) (.atom a) t σ k = match t with
+      | .atom b => if a == b then k σ else none
+      | _ => none := by
+  cases t <;> rfl
+
+/-- One step of `mtListF` at a variable. -/
+theorem mtListF_var {α : Type} (c : MC) (n i : Nat) (qs : List (D y)) (t : D y) (ts : List (D y))
+    (σ : Sb y) (k : Sb y → Option α) :
+    mtListF c (n + 1 + 1) (.var i :: qs) (t :: ts) σ k = match σ.getD i none with
+      | some b => if beqD b t then mtListF c (n + 1) qs ts σ k else none
+      | none => if fits c i t then mtListF c (n + 1) qs ts (σ.set! i (some t)) k else none := rfl
+
+/-- One step of `mtListF` at an atom. -/
+theorem mtListF_atom {α : Type} (c : MC) (n a : Nat) (qs : List (D y)) (t : D y) (ts : List (D y))
+    (σ : Sb y) (k : Sb y → Option α) :
+    mtListF c (n + 1 + 1) (.atom a :: qs) (t :: ts) σ k = match t with
+      | .atom b => if a == b then mtListF c (n + 1) qs ts σ k else none
+      | _ => none := by
+  cases t <;> rfl
+
 /-- The copies of the matcher are the matcher, at every fuel. -/
 theorem matchF_eq : ∀ (n : Nat),
     (∀ {α : Type} (c : MC) (pt t : D y) (σ : Sb y) (k : Sb y → Option α), mtF c n pt t σ k = mt c n pt t σ k) ∧
@@ -258,7 +306,19 @@ theorem matchF_eq : ∀ (n : Nat),
       fun c f q rest before prev ss σ ext k => ?_, fun c f vars ss σ ext k => ?_,
       fun c f x m last more rs taken left j σ ext k => ?_⟩
     · simp only [mtF, mt, beqD_eq, h1, h2, h3] <;> rfl
-    · simp only [mtListF, mtList, h1, h2] <;> rfl
+    · match ps, ts with
+      | [], [] => simp only [mtListF, mtList]
+      | [], _ :: _ | _ :: _, [] => simp only [mtListF, mtList]
+      | .var i :: qs, t :: ts =>
+        cases n with
+        | zero => simp only [mtListF, mtList, mt]
+        | succ m => rw [mtListF_var, mtList_cons, mt_var]; simp only [h2, beqD_eq]
+      | .atom a :: qs, t :: ts =>
+        cases n with
+        | zero => simp only [mtListF, mtList, mt]
+        | succ m => rw [mtListF_atom, mtList_cons, mt_atom]; simp only [h2]
+      | .free _ _ :: qs, t :: ts | .comm _ _ _ :: qs, t :: ts | .ac _ _ :: qs, t :: ts =>
+        simp only [mtListF, mtList, h1, h2]
     · simp only [macF, mac, removeAllF_eq, h4, h5] <;> rfl
     · simp only [tryEachF, tryEach, beqD_eq, h1, h3, h4] <;> rfl
     · simp only [distributeF, distribute, runsOfF_eq, h6, List.reverse_nil] <;> rfl
