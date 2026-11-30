@@ -150,6 +150,50 @@ theorem unifyFreeF_eq (r : Ranks (Sig y)) (k : Nat) (sorts : List SortId) (eqs :
     unifyFreeF r k sorts eqs = unifyFree r k sorts eqs := by
   simp only [unifyFreeF, unifyFree, MaudeUnify.runS_eq] <;> rfl
 
+/-- `Tuple.embed` with the items read by index (`mapIdx`) and the least sorts
+from the slots and their sorts without pairing them (`zipWith`). -/
+def Tuple.embedF (em : Embedding) (ct : Tuple y) : Tuple y :=
+  let n := ct.sorts.size
+  let posOf := fun (j : Nat) => em.posOf.getD j 0
+  { items := em.slots.mapIdx fun p j => match j with
+      | some j => ct.items.getD j (.var 0)
+      | none => .var (n + p),
+    ms := Array.zipWith (fun j srt => match j with
+      | some j => ct.ms.getD j .kind
+      | none => MS.ofSort srt) em.slots em.sorts,
+    keys := em.slots.map fun j => match j with
+      | some j => ct.keys.getD j 0
+      | none => 0,
+    sorts := ct.sorts ++ em.sorts,
+    msgOk := ct.msgOk && em.outOk,
+    keyed := ct.keyed.map fun (j, k) => (posOf j, k),
+    linMsg := ct.linMsg.map posOf ++ em.linMsg,
+    linSorted := ct.linSorted.map (fun (j, s) => (posOf j, s)) ++ em.linSorted,
+    vars := ct.vars.map fun (j, v) => (posOf j, v),
+    rest := ct.rest.map posOf }
+
+omit [Interrupt] in
+theorem Tuple.embedF_eq (em : Embedding) (ct : Tuple y) : Tuple.embedF em ct = Tuple.embed em ct := by
+  have hi : ∀ (n : Nat), (em.slots.mapIdx fun p j => match j with
+      | some j => ct.items.getD j (.var 0)
+      | none => (.var (n + p) : D y)) = em.slots.zipIdx.map fun (j, p) => match j with
+      | some j => ct.items.getD j (.var 0)
+      | none => .var (n + p) := by
+    intro n
+    apply Array.ext
+    · simp
+    · intro i h1 h2
+      simp only [Array.getElem_mapIdx, Array.getElem_map, Array.getElem_zipIdx, Nat.zero_add]
+  have hm : Array.zipWith (fun j srt => match j with
+      | some j => ct.ms.getD j .kind
+      | none => MS.ofSort srt) em.slots em.sorts = (em.slots.zip em.sorts).map fun (j, srt) => match j with
+      | some j => ct.ms.getD j .kind
+      | none => MS.ofSort srt := by
+    rw [Array.zip, Array.map_zipWith]
+  unfold Tuple.embedF Tuple.embed
+  simp only [hi, hm]
+  rfl
+
 /-- `canonical` with `narrowNameF`. -/
 def canonicalF (th : Theory y) (fuel : Nat) (e : Eqn y) (node' : D y) (ranks : Array Nat)
     (csorts : Array SortId) (memo : Std.HashMap (RKey y) Bool) :
@@ -183,7 +227,7 @@ theorem canonicalF_eq (th : Theory y) (fuel : Nat) (e : Eqn y) (node' : D y) (ra
   simp only [canonicalF, canonical, narrowNameF_eq, reducibleMemoF_eq, hn, unifyFreeF_eq]
   rfl
 
-/-- `offerAt` with `canonicalF` and `offerF`. -/
+/-- `offerAt` with `canonicalF`, `offerF` and `Tuple.embedF`. -/
 def offerAtF (th : Theory y) (fuel : Nat) (site : Site y) (e : Eqn y) (st : Step y) : Option (Step y) :=
   let ne := e.sorts.size
   let key : CKey y := { eq := e.idx, node := site.node, ranks := site.ranks, sorts := site.csorts,
@@ -198,13 +242,13 @@ def offerAtF (th : Theory y) (fuel : Nat) (site : Site y) (e : Eqn y) (st : Step
       Interrupt.guard filter fun _ =>
       if a.dropped then filter
       else offerF th filter
-        { ans := a, cs := site.cs, ne, path := site.path, rhs := e.rhs, tup := Tuple.embed site.em a.tup })
+        { ans := a, cs := site.cs, ne, path := site.path, rhs := e.rhs, tup := Tuple.embedF site.em a.tup })
       st.filter
     { cache, filter }
 
 theorem offerAtF_eq (th : Theory y) (fuel : Nat) (site : Site y) (e : Eqn y) (st : Step y) :
     offerAtF th fuel site e st = offerAt th fuel site e st := by
-  simp only [offerAtF, offerAt, canonicalF_eq, offerF_eq]
+  simp only [offerAtF, offerAt, canonicalF_eq, offerF_eq, Tuple.embedF_eq]
   rfl
 
 /-- `collect` with `offerAtF`. -/
