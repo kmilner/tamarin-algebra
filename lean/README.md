@@ -481,7 +481,8 @@ the private lemma `theoryMaudeVariants_quiet`.
   the private lemma `maudeUnify_quiet` of `TamarinCI.lean` is re-proved from the equation, or a
   `@[csimp]` equation `@f = @fFast` for one reference function `f`, which changes compiled code
   only and needs no other change. [`MaudeUnifyFast`](Tamarin/MaudeUnifyFast.lean) is an example
-  of the first kind.
+  of the first kind, [`MaudeVariantsFast`](Tamarin/MaudeVariantsFast.lean) (`run_eq_runFast`) of the
+  second.
 - **Keep** every theorem of `TamarinCI.lean` stated as it is; only proofs may change.
 - **The gate** is, from `lean/`: `lake build TamarinCI TamarinRuntime TamarinProposers`;
   `lake env lean --run Tests/ExportAudit.lean --sources . --unpinned TamarinProposers`;
