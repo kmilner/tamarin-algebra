@@ -1,4 +1,5 @@
 import Tamarin.MaudeUnifyAlgorithm
+import Tamarin.MaudeUnifyBasisFast
 
 /-!
 # Maude's Diophantine basis over the coefficients that are not zero
@@ -369,6 +370,10 @@ def basisS [Interrupt] (cols : Vector (Vector Int m) n) (upper : Vector (Option 
 theorem basisS_eq : @basisS = @basis := by
   funext n m i cols upper fuel
   rw [basisS, basis, searchS_eq]
+
+/-- The compiled code runs `basisF` (`Tamarin.MaudeUnifyBasisFast`). -/
+@[csimp] theorem basisS_eq_basisF : @basisS = @basisF := by
+  rw [basisS_eq, basisF_eq]
 
 end Tamarin.MaudeUnify.Dioph
 
