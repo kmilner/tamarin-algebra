@@ -64,17 +64,6 @@ theorem testBit_maskOf (k : Nat) (f : Fin k → Bool) (i : Nat) :
     intro j e
     exact absurd (e ▸ j.isLt) h
 
-/-- `maskOf` with the powers of two read from a table. -/
-def maskWith (k : Nat) (bits : Vector Nat k) (f : Fin k → Bool) : Nat :=
-  Fin.foldl k (fun acc j => if f j then acc ||| bits[j] else acc) 0
-
-theorem maskWith_eq (k : Nat) (bits : Vector Nat k) (hb : ∀ j : Fin k, bits[j] = 2 ^ j.val) (f : Fin k → Bool) :
-    maskWith k bits f = maskOf k f := by
-  unfold maskWith maskOf
-  congr
-  funext acc j
-  rw [hb]
-
 theorem ne_zero_iff_testBit (u : Nat) : u ≠ 0 ↔ ∃ i, u.testBit i = true := by
   constructor
   · exact Nat.exists_testBit_of_ne_zero
@@ -131,20 +120,209 @@ structure Tab (cols : Vector (Vector Int m) n) where
   eqs : List (Fin m)
   eqs_eq : eqs = List.finRange m
 
+/-! ### Building the tables -/
+
+/-- `2 ^ k` by additions. -/
+def pow2 : Nat → Nat
+  | 0 => 1
+  | k + 1 => let p := pow2 k; p + p
+
+theorem pow2_eq : ∀ k, pow2 k = 2 ^ k
+  | 0 => rfl
+  | k + 1 => by rw [pow2, pow2_eq k, Nat.pow_succ]; omega
+
+/-- `colEntries` by a loop that reads the column once. -/
+def colEntriesFast (cols : Vector (Vector Int m) n) (i : Fin n) : List (Fin m × Int) :=
+  let col := cols[i]
+  Fin.foldr m (fun r acc => let c := col[r]; if c = 0 then acc else (r, c) :: acc) []
+
+theorem colEntriesFast_eq (cols : Vector (Vector Int m) n) (i : Fin n) :
+    colEntriesFast cols i = colEntries cols i := by
+  unfold colEntriesFast colEntries
+  rw [Fin.foldr_eq_finRange_foldr]
+  generalize List.finRange m = l
+  induction l with
+  | nil => rfl
+  | cons r l ih =>
+    rw [List.foldr_cons, ih, List.filterMap_cons]
+    by_cases z : cols[i][r] = 0
+    · simp only [z, ↓reduceIte]
+    · simp only [z, ↓reduceIte]
+
+/-- Set bit `b` in the positive or the negative mask of the equation of each
+entry of a column, by the sign of the entry. -/
+def addEntries (b : Nat) : List (Fin m × Int) → Vector Nat m → Vector Nat m → Vector Nat m × Vector Nat m
+  | [], P, N => (P, N)
+  | (r, c) :: rest, P, N =>
+    if 0 < c then addEntries b rest (P.set r (P[r] ||| b)) N
+    else addEntries b rest P (N.set r (N[r] ||| b))
+
+theorem set_or_testBit (P : Vector Nat m) (r' r : Fin m) (b i : Nat) :
+    (P.set r' (P[r'] ||| b))[r].testBit i = (P[r].testBit i || (decide (r' = r) && b.testBit i)) := by
+  by_cases e : r' = r
+  · subst e; simp [Nat.testBit_or]
+  · have : r'.val ≠ r.val := fun h => e (Fin.ext h)
+    simp [this, e]
+
+theorem fin_beq (a b : Fin m) : (a == b) = decide (a = b) := by
+  by_cases e : a = b <;> simp [e]
+
+theorem addEntries_bits (b : Nat) (r : Fin m) (i : Nat) :
+    ∀ (l : List (Fin m × Int)) (P N : Vector Nat m),
+      (addEntries b l P N).1[r].testBit i =
+          (P[r].testBit i || (b.testBit i && l.any fun e => e.1 == r && decide (0 < e.2))) ∧
+        (addEntries b l P N).2[r].testBit i =
+          (N[r].testBit i || (b.testBit i && l.any fun e => e.1 == r && decide (¬ 0 < e.2)))
+  | [], P, N => by simp [addEntries]
+  | (r', c) :: rest, P, N => by
+    rw [addEntries]
+    split
+    · next pos =>
+      obtain ⟨h1, h2⟩ := addEntries_bits b r i rest (P.set r' (P[r'] ||| b)) N
+      rw [h1, h2, set_or_testBit, List.any_cons, List.any_cons, fin_beq]
+      simp only [decide_eq_true pos, decide_not, Bool.not_true, Bool.and_false, Bool.false_or, Bool.and_true]
+      refine ⟨?_, by first | rfl | trivial⟩
+      generalize P[r].testBit i = x
+      generalize b.testBit i = y
+      generalize decide (r' = r) = z
+      generalize (rest.any fun e => e.1 == r && decide (0 < e.2)) = w
+      cases x <;> cases y <;> cases z <;> cases w <;> rfl
+    · next npos =>
+      obtain ⟨h1, h2⟩ := addEntries_bits b r i rest P (N.set r' (N[r'] ||| b))
+      rw [h1, h2, set_or_testBit, List.any_cons, List.any_cons, fin_beq]
+      simp only [decide_eq_false npos, decide_not, Bool.not_false, Bool.and_false, Bool.false_or, Bool.and_true]
+      refine ⟨by first | rfl | trivial, ?_⟩
+      generalize N[r].testBit i = x
+      generalize b.testBit i = y
+      generalize decide (r' = r) = z
+      generalize (rest.any fun e => e.1 == r && !decide (0 < e.2)) = w
+      cases x <;> cases y <;> cases z <;> cases w <;> rfl
+
+theorem mem_colEntries (cols : Vector (Vector Int m) n) (j : Fin n) (r : Fin m) (c : Int) :
+    (r, c) ∈ colEntries cols j ↔ c = cols[j][r] ∧ c ≠ 0 := by
+  rw [colEntries, List.mem_filterMap]
+  constructor
+  · rintro ⟨r', -, h⟩
+    split at h
+    · cases h
+    · next ne =>
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨rfl, ne⟩
+  · rintro ⟨rfl, ne⟩
+    exact ⟨r, List.mem_finRange r, by rw [ite_eq_right ne]⟩
+
+theorem any_colEntries (cols : Vector (Vector Int m) n) (j : Fin n) (r : Fin m) (p : Int → Bool) (p0 : p 0 = false) :
+    ((colEntries cols j).any fun e => e.1 == r && p e.2) = p cols[j][r] := by
+  apply Bool.eq_iff_iff.mpr
+  rw [List.any_eq_true]
+  constructor
+  · rintro ⟨⟨r', c⟩, mem, h⟩
+    rw [Bool.and_eq_true, fin_beq, decide_eq_true_eq] at h
+    obtain ⟨rfl, h⟩ := h
+    rw [(mem_colEntries cols j r' c).mp mem |>.1] at h
+    exact h
+  · intro h
+    have ne : cols[j][r] ≠ 0 := fun z => by rw [z, p0] at h; cases h
+    refine ⟨(r, cols[j][r]), (mem_colEntries cols j r _).mpr ⟨rfl, ne⟩, ?_⟩
+    simp only [Bool.and_eq_true, fin_beq, decide_true, true_and]
+    exact h
+
+/-- The masks of all equations, from the entries of the columns in the list. -/
+def tabMasks (bits : Vector Nat n) (colz : Vector (List (Fin m × Int)) n) :
+    List (Fin n) → Vector Nat m → Vector Nat m → Vector Nat m × Vector Nat m
+  | [], P, N => (P, N)
+  | j :: js, P, N =>
+    let pn := addEntries bits[j] colz[j] P N
+    tabMasks bits colz js pn.1 pn.2
+
+theorem tabMasks_bits (cols : Vector (Vector Int m) n) (bits : Vector Nat n)
+    (colz : Vector (List (Fin m × Int)) n) (hc : ∀ j : Fin n, colz[j] = colEntries cols j) (r : Fin m) (i : Nat) :
+    ∀ (l : List (Fin n)) (P N : Vector Nat m),
+      (tabMasks bits colz l P N).1[r].testBit i =
+          (P[r].testBit i || l.any fun j => bits[j].testBit i && decide (0 < cols[j][r])) ∧
+        (tabMasks bits colz l P N).2[r].testBit i =
+          (N[r].testBit i || l.any fun j => bits[j].testBit i && decide (cols[j][r] < 0))
+  | [], P, N => by simp [tabMasks]
+  | j :: js, P, N => by
+    have anyP := any_colEntries cols j r (fun c => decide (0 < c)) rfl
+    have anyN := any_colEntries cols j r (fun c => decide (¬ 0 < c) && c != 0) rfl
+    have sign : (decide (¬ 0 < cols[j][r]) && cols[j][r] != 0) = decide (cols[j][r] < 0) := by
+      apply Bool.eq_iff_iff.mpr
+      simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq]
+      omega
+    have anyN' : (colz[j].any fun e => e.1 == r && decide (¬ 0 < e.2)) = decide (cols[j][r] < 0) := by
+      rw [hc, ← sign, ← anyN]
+      apply Bool.eq_iff_iff.mpr
+      simp only [List.any_eq_true]
+      constructor <;> rintro ⟨⟨r', c⟩, he, h⟩ <;> refine ⟨(r', c), he, ?_⟩ <;>
+        have nz := ((mem_colEntries cols j r' c).mp he).2 <;> simp_all
+    obtain ⟨e1, e2⟩ := addEntries_bits bits[j] r i colz[j] P N
+    obtain ⟨t1, t2⟩ := tabMasks_bits cols bits colz hc r i js (addEntries bits[j] colz[j] P N).1
+      (addEntries bits[j] colz[j] P N).2
+    rw [tabMasks, t1, t2, e1, e2, hc j, anyP, ← hc j, anyN', List.any_cons, List.any_cons]
+    constructor <;> simp only [Bool.or_assoc]
+
+theorem tabMasks_eq (cols : Vector (Vector Int m) n) (bits : Vector Nat n) (hb : ∀ j : Fin n, bits[j] = 2 ^ j.val)
+    (colz : Vector (List (Fin m × Int)) n) (hc : ∀ j : Fin n, colz[j] = colEntries cols j) (r : Fin m) :
+    (tabMasks bits colz (List.finRange n) (Vector.replicate m 0) (Vector.replicate m 0)).1[r] = posMask cols r ∧
+      (tabMasks bits colz (List.finRange n) (Vector.replicate m 0) (Vector.replicate m 0)).2[r] = negMask cols r := by
+  have key : ∀ (f : Fin n → Bool) (i : Nat),
+      ((List.finRange n).any fun j => bits[j].testBit i && f j) = (if h : i < n then f ⟨i, h⟩ else false) := by
+    intro f i
+    split
+    · next h =>
+      apply Bool.eq_iff_iff.mpr
+      simp only [hb, Nat.testBit_two_pow, List.any_eq_true, List.mem_finRange, true_and, Bool.and_eq_true,
+        decide_eq_true_eq]
+      exact ⟨fun ⟨j, e, p⟩ => by subst e; exact p, fun p => ⟨⟨i, h⟩, rfl, p⟩⟩
+    · next h =>
+      apply Bool.eq_false_iff.mpr
+      simp only [hb, Nat.testBit_two_pow, ne_eq, List.any_eq_true, List.mem_finRange, true_and,
+        Bool.and_eq_true, decide_eq_true_eq, not_exists, not_and]
+      intro j e
+      exact absurd (e ▸ j.isLt) h
+  constructor
+  · apply Nat.eq_of_testBit_eq
+    intro i
+    have z : (Vector.replicate m (0 : Nat))[r].testBit i = false := by simp
+    rw [(tabMasks_bits cols bits colz hc r i _ _ _).1, posMask, testBit_maskOf, z,
+      Bool.false_or, key (fun j => decide (0 < cols[j][r]))]
+  · apply Nat.eq_of_testBit_eq
+    intro i
+    have z : (Vector.replicate m (0 : Nat))[r].testBit i = false := by simp
+    rw [(tabMasks_bits cols bits colz hc r i _ _ _).2, negMask, testBit_maskOf, z,
+      Bool.false_or, key (fun j => decide (cols[j][r] < 0))]
+
+theorem bits_spec (n : Nat) (j : Fin n) : (Vector.ofFn fun j : Fin n => pow2 j.val)[j] = 2 ^ j.val := by
+  simp [pow2_eq]
+
+theorem colz_spec (cols : Vector (Vector Int m) n) (i : Fin n) :
+    (Vector.ofFn (colEntriesFast cols))[i] = colEntries cols i := by
+  simp [colEntriesFast_eq]
+
 /-- The tables of a system. -/
 def Tab.of (cols : Vector (Vector Int m) n) : Tab cols :=
-  let bits : Vector Nat n := Vector.ofFn fun j => 2 ^ j.val
-  have hb : ∀ j : Fin n, bits[j] = 2 ^ j.val := fun j => by simp [bits]
-  ⟨bits, hb,
-    Vector.ofFn fun r => maskWith n bits fun j => decide (0 < cols[j][r]),
-    fun r => by simp [maskWith_eq n bits hb, posMask],
-    Vector.ofFn fun r => maskWith n bits fun j => decide (cols[j][r] < 0),
-    fun r => by simp [maskWith_eq n bits hb, negMask],
-    Vector.ofFn (colEntries cols), fun i => by simp, 2 ^ n - 1, rfl, List.finRange n, rfl, List.finRange m, rfl⟩
+  let bits : Vector Nat n := Vector.ofFn fun j => pow2 j.val
+  let colz : Vector (List (Fin m × Int)) n := Vector.ofFn (colEntriesFast cols)
+  let pn := tabMasks bits colz (List.finRange n) (Vector.replicate m 0) (Vector.replicate m 0)
+  ⟨bits, bits_spec n, pn.1, fun r => (tabMasks_eq cols bits (bits_spec n) colz (colz_spec cols) r).1,
+    pn.2, fun r => (tabMasks_eq cols bits (bits_spec n) colz (colz_spec cols) r).2,
+    colz, colz_spec cols, 2 ^ n - 1, rfl, List.finRange n, rfl, List.finRange m, rfl⟩
+
+theorem pow_and_pred (k : Nat) : 2 ^ k &&& (2 ^ k - 1) = 0 := by
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [Nat.testBit_and, Nat.testBit_two_pow, Nat.testBit_two_pow_sub_one, Nat.zero_testBit]
+  by_cases e : k = i
+  · subst e; simp
+  · simp [e]
 
 /-- The coordinate whose bit is the only one of a mask, if it is one of the
-`n` coordinates. -/
+`n` coordinates. A mask that is zero or has a bit below its lowest is
+rejected before its logarithm is taken. -/
 @[inline] def singleAt {cols : Vector (Vector Int m) n} (T : Tab cols) (u : Nat) : Option (Fin n) :=
+  if u == 0 || (u &&& (u - 1)) != 0 then none else
   let k := u.log2
   if h : k < n then (if u == T.bits[k] then some ⟨k, h⟩ else none) else none
 
@@ -152,15 +330,24 @@ theorem singleAt_eq {cols : Vector (Vector Int m) n} (T : Tab cols) (u : Nat) :
     singleAt T u = if h : u = 2 ^ u.log2 ∧ u.log2 < n then some ⟨u.log2, h.2⟩ else none := by
   unfold singleAt
   dsimp only
-  by_cases lt : u.log2 < n
-  · rw [dite_eq_left lt]
-    have hb := T.bits_eq ⟨u.log2, lt⟩
-    simp only [Fin.getElem_fin] at hb
-    rw [hb]
-    by_cases e : u = 2 ^ u.log2
-    · rw [dite_eq_left ⟨e, lt⟩, ite_eq_left (beq_iff_eq.mpr e)]
-    · rw [dite_eq_right (fun h => e h.1), ite_eq_right (fun h => e (beq_iff_eq.mp h))]
-  · rw [dite_eq_right lt, dite_eq_right (fun h => lt h.2)]
+  split
+  · next g =>
+    rw [dite_eq_right]
+    rintro ⟨e, -⟩
+    rw [Bool.or_eq_true, beq_iff_eq, bne_iff_ne] at g
+    rw [e] at g
+    rcases g with g | g
+    · exact absurd g (Nat.ne_of_gt (Nat.two_pow_pos _))
+    · exact g (pow_and_pred _)
+  · by_cases lt : u.log2 < n
+    · rw [dite_eq_left lt]
+      have hb := T.bits_eq ⟨u.log2, lt⟩
+      simp only [Fin.getElem_fin] at hb
+      rw [hb]
+      by_cases e : u = 2 ^ u.log2
+      · rw [dite_eq_left ⟨e, lt⟩, ite_eq_left (beq_iff_eq.mpr e)]
+      · rw [dite_eq_right (fun h => e h.1), ite_eq_right (fun h => e (beq_iff_eq.mp h))]
+    · rw [dite_eq_right lt, dite_eq_right (fun h => lt h.2)]
 
 /-! ### States -/
 
