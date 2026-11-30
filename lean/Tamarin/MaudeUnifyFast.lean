@@ -62,25 +62,42 @@ variables `vs` in order. -/
 def armFast (vs : List Variable) (base : Nat) (ans : Answer d.sig) : Option (List (Array UInt64)) := do
   return #[] :: (← vs.zipIdx.mapM (rowFast base ans))
 
-/-- The slots whose names `ranksFast` keeps in a table. -/
+/-- The slots after the query's variables whose names `ranksFast` keeps in
+`laterNames`. -/
 def nameTable : Nat := 1024
 
-/-- `ranks`, with the names of the first slots computed once. A slot after
-the query's variables is named by a number above every word, which takes an
-allocation each time it is computed. -/
+/-- The names `ranks` gives the slots below `nameTable` that come after the
+query's variables: slot `j` is named `UInt64.size + j`, whatever the query.
+A constant, so it is built once per process and not on every call. -/
+def laterNames : Array Nat := Array.ofFn (n := nameTable) fun j => UInt64.size + j.val
+
+/-- `ranks`, with the names of the query's variables computed once per call
+and those of the later slots below `nameTable` read from `laterNames`. Such a
+name is a number above every word, which takes an allocation each time it is
+computed; tabling it per call allocated `nameTable` of them on every call, of
+which a unification of the prover reads a few. -/
 def ranksFast (w : Array (Array UInt64)) (vs : List Variable) : Ranks d.sig :=
   let r := ranks (d := d) w vs
-  let table : Array Nat := Array.ofFn (n := vs.length + nameTable) fun j => r.name j.val
-  { r with name := fun j => if h : j < table.size then table[j] else r.name j }
+  let table : Array Nat := Array.ofFn (n := vs.length) fun j => r.name j.val
+  { r with name := fun j =>
+      if h : j < table.size then table[j]
+      else if h' : j < laterNames.size then laterNames[j] else r.name j }
 
 theorem ranksFast_eq (w : Array (Array UInt64)) (vs : List Variable) :
     ranksFast (d := d) w vs = ranks w vs := by
-  have names : (fun j => if h : j < (Array.ofFn (n := vs.length + nameTable)
+  have names : (fun j => if h : j < (Array.ofFn (n := vs.length)
       fun j => (ranks (d := d) w vs).name j.val).size then
-        (Array.ofFn (n := vs.length + nameTable) fun j => (ranks (d := d) w vs).name j.val)[j]
+        (Array.ofFn (n := vs.length) fun j => (ranks (d := d) w vs).name j.val)[j]
+      else if h' : j < laterNames.size then laterNames[j]
       else (ranks (d := d) w vs).name j) = (ranks (d := d) w vs).name := by
     funext j
-    split <;> simp
+    split
+    · simp
+    · split
+      · rename_i out _
+        have none : vs[j]? = none := List.getElem?_eq_none (by simpa using out)
+        simp [laterNames, ranks, none]
+      · rfl
   unfold ranksFast
   simp only [names]
 
