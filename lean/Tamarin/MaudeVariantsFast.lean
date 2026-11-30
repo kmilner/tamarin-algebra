@@ -1,5 +1,6 @@
 import Tamarin.TheoryMaudeVariants
 import Tamarin.MaudeVariantsFastNarrow
+import Tamarin.MaudeUnifySparse
 
 /-!
 # The Maude-order variant generator, compiled faster
@@ -135,6 +136,20 @@ theorem narrowNameF_eq : @narrowNameF = @narrowName := rfl
 section
 variable [Interrupt]
 
+/-- `unifyFree` with the sparse run `MaudeUnify.runS`. -/
+def unifyFreeF (r : Ranks (Sig y)) (k : Nat) (sorts : List SortId)
+    (eqs : List (D y × D y)) : Res (List (Answer (Sig y) × Array Nat)) :=
+  match solveAll r k (MaudeUnify.start sorts) eqs with
+  | .gaveUp => .gaveUp
+  | .fail => .ok []
+  | .ok st =>
+    (MaudeUnify.runS r k st).bind (Res.concatMap fun st =>
+      (finishFree r k sorts.length st).map fun a => a.toList)
+
+theorem unifyFreeF_eq (r : Ranks (Sig y)) (k : Nat) (sorts : List SortId) (eqs : List (D y × D y)) :
+    unifyFreeF r k sorts eqs = unifyFree r k sorts eqs := by
+  simp only [unifyFreeF, unifyFree, MaudeUnify.runS_eq] <;> rfl
+
 /-- `canonical` with `narrowNameF`. -/
 def canonicalF (th : Theory y) (fuel : Nat) (e : Eqn y) (node' : D y) (ranks : Array Nat)
     (csorts : Array SortId) (memo : Std.HashMap (RKey y) Bool) :
@@ -142,7 +157,7 @@ def canonicalF (th : Theory y) (fuel : Nat) (e : Eqn y) (node' : D y) (ranks : A
   let ne := e.sorts.size
   let m := csorts.size
   let r1 : Ranks (Sig y) := th.rt.ranks (narrowNameF e.names ranks ne m)
-  match unifyFree r1 fuel (e.sorts.toList ++ csorts.toList) [(e.lhs, node')] with
+  match unifyFreeF r1 fuel (e.sorts.toList ++ csorts.toList) [(e.lhs, node')] with
   | .gaveUp => none
   | .fail => some (#[], memo)
   | .ok answers =>
@@ -165,7 +180,7 @@ theorem canonicalF_eq (th : Theory y) (fuel : Nat) (e : Eqn y) (node' : D y) (ra
     (csorts : Array SortId) (memo : Std.HashMap (RKey y) Bool) :
     canonicalF th fuel e node' ranks csorts memo = canonical th fuel e node' ranks csorts memo := by
   have hn : ∀ r so, normF (y := y) r so = norm r so := fun r so => funext (normF_eq r so)
-  simp only [canonicalF, canonical, narrowNameF_eq, reducibleMemoF_eq, hn]
+  simp only [canonicalF, canonical, narrowNameF_eq, reducibleMemoF_eq, hn, unifyFreeF_eq]
   rfl
 
 /-- `offerAt` with `canonicalF` and `offerF`. -/
