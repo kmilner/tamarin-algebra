@@ -69,14 +69,31 @@ private theorem sameIfNormal (bound : ReferenceReduction.Bound rs) (fuel : Nat) 
     exact List.eq_nil_iff_forall_not_mem.mpr (fun u hu => norm u ((ReferenceReduction.exactSteps _ bound ..).mp ⟨u,hu,.refl _⟩))
   exact (ReferenceMatching.equal_iff ..).mp (by simpa [differentImpossible,no _ na,no _ nb] using (Bool.and_eq_true_iff.mp ok).2)
 
+/-- The variables of a term that occur below a commutative or AC operator. -/
+private def branching : Term s → List Variable
+  | .var _ | .atom _ => []
+  | .free _ xs => (List.ofFn fun i => branching (xs i)).flatten
+  | .comm _ a b | .ac _ a b => a.variables ++ b.variables
+
+/-- Unify the inputs of two rows and compare their values on every unifier.
+Before the unifier runs, the work is bounded twice. The positions of the
+problem, an AC product of `k` operands counting `2 ^ k`, are at most
+`64 * (fuel + 1)` (`FrontierWork.admits`). And with `b` the distinct variables
+below a commutative or AC operator, which can make the unifier branch, and `f`
+the other distinct variables, which cannot, `5 ^ min 12 b * 2 ^ min 28 f` is
+at most `1024 * (fuel + 1)`: a variable that can branch is charged 5, as
+every variable was before, and any other variable 2. A problem with `b = 0` is
+syntactic and has at most one most general unifier. For `fuel < 238418` every pair the former charge
+`5 ^ min 12 (b + f)` admitted is admitted. -/
 private def checkPair {I : Type} (rs : List (Equation s)) (fuel : Nat) (ks : List I) (p q : State s I) :=
   let r := opened ks p q
   let problem := VariantJoin.problem p r ks []
   let keep := [p.value (),r.value ()].flatMap Term.variables
   let u := MixedUnification.verified (s := s)
   let fields := problem.variables.eraseDups.length
+  let branches := (problem.flatMap fun e => branching e.lhs ++ branching e.rhs).eraseDups.length
   (determined ks p q fuel).val ||
-    (5 ^ min 12 fields ≤ 1024 * (fuel+1) &&
+    (5 ^ min 12 branches * 2 ^ min 28 (fields - branches) ≤ 1024 * (fuel+1) &&
     FrontierWork.admits [] (problem.flatMap fun e => [e.lhs,e.rhs]) (fuel+1)) &&
     (u.solve problem trivial keep).all fun μ =>
       differentImpossible rs fuel (μ.apply (p.value ())) (μ.apply (r.value ()))
