@@ -399,6 +399,35 @@ theorem fitsF_eq (lay : Layout) (th : Theory lay.syms) (fuel n : Nat) (qsorts : 
     fitsF lay th fuel n qsorts order qroot v = fits lay th fuel n qsorts order qroot v := by
   simp only [fitsF, fits, nfF_eq, normF_eq] <;> rfl
 
+section
+variable {y : Syms}
+
+/-- `coherent` with `Tuple.subsumesCheckedF`, each left side's tuple built once. -/
+def coherentF (th : MaudeVariants.Theory y) : Bool :=
+  let lts := th.eqs.map fun e' => Tuple.make #[e'.lhs] e'.sorts
+  th.eqs.all fun e => match e.lhs with
+    | .ac f ps =>
+      let ext : D y := .ac f (ps ++ [.var e.sorts.size])
+      let sorts := e.sorts.push (y.ac.getD f .msg).toSort
+      let te := Tuple.make #[ext] sorts
+      lts.any fun lt => lt.subsumesCheckedF th.vr te
+    | _ => true
+
+theorem coherentF_eq (th : MaudeVariants.Theory y) : coherentF th = coherent th := by
+  simp only [coherentF, coherent, Array.any_map, Function.comp_def, Tuple.subsumesCheckedF_eq] <;> rfl
+
+/-- `sameRules` with `Tuple.subsumesCheckedF`, each equation's tuple built once. -/
+def sameRulesF (th : MaudeVariants.Theory y) (rules : List (Tuple y)) : Bool :=
+  let ets := th.eqs.map fun e => Tuple.make #[e.lhs, e.rhs] e.sorts
+  ets.all (fun te => rules.any fun r => r.subsumesCheckedF th.vr te) &&
+  rules.all fun r => ets.any fun te => te.subsumesCheckedF th.vr r
+
+theorem sameRulesF_eq (th : MaudeVariants.Theory y) (rules : List (Tuple y)) :
+    sameRulesF th rules = sameRules th rules := by
+  simp only [sameRulesF, sameRules, Array.all_map, Array.any_map, Function.comp_def, Tuple.subsumesCheckedF_eq]
+
+end
+
 /-- `answer` with `searchF` and `Tuple.subsumesCheckedF`. -/
 def answerF (sig : Theory.Signature) (p : Theory.Packet) (extra : Array (Array UInt64)) (roots : Array UInt64)
     (w : Array (Array UInt64)) (fuel : Nat) (module : Array (Array UInt64)) (sides : Array UInt64) :
@@ -424,8 +453,8 @@ def answerF (sig : Theory.Signature) (p : Theory.Packet) (extra : Array (Array U
     Tuple.make #[e.lhs, e.rhs] e.sorts
   -- what the proof assumes of the module
   need (sortedB lay.syms && goodEqns th) otherReason
-  need (coherent th) notCoherent
-  need (sameRules th ruleTuples) notSameRules
+  need (coherentF th) notCoherent
+  need (sameRulesF th ruleTuples) notSameRules
   -- no equation has a fact wrapper at the top of its left side
   need (th.eqs.all fun e => match topKey e.lhs with
     | some (0, f) => f < lay.wrap
@@ -462,7 +491,8 @@ theorem answerF_eq (sig : Theory.Signature) (p : Theory.Packet) (extra : Array (
     (roots : Array UInt64) (w : Array (Array UInt64)) (fuel : Nat) (module : Array (Array UInt64))
     (sides : Array UInt64) :
     answerF sig p extra roots w fuel module sides = answer sig p extra roots w fuel module sides := by
-  simp only [answerF, answer, searchF_eq, Tuple.subsumesCheckedF_eq, fitsF_eq, encodeF_eq]
+  simp only [answerF, answer, searchF_eq, Tuple.subsumesCheckedF_eq, fitsF_eq, encodeF_eq, coherentF_eq,
+    sameRulesF_eq]
   rfl
 
 /-- `run` with `answerF`. -/
