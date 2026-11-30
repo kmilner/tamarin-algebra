@@ -127,6 +127,69 @@ theorem runsOfF_eq : ∀ (ds : List (D y)), runsOfF ds = runsOf ds
   | [] => rfl
   | d :: ds => by simp only [runsOfF, runsOf, beqD_eq, runsOfF_eq ds]; rfl
 
+/-- The first argument that is not a variable, and the others in order. -/
+def splitNonVar : List (D y) → Option (D y × List (D y))
+  | [] => none
+  | d :: ds => if isVar d then (splitNonVar ds).map fun (q, r) => (q, d :: r) else some (d, ds)
+
+theorem splitNonVar_eq : ∀ (ps : List (D y)), splitNonVar ps =
+    match ps.findIdx? (fun d => !isVar d) with
+    | some i => some (ps[i]?.getD (.var 0), ps.eraseIdx i)
+    | none => none
+  | [] => rfl
+  | d :: ds => by
+    rw [splitNonVar, List.findIdx?_cons, splitNonVar_eq ds]
+    cases hd : isVar d
+    · simp
+    · cases ds.findIdx? (fun d => !isVar d) <;> simp
+
+/-- `removeAllF (List.replicate m l).flatten`: remove the elements of `l`, `m` times. -/
+def removeRepF : Nat → List (D y) → List (D y) → Option (List (D y))
+  | 0, _, ss => some ss
+  | m + 1, l, ss => match removeAllF l ss with
+    | some ss => removeRepF m l ss
+    | none => none
+
+theorem removeAllF_append (xs zs ss : List (D y)) :
+    removeAllF (xs ++ zs) ss = (removeAllF xs ss).bind (removeAllF zs) := by
+  simp only [removeAllF, List.foldlM_append]
+  cases xs.foldlM (fun acc x => removeOneF x acc) ss <;> rfl
+
+theorem removeRepF_eq : ∀ (m : Nat) (l ss : List (D y)),
+    removeRepF m l ss = removeAllF (List.replicate m l).flatten ss
+  | 0, _, _ => rfl
+  | m + 1, l, ss => by
+    rw [removeRepF, List.replicate_succ, List.flatten_cons, removeAllF_append]
+    cases removeAllF l ss with
+    | none => rfl
+    | some ss' => simp only [Option.bind_some, removeRepF_eq m l ss']
+
+/-- The factors the bound variables among `groups` stand for (`factors`, as
+many times as the variable's multiplicity), removed from `ss`. -/
+def removeBoundF (f : Nat) (σ : Sb y) : List (Nat × Nat) → List (D y) → Option (List (D y))
+  | [], ss => some ss
+  | (x, m) :: more, ss => match σ.getD x none with
+    | none => removeBoundF f σ more ss
+    | some b => match removeRepF m (factors f b) ss with
+      | some ss => removeBoundF f σ more ss
+      | none => none
+
+theorem removeBoundF_eq (f : Nat) (σ : Sb y) : ∀ (groups : List (Nat × Nat)) (ss : List (D y)),
+    removeBoundF f σ groups ss =
+      removeAllF ((groups.filter fun (x, _) => (σ.getD x none).isSome).flatMap fun (x, m) =>
+        (List.replicate m (factors f ((σ.getD x none).getD (.var 0)))).flatten) ss
+  | [], _ => rfl
+  | (x, m) :: more, ss => by
+    rw [removeBoundF]
+    cases hx : σ.getD x none with
+    | none => simp only [List.filter_cons, hx, Option.isSome_none, removeBoundF_eq f σ more ss]; rfl
+    | some b =>
+      simp only [List.filter_cons, hx, Option.isSome_some, ite_true, List.flatMap_cons, removeAllF_append,
+        Option.getD_some, ← removeRepF_eq]
+      cases removeRepF m (factors f b) ss with
+      | none => rfl
+      | some ss' => simp only [Option.bind_some, removeBoundF_eq f σ more ss']
+
 /-- `List.replicate j e ++ l`, built by putting `e` in front of `l` `j` times. -/
 def repOnto {α : Type} : Nat → α → List α → List α
   | 0, _, l => l
@@ -195,22 +258,20 @@ def mtListF {α : Type} (c : MC) : Nat → List (D y) → List (D y) → Sb y �
     | q :: qs, t :: ts => mtF c n q t σ fun σ => mtListF c n qs ts σ k
     | _, _ => none
 
-/-- `mac` with `removeAllF`. -/
+/-- `mac` with `tryEachF` and `distributeF`, the first argument that is not a
+variable found in one pass (`splitNonVar`) and the factors of the bound
+variables removed without listing them (`removeBoundF`). -/
 def macF {α : Type} (c : MC) : Nat → Nat → List (D y) → List (D y) → Sb y → Bool →
     (Sb y → List (D y) → Option α) → Option α
   | 0, _, _, _, _, _, _ => none
   | n + 1, f, ps, ss, σ, ext, k =>
-    match ps.findIdx? (fun d => !isVar d) with
-    | some i => tryEachF c n f (ps[i]?.getD (.var 0)) (ps.eraseIdx i) [] none ss σ ext k
+    match splitNonVar ps with
+    | some (q, rest) => tryEachF c n f q rest [] none ss σ ext k
     | none =>
       let groups := groupVars ps
-      let bound := groups.filter fun (x, _) => (σ.getD x none).isSome
-      let unbound := groups.filter fun (x, _) => (σ.getD x none).isNone
-      let need : List (D y) := bound.flatMap fun (x, m) =>
-        (List.replicate m (factors f ((σ.getD x none).getD (.var 0)))).flatten
-      match removeAllF need ss with
+      match removeBoundF f σ groups ss with
       | none => none
-      | some ss' => distributeF c n f unbound ss' σ ext k
+      | some ss' => distributeF c n f (groups.filter fun (x, _) => (σ.getD x none).isNone) ss' σ ext k
 
 /-- `tryEach` with `beqD`. -/
 def tryEachF {α : Type} (c : MC) : Nat → Nat → D y → List (D y) → List (D y) → Option (D y) →
@@ -330,7 +391,10 @@ theorem matchF_eq : ∀ (n : Nat),
         | succ m => rw [mtListF_atom, mtList_cons, mt_atom]; simp only [h2]
       | .free _ _ :: qs, t :: ts | .comm _ _ _ :: qs, t :: ts | .ac _ _ :: qs, t :: ts =>
         simp only [mtListF, mtList, h1, h2]
-    · simp only [macF, mac, removeAllF_eq, h4, h5] <;> rfl
+    · rw [macF, mac, splitNonVar_eq]
+      cases ps.findIdx? (fun d => !isVar d) with
+      | some i => simp only [h4]
+      | none => simp only [removeBoundF_eq, removeAllF_eq, h5] <;> rfl
     · simp only [tryEachF, tryEach, beqD_eq, h1, h3, h4] <;> rfl
     · simp only [distributeF, distribute, runsOfF_eq, h6, List.reverse_nil] <;> rfl
     · simp only [chooseRunF, chooseRun, h5, h6, repOnto_eq, List.reverse_append, List.reverse_replicate,
