@@ -127,6 +127,17 @@ theorem runsOfF_eq : ∀ (ds : List (D y)), runsOfF ds = runsOf ds
   | [] => rfl
   | d :: ds => by simp only [runsOfF, runsOf, beqD_eq, runsOfF_eq ds]; rfl
 
+/-- `List.replicate j e ++ l`, built by putting `e` in front of `l` `j` times. -/
+def repOnto {α : Type} : Nat → α → List α → List α
+  | 0, _, l => l
+  | j + 1, e, l => repOnto j e (e :: l)
+
+theorem repOnto_eq {α : Type} : ∀ (j : Nat) (e : α) (l : List α), repOnto j e l = List.replicate j e ++ l
+  | 0, _, _ => rfl
+  | j + 1, e, l => by
+    rw [repOnto, repOnto_eq j e (e :: l), List.replicate_succ', List.append_assoc]
+    rfl
+
 /-! ### The matcher -/
 
 section
@@ -226,7 +237,8 @@ def distributeF {α : Type} (c : MC) : Nat → Nat → List (Nat × Nat) → Lis
       chooseRunF c n f x m (more.isEmpty && !ext) more (runsOfF ss) [] [] 0 σ ext k
 
 /-- `chooseRun` with `distributeF`, the choices so far kept reversed (`takenR`,
-`leftR`), so that a choice is put in front of them instead of appended. -/
+`leftR`), so that a choice is put in front of them instead of appended, one
+copy at a time (`repOnto`). -/
 def chooseRunF {α : Type} (c : MC) : Nat → Nat → Nat → Nat → Bool → List (Nat × Nat) →
     List (D y × Nat) → List (D y) → List (D y) → Nat → Sb y → Bool →
     (Sb y → List (D y) → Option α) → Option α
@@ -243,8 +255,7 @@ def chooseRunF {α : Type} (c : MC) : Nat → Nat → Nat → Nat → Bool → L
       if j * m > cnt then none else
       let here : Option α :=
         if last && j * m != cnt then none
-        else chooseRunF c n f x m last more rest (List.replicate j e ++ takenR)
-          (List.replicate (cnt - j * m) e ++ leftR) 0 σ ext k
+        else chooseRunF c n f x m last more rest (repOnto j e takenR) (repOnto (cnt - j * m) e leftR) 0 σ ext k
       here <|> chooseRunF c n f x m last more rs takenR leftR (j + 1) σ ext k
 end
 
@@ -322,7 +333,7 @@ theorem matchF_eq : ∀ (n : Nat),
     · simp only [macF, mac, removeAllF_eq, h4, h5] <;> rfl
     · simp only [tryEachF, tryEach, beqD_eq, h1, h3, h4] <;> rfl
     · simp only [distributeF, distribute, runsOfF_eq, h6, List.reverse_nil] <;> rfl
-    · simp only [chooseRunF, chooseRun, h5, h6, List.reverse_append, List.reverse_replicate,
+    · simp only [chooseRunF, chooseRun, h5, h6, repOnto_eq, List.reverse_append, List.reverse_replicate,
         List.isEmpty_reverse] <;> rfl
 
 theorem mtListF_eq {α : Type} (c : MC) (n : Nat) (ps ts : List (D y)) (σ : Sb y) (k : Sb y → Option α) :
