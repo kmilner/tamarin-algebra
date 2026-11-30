@@ -443,20 +443,55 @@ def shiftFast (a b : Vector Int m) : Vector Int m := addLoop b 0 a
   funext m a b
   rw [shift, shiftFast, addLoop_eq a b 0 a (fun j hj => by rw [ite_eq_right (Nat.not_lt_zero j)])]
 
-/-- `le g p` from coordinate `i` on, stopping at the first coordinate where
-`g` is above `p`. -/
-def leFrom (g p : Vector Nat n) (i : Nat) : Bool :=
-  if h : i < n then decide (g[i] ≤ p[i]) && leFrom g p (i + 1) else true
-termination_by n - i
+/-- The coordinates of a vector that are not zero, with their values, in order. -/
+def sparseOf (g : Vector Nat n) : List (Fin n × Nat) :=
+  Fin.foldr n (fun i acc => if g[i] = 0 then acc else (i, g[i]) :: acc) []
 
-theorem leFrom_eq (g p : Vector Nat n) (i : Nat) :
-    leFrom g p i = decide (∀ j (hj : j < n), i ≤ j → g[j] ≤ p[j]) := by
-  unfold leFrom
+/-- Whether the listed values are at most the coordinates of `p`. -/
+def leS (p : Vector Nat n) : List (Fin n × Nat) → Bool
+  | [] => true
+  | (i, v) :: rest => decide (v ≤ p[i]) && leS p rest
+
+theorem leS_sparseOf (g p : Vector Nat n) : leS p (sparseOf g) = le g p := by
+  have gen : ∀ l : List (Fin n), leS p (l.foldr (fun i acc => if g[i] = 0 then acc else (i, g[i]) :: acc) []) =
+      l.all fun i => decide (g[i] ≤ p[i]) := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons i l ih =>
+      rw [List.foldr_cons, List.all_cons]
+      by_cases z : g[i] = 0
+      · rw [ite_eq_left z, ih, z]; simp
+      · rw [ite_eq_right z, leS, ih]
+  rw [sparseOf, Fin.foldr_eq_finRange_foldr, gen, le]
+  apply Bool.eq_iff_iff.mpr
+  simp
+
+/-- `minimal` over the solutions found, each listed by `sparseOf`. -/
+def minimalS (p : Vector Nat n) : List (List (Fin n × Nat)) → Bool
+  | [] => true
+  | g :: gs => !leS p g && minimalS p gs
+
+theorem minimalS_eq (p : Vector Nat n) : ∀ found : List (Vector Nat n),
+    minimalS p (found.map sparseOf) = minimal found p
+  | [] => rfl
+  | g :: gs => by
+    rw [List.map_cons, minimalS, minimalS_eq p gs, leS_sparseOf]
+    simp [minimal]
+
+/-- Whether every coordinate from `i` on is zero. -/
+def allZero (v : Vector Int m) (i : Nat) : Bool :=
+  if h : i < m then v[i] == 0 && allZero v (i + 1) else true
+termination_by m - i
+
+theorem allZero_eq (v : Vector Int m) (i : Nat) :
+    allZero v i = decide (∀ j (hj : j < m), i ≤ j → v[j] = 0) := by
+  unfold allZero
   split
   · next hi =>
-    rw [leFrom_eq g p (i + 1)]
+    rw [allZero_eq v (i + 1)]
     apply Bool.eq_iff_iff.mpr
-    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
     constructor
     · rintro ⟨here, later⟩ j hj le
       rcases Nat.lt_or_eq_of_le le with lt | rfl
@@ -469,23 +504,13 @@ theorem leFrom_eq (g p : Vector Nat n) (i : Nat) :
     apply decide_eq_true
     intro j hj le
     omega
-termination_by n - i
+termination_by m - i
 
-/-- `minimal` stopping at the first coordinate that decides each comparison. -/
-def minimalE (p : Vector Nat n) : List (Vector Nat n) → Bool
-  | [] => true
-  | g :: gs => !leFrom g p 0 && minimalE p gs
-
-theorem minimalE_eq (p : Vector Nat n) : ∀ found : List (Vector Nat n), minimalE p found = minimal found p
-  | [] => rfl
-  | g :: gs => by
-    have same : leFrom g p 0 = le g p := by
-      rw [leFrom_eq, le]
-      apply Bool.eq_iff_iff.mpr
-      simp only [decide_eq_true_eq]
-      exact ⟨fun h i => h i.val i.isLt (Nat.zero_le _), fun h j hj _ => h ⟨j, hj⟩⟩
-    rw [minimalE, minimalE_eq p gs, same]
-    simp [minimal]
+theorem allZero_zero (v : Vector Int m) : allZero v 0 = decide (∀ r : Fin m, v[r] = 0) := by
+  rw [allZero_eq]
+  apply Bool.eq_iff_iff.mpr
+  simp only [decide_eq_true_eq]
+  exact ⟨fun h r => h r.val r.isLt (Nat.zero_le _), fun h j hj _ => h ⟨j, hj⟩⟩
 
 /-- Whether a value is the bound. -/
 def atBound : Option Nat → Nat → Bool
@@ -744,7 +769,7 @@ def VerdictF.toVerdict : VerdictF n m → Verdict n m
 
 /-- `check` on masks. -/
 def checkF {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vector (Option Nat) n)
-    (found : List (Vector Nat n)) : Nat → FSt n m → VerdictF n m
+    (fs : List (List (Fin n × Nat))) : Nat → FSt n m → VerdictF n m
   | 0, x => .open x
   | k + 1, x =>
     let live := T.full ^^^ x.fz
@@ -759,11 +784,11 @@ def checkF {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vector (Opti
       match singleAt T u with
       | some j =>
         let c := cols[j][r]
-        if d = 0 then checkF T upper found k { x with fz := x.fz ||| T.bits[j] }
+        if d = 0 then checkF T upper fs k { x with fz := x.fz ||| T.bits[j] }
         else if d % c = 0 then
           let delta := -d / c
           let p := x.point.set j (x.point[j] + delta.toNat)
-          if fits upper[j] p[j] && minimalE p found then
+          if fits upper[j] p[j] && minimalS p fs then
             .forced ⟨p, shiftBy (delta.toNat : Int) x.residue cols[j], x.fz ||| T.bits[j]⟩
           else .dead
         else .dead
@@ -788,7 +813,7 @@ theorem toState_mk (p : Vector Nat n) (res : Vector Int m) (fz j : Nat) (h : j <
 
 theorem checkF_eq {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vector (Option Nat) n)
     (found : List (Vector Nat n)) (k : Nat) (x : FSt n m) :
-    (checkF T upper found k x).toVerdict = check cols upper found k x.toState := by
+    (checkF T upper (found.map sparseOf) k x).toVerdict = check cols upper found k x.toState := by
   induction k generalizing x with
   | zero => rfl
   | succ k ih =>
@@ -816,7 +841,7 @@ theorem checkF_eq {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vecto
             cases hs
             rw [movable_eq T x r, eq]
             dsimp only
-            simp only [FSt.toState_point, FSt.toState_residue, minimalE_eq]
+            simp only [FSt.toState_point, FSt.toState_residue, minimalS_eq]
             have hb := T.bits_eq ⟨_, lt⟩
             rw [hb]
             by_cases d0 : x.residue[r] = 0
@@ -853,22 +878,22 @@ theorem checkF_eq {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vecto
 the order of `(kids …).reverse ++ acc`. `fz` holds the frozen coordinates
 of the next child, as the bits of a number. -/
 def kidsOnto {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vector (Option Nat) n)
-    (found : List (Vector Nat n)) (x : FSt n m) : List (Fin n) → Nat → List (FSt n m) → List (FSt n m)
+    (fs : List (List (Fin n × Nat))) (x : FSt n m) : List (Fin n) → Nat → List (FSt n m) → List (FSt n m)
   | [], _, acc => acc
   | i :: is, fz, acc =>
     if !fz.testBit i.val && decide (scalarE x.residue T.colz[i] 0 < 0) then
       let fz' := fz ||| T.bits[i]
       let p := bump x.point i
-      if minimalE p found then
-        kidsOnto T upper found x is fz'
+      if minimalS p fs then
+        kidsOnto T upper fs x is fz'
           (⟨p, shift x.residue cols[i], if atBound upper[i] p[i] then fz' else fz⟩ :: acc)
-      else kidsOnto T upper found x is fz' acc
-    else kidsOnto T upper found x is fz acc
+      else kidsOnto T upper fs x is fz' acc
+    else kidsOnto T upper fs x is fz acc
 
 theorem kidsOnto_eq {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vector (Option Nat) n)
     (found : List (Vector Nat n)) (x : FSt n m) :
     ∀ (is : List (Fin n)) (fz : Nat) (acc : List (FSt n m)),
-      (kidsOnto T upper found x is fz acc).map FSt.toState =
+      (kidsOnto T upper (found.map sparseOf) x is fz acc).map FSt.toState =
         (kids cols upper found x.toState is (Vector.ofFn fun j : Fin n => fz.testBit j.val)).reverse ++
           acc.map FSt.toState
   | [], _, _ => rfl
@@ -885,7 +910,7 @@ theorem kidsOnto_eq {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vec
     by_cases c : (!fz.testBit i.val && decide (scalarE x.residue T.colz[i] 0 < 0)) = true
     · rw [ite_eq_left c, ite_eq_left (cond.mp c)]
       dsimp only
-      rw [minimalE_eq, FSt.toState_point]
+      rw [minimalS_eq, FSt.toState_point]
       split
       · rw [kidsOnto_eq T upper found x is, List.reverse_cons, List.append_assoc, freeze]
         simp only [List.map_cons, List.singleton_append]
@@ -901,36 +926,36 @@ theorem kidsOnto_eq {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vec
 
 /-! ### The search -/
 
-/-- `search` on masks. -/
+/-- `search` on masks. `fs` lists the solutions found by `sparseOf`. -/
 def searchF [Interrupt] {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vector (Option Nat) n) :
-    Nat → List (FSt n m) → List (Vector Nat n) → Option (List (Vector Nat n))
-  | _, [], found => some found
-  | 0, _ :: _, _ => none
-  | fuel + 1, x :: stack, found =>
-    if decide (∀ r : Fin m, x.residue[r] = 0) then searchF T upper fuel stack (x.point :: found)
-    else match checkF T upper found (n + 1) x with
-      | .dead => searchF T upper fuel stack found
-      | .forced y => searchF T upper fuel (y :: stack) found
-      | .open y => searchF T upper fuel (kidsOnto T upper found y T.coords y.fz stack) found
+    Nat → List (FSt n m) → List (Vector Nat n) → List (List (Fin n × Nat)) → Option (List (Vector Nat n))
+  | _, [], found, _ => some found
+  | 0, _ :: _, _, _ => none
+  | fuel + 1, x :: stack, found, fs =>
+    if allZero x.residue 0 then searchF T upper fuel stack (x.point :: found) (sparseOf x.point :: fs)
+    else match checkF T upper fs (n + 1) x with
+      | .dead => searchF T upper fuel stack found fs
+      | .forced y => searchF T upper fuel (y :: stack) found fs
+      | .open y => searchF T upper fuel (kidsOnto T upper fs y T.coords y.fz stack) found fs
 
 /-- `searchF` as it is compiled: every step asks first, and a search told to
 stop reports an exhausted budget. -/
 private def searchFAsking [Interrupt] {cols : Vector (Vector Int m) n} (T : Tab cols)
     (upper : Vector (Option Nat) n) :
-    Nat → List (FSt n m) → List (Vector Nat n) → Option (List (Vector Nat n))
-  | _, [], found => some found
-  | 0, _ :: _, _ => none
-  | fuel + 1, x :: stack, found =>
+    Nat → List (FSt n m) → List (Vector Nat n) → List (List (Fin n × Nat)) → Option (List (Vector Nat n))
+  | _, [], found, _ => some found
+  | 0, _ :: _, _, _ => none
+  | fuel + 1, x :: stack, found, fs =>
     if Interrupt.poll () then none else
-    if decide (∀ r : Fin m, x.residue[r] = 0) then searchFAsking T upper fuel stack (x.point :: found)
-    else match checkF T upper found (n + 1) x with
-      | .dead => searchFAsking T upper fuel stack found
-      | .forced y => searchFAsking T upper fuel (y :: stack) found
-      | .open y => searchFAsking T upper fuel (kidsOnto T upper found y T.coords y.fz stack) found
+    if allZero x.residue 0 then searchFAsking T upper fuel stack (x.point :: found) (sparseOf x.point :: fs)
+    else match checkF T upper fs (n + 1) x with
+      | .dead => searchFAsking T upper fuel stack found fs
+      | .forced y => searchFAsking T upper fuel (y :: stack) found fs
+      | .open y => searchFAsking T upper fuel (kidsOnto T upper fs y T.coords y.fz stack) found fs
 
 @[csimp] private theorem searchF_eq_asking : @searchF = @searchFAsking := by
-  funext n m i cols T upper fuel stack found
-  induction fuel generalizing stack found with
+  funext n m i cols T upper fuel stack found fs
+  induction fuel generalizing stack found fs with
   | zero => cases stack <;> rfl
   | succ fuel ih =>
     cases stack with
@@ -941,30 +966,31 @@ private def searchFAsking [Interrupt] {cols : Vector (Vector Int m) n} (T : Tab 
 
 theorem searchF_eq [Interrupt] {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vector (Option Nat) n)
     (fuel : Nat) (stack : List (FSt n m)) (found : List (Vector Nat n)) :
-    searchF T upper fuel stack found = search cols upper fuel (stack.map FSt.toState) found := by
+    searchF T upper fuel stack found (found.map sparseOf) =
+      search cols upper fuel (stack.map FSt.toState) found := by
   induction fuel generalizing stack found with
   | zero => cases stack <;> rfl
   | succ fuel ih =>
     cases stack with
     | nil => rfl
     | cons x stack =>
-      rw [searchF, List.map_cons, search, ← checkF_eq T upper found (n + 1) x]
+      rw [searchF, List.map_cons, search, ← checkF_eq T upper found (n + 1) x, allZero_zero]
       split
       · next h1 =>
         split
-        · exact ih _ _
+        · rw [← List.map_cons]; exact ih _ _
         · next h2 => exact absurd h1 h2
       · next h1 =>
         have h1' : (decide (∀ r : Fin m, x.toState.residue[r] = 0) = true) = False := eq_false h1
         simp only [h1', ↓reduceIte]
-        cases checkF T upper found (n + 1) x with
+        cases checkF T upper (found.map sparseOf) (n + 1) x with
         | dead => exact ih _ _
         | forced y => exact ih (y :: stack) found
         | «open» y =>
-          show searchF T upper fuel (kidsOnto T upper found y T.coords y.fz stack) found = _
+          show searchF T upper fuel (kidsOnto T upper (found.map sparseOf) y T.coords y.fz stack) found
+            (found.map sparseOf) = _
           rw [ih, kidsOnto_eq, T.coords_eq]
           rfl
-
 
 /-! ### The first states and the basis -/
 
@@ -1003,10 +1029,11 @@ theorem firstF_eq {cols : Vector (Vector Int m) n} (T : Tab cols) (upper : Vecto
 def basisF [Interrupt] (cols : Vector (Vector Int m) n) (upper : Vector (Option Nat) n) (fuel : Nat) :
     Option (List (Vector Nat n)) :=
   let T := Tab.of cols
-  (searchF T upper fuel (firstF T upper) []).map List.reverse
+  (searchF T upper fuel (firstF T upper) [] []).map List.reverse
 
 theorem basisF_eq : @basisF = @basis := by
   funext n m i cols upper fuel
-  rw [basisF, basis, searchF_eq, firstF_eq]
+  rw [basisF, basis, ← firstF_eq (Tab.of cols), ← searchF_eq (Tab.of cols) upper fuel _ []]
+  rfl
 
 end Tamarin.MaudeUnify.Dioph
