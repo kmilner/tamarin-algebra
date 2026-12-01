@@ -1,5 +1,4 @@
 import Tamarin.DHExponent
-import Tamarin.DHPeerComplete
 import Tamarin.VariantJoinPacked
 
 namespace Tamarin.Rewriting.DHExponent.Caller

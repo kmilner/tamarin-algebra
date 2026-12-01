@@ -79,7 +79,6 @@ import Tamarin.FreeTreeMatch
 import Tamarin.OpenMatchAdapter
 import Tamarin.MatchOrder
 import Tamarin.NestedTreeMatch
-import Tamarin.DHPeerComplete
 import Tamarin.ACSubgroups
 import Tamarin.ACUnifierExclusion
 import Tamarin.NarrowingFrontier
@@ -114,41 +113,19 @@ import Tamarin.MaudeVariantsSearchProofs
 import Tamarin.MaudeVariantsNarrowProofs
 import Tamarin.TheoryMaudeVariantsWire
 
--- Proofs about proposer exports and library facts: needed by
--- TamarinProposers.lean (unpinned), by tests, or by both, and by nothing above.
-import Tamarin.DHTowerPacket
-import Tamarin.Executable
-import Tamarin.CandidateProofs
+-- The runtime, whose exports the theorems of TamarinCI.lean state.
+import TamarinRuntime
+
+-- Unpinned proofs and library facts: needed by TamarinProposers.lean
+-- (unpinned), by tests, or by both, and by nothing above.
 import Tamarin.SignatureTable
-import Tamarin.PairingCandidateProofs
-import Tamarin.FlatMatchCandidateProofs
-import Tamarin.OneOpenPivot
-import Tamarin.ACOwnerPivot
 import Tamarin.FlatAnswerIncidence
-import Tamarin.ContextRowSelection
-import Tamarin.ACPivotPresentation
 import Tamarin.ConjunctRefutation
-import Tamarin.ConstructorVariantCandidateProofs
-import Tamarin.ObservedNarrowing
-import Tamarin.RuleReductionCandidateProofs
 import Tamarin.GroundNarrowing
-import Tamarin.GroundVariantCandidateProofs
-import Tamarin.CancelCommonCandidateProofs
-import Tamarin.OperandRefinement
-import Tamarin.CommutativeCandidateProofs
-import Tamarin.CommutativeLinear
 import Tamarin.XorVariants
 import Tamarin.XorFlatPacked
 import Tamarin.VariantReconstruction
-import Tamarin.MaskedOperandContract
-import Tamarin.ProjectionCompletion
-import Tamarin.ProjectedOperands
-import Tamarin.CollectorMultiplicityMatching
 import Tamarin.RigidSubject
-import Tamarin.DHPeerPrograms
-import Tamarin.ACSpanWhole
-import Tamarin.MatchPrefilter
-import Tamarin.SignedGraphContract
 
 -- Needed by tests only.
 import Tamarin.Reflexive
@@ -165,17 +142,8 @@ import Tamarin.BilinearMapStaging
 import Tamarin.MaudeOperationRefinements
 import Tamarin.MatchViaUnification
 
--- Needed by nothing that is built. Comments in tamarin-rs cite their theorems
--- as the argument for a Rust solver (ObservationRepresentative is also cited by
--- README.md and imported by the others; InertProductReduction and
--- InertProductVariants are cited by none, but TotalFreeVariants, which
--- TamarinCI imports without using, builds on them and on TotalFree).
-import Tamarin.TotalFree
-import Tamarin.InertProductReduction
-import Tamarin.InertProductVariants
-import Tamarin.ACMatchProfilesAdapter
-import Tamarin.RepeatedACDecoder
-import Tamarin.GuardedRuleBuckets
+-- Needed by nothing that is built. README.md cites ObservationRepresentative under
+-- specification-generated coverage. (The modules whose theorems comments in
+-- tamarin-rs cited as the argument for a Rust variant solver were removed with
+-- those solvers.)
 import Tamarin.ObservationRepresentative
-import Tamarin.VariantFreeContext
-import Tamarin.DHSignedLeaves

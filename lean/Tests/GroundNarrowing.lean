@@ -172,36 +172,6 @@ private def noRename : VariablePermutation where
 
 -- Check the exported mask and the fresh answer representation together. The
 -- caller also reserves an unrelated name outside the packed query.
-example : ∃ answers, plan.decode packed vs outputRename (Executable.groundVariant #[2,3] #[0] #[4,4] true) = some answers ∧
-    plan.Admissible (ruleRoot rules) packed avoid answers ∧
-    ∀ a ∈ answers, a.Reconstructible (ruleRoot rules) (packed.map plan.input) := by
-  apply exportedGroundNarrowing_correct plan rules pat noRename packed domain (encode := fun v => UInt64.ofNat v.id)
-  · simp [rules]
-  · exact fun r hr _ => List.mem_singleton.mp hr
-  · intro i; exact (Term.subst_id _).symm
-  · intro v; simp [vs, Observed]
-  · intro v hv w hw
-    have hm : w ∈ FreshAnswer.rangeVariables vs solution :=
-      List.mem_flatMap.mpr ⟨v, hv, (Term.mem_variables _ _).mpr hw⟩
-    simpa only [outputRename, List.mem_append, or_comm] using FreshAnswer.renaming_avoids vs avoid solution w hm
-
-  · simp [GroundVariantDecision.Admitted]
-  · intro v i hi
-    by_cases hc : v = cipher
-    · subst v; decide
-    · by_cases hk : v = publicKey
-      · subst v; decide
-      · simp [hole, hc, hk] at hi
-  · intro i fixed v hv; obtain rfl := capture_dep i fixed v hv; decide
-
--- Capturing a hole would constrain its own solution. Repeated occurrences of
--- a fixed variable are admissible, but even one occurrence of a hole rejects.
-example : Executable.groundVariant #[2,3] #[0] #[4,4,2] true = 0 := by
-  apply (exportedGroundDecision_correct _ _ _ _).2.mpr
-  simp [GroundVariantDecision.Admitted]
-
--- The caller's c and its two occurrences inside the returned signature
--- decode to one fresh variable, even with a different admissible permutation.
 example (π : VariablePermutation) :
     let arm := SpecializedFresh.renameArm vs π (plan.ruleArm packed)
     arm.subst.image c = .var (π.forward c) ∧

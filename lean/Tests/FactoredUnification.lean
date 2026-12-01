@@ -227,77 +227,9 @@ private def witness (_ : UInt64) : Variable := ⟨3,.msg⟩
 
 -- The two exports return a nonempty arm whose five entries all denote one
 -- witness. Only slot zero is used, so a locally constant slot map suffices.
-private theorem accepted : FactoredAC.Result request factor frame witness answer := by
-  have production : GraphUnification.Checked Executable.checkFactors GraphUnification.run :=
-    GraphUnification.checked_correct FactorCheck.run_correct GraphUnification.run_correct
-  refine production request factor plus rows packet wire (by decide +kernel) 2 frame (by decide)
-    answer (by decide +kernel) witness ?_ ?_ ?_
-  · intro i hi j hj _
-    have zero : slots answer = [0,0,0,0,0] := rfl
-    have a : i = 0 := by simpa [zero] using hi
-    have b : j = 0 := by simpa [zero] using hj
-    exact a.trans b.symm
-  · intro _ _; rfl
-  · intro j _
-    change (⟨3,.msg⟩ : Variable) ∉ _
-    decide
-
--- Thus some ordinary substitution corresponding to the single returned arm
--- covers every original solution after composition with x ↦ y.
-example : ∃ σ : Substitution signature,
-    Represents frame witness #[#[0,0,0], #[0,0]] σ ∧
-    CompleteSet request.problem [σ.compose factor] := by
-  obtain ⟨pairs, packetEq, represents, complete, _⟩ := accepted
-  have one : pairs.map Prod.fst = [#[#[0,0,0], #[0,0]]] := by
-    simpa [answer] using (congrArg Array.toList packetEq).symm
-  cases pairs with
-  | nil => contradiction
-  | cons p ps =>
-    simp only [List.map_cons, List.cons.injEq, List.map_eq_nil_iff] at one
-    obtain ⟨hp,rfl⟩ := one
-    exact ⟨p.2, hp ▸ (represents p (List.mem_singleton_self _)).1, complete⟩
-
 private def projected : Answers := #[#[#[0,0,0,0], #[1,0,0]]]
 
-private theorem projected_ok : ProjectedBindings.Denotes request factor frame witness
-    .identity projected := by
-  have h : ProjectedBindings.Checked Executable.checkFactors GraphUnification.run
-      Executable.projectAnswers := ProjectedBindings.checked_correct
-    (GraphUnification.checked_correct FactorCheck.run_correct GraphUnification.run_correct)
-    AnswerProjection.project_correct
-  apply h request factor plus rows packet wire (by decide +kernel) 2 frame (by decide)
-    answer (by decide +kernel) projected (by decide +kernel) witness .identity
-  · intro i hi j hj _
-    have zero : ProjectedBindings.ordinals projected = [0,0,0,0,0] := rfl
-    have a : i = 0 := by simpa [zero] using hi
-    have b : j = 0 := by simpa [zero] using hj
-    exact a.trans b.symm
-  · intro _ _; rfl
-  · intro j _
-    change (⟨3,.msg⟩ : Variable) ∉ _
-    decide
-
--- Compute the exact emitted rows and obtain completeness for the original equations.
 private def three := (Side.mk (witness 0) [witness 0, witness 0]).term plus
 private def two := (Side.mk (witness 0) [witness 0]).term plus
-example : ∃ b : FreshAnswer signature,
-    (DenseOpening.close [x,y,z] factor b).bindings = [(x,three),(y,three),(z,two)] ∧
-    CompleteSet request.problem [(FactoredAnswer.readBindings b).compose factor] := by
-  obtain ⟨bs, decoded, complete, _⟩ := projected_ok
-  have known : projected.toList.mapM (ProjectedBindings.readArm frame.names plus witness .identity) =
-      some [[(y,three),(z,two)]] := rfl
-  have h := Option.some.inj (decoded.symm.trans known)
-  cases bs with
-  | nil => contradiction
-  | cons b bs =>
-    simp only [List.map_cons, List.cons.injEq, List.map_eq_nil_iff] at h
-    obtain ⟨hb,rfl⟩ := h
-    refine ⟨b, ?_, complete⟩
-    cases b with
-    | mk bindings sorted =>
-      change bindings = _ at hb
-      subst bindings
-      rfl
-
 end Production
 end Tamarin.FactoredUnificationTests

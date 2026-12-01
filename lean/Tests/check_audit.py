@@ -36,6 +36,8 @@ EXECUTABLE = "\n".join(imports) + "\n" + "\n".join(
     line for line in RUNTIME.splitlines() if not line.startswith("import ")
 ) + "\n" + CONTRACT
 MARKER = "open Lean in\nrun_cmd do"
+# A call of the one proposer export, for the probes that speak about a proposer.
+PROPOSER_CALL = "Tamarin.Executable.proposeUnifierNames #[] #[] #[] #[] #[] #[]"
 PROBES = [
     (
         "unproved_export",
@@ -44,13 +46,13 @@ PROBES = [
     ),
     (
         "duplicate_export",
-        "@[export tamarin_flat_ac_equal] def Tamarin.AuditProbe.unproved "
+        "@[export tamarin_propose_unifier_names] def Tamarin.AuditProbe.unproved "
         "(_ _ : Array UInt64) : UInt8 := 1\n",
         "Unapproved project export",
     ),
     (
         "changed_export_mapping",
-        "attribute [export tamarin_wrong_equal] Tamarin.Executable.flatACEqual\n",
+        "attribute [export tamarin_wrong_names] Tamarin.Executable.proposeUnifierNames\n",
         "Cannot add attribute `[export]`",
     ),
     (
@@ -145,7 +147,7 @@ end OtherNamespace
     (
         "contract_theorem_about_proposer",
         "theorem Tamarin.AuditProbe.aboutProposer :\n"
-        "    Tamarin.Executable.xorOdd 1 = Tamarin.Executable.xorOdd 1 := rfl\n",
+        f"    {PROPOSER_CALL} = {PROPOSER_CALL} := rfl\n",
         "mentions the proposer export",
     ),
     (
@@ -515,12 +517,13 @@ def standalone_audit(directory: str, env: dict) -> None:
     line = next(l for l in manifest.splitlines() if l.split()[:2] == ["theorem", unlisted])
     assert manifest.count(line) == 1 and all(unlisted not in b for b in blocks[:6]), "manifest layout changed"
     mutated = mutated.replace(line + "\n", "")
-    # Proposer entries: one removed, one listed twice, one listed as a contract export.
+    # Proposer entries: one removed here; one listed twice and one listed as a
+    # contract export are checked below, each in a run of its own, since the
+    # manifest may have a single proposer.
     proposers = re.findall(r"^proposer \S+ \S+\n", manifest, flags=re.M)
-    assert len(proposers) >= 3, "manifest layout changed"
-    gone, twice, promoted = proposers[:3]
-    mutated = mutated.replace(gone, "").replace(twice, twice + twice)
-    mutated = mutated.replace(promoted, promoted.replace("proposer", "export", 1))
+    assert proposers, "manifest layout changed"
+    gone = twice = promoted = proposers[0]
+    mutated = mutated.replace(gone, "")
     path = root / "MutatedManifest.txt"
     path.write_text(mutated)
     # The recorded specification closure: one constant changed, one no longer
@@ -588,9 +591,6 @@ def standalone_audit(directory: str, env: dict) -> None:
          f"theorem {unlisted} of TamarinCI is not in the manifest"),
         ("proposer export missing from the manifest",
          f"Unapproved project export {gone.split()[2]} maps to {gone.split()[1]}"),
-        ("export listed twice", f"export {twice.split()[1]} is listed twice in the manifest"),
-        ("proposer listed as a contract export without a theorem",
-         f"export {promoted.split()[1]} has no contract theorem in the manifest"),
         ("edited reference definition", f"reference constant {edited[1]} changed"),
         ("reference constant missing from the record",
          f"{unrecorded[0]} {unrecorded[1]} is now reference code of a behaviour statement but is not in"),
@@ -600,6 +600,19 @@ def standalone_audit(directory: str, env: dict) -> None:
          f"the reference of behaviour statement {resized[1]} changed"),
     ]:
         assert expected in output, f"standalone audit missed {label} ({expected!r}):\n{output}"
+        print(f"standalone audit rejected {label}")
+
+    for label, text, expected in [
+        ("export listed twice", manifest.replace(twice, twice + twice),
+         f"export {twice.split()[1]} is listed twice in the manifest"),
+        ("proposer listed as a contract export without a theorem",
+         manifest.replace(promoted, promoted.replace("proposer", "export", 1)),
+         f"export {promoted.split()[1]} has no contract theorem in the manifest"),
+    ]:
+        path.write_text(text)
+        code, output = audit("--manifest", str(path))
+        assert code != 0 and expected in output, (
+            f"standalone audit missed {label} ({expected!r}):\n{output}")
         print(f"standalone audit rejected {label}")
 
     # A contract export cannot be turned into a proposer while its theorems
@@ -630,25 +643,28 @@ def standalone_audit(directory: str, env: dict) -> None:
     # A proof root that speaks about a proposer, directly or through a
     # definition its statement depends on. The root audit is left out, so
     # only the standalone audit stands between this root and a release.
+    # The audit reports the second only for a proposer no theorem mentions
+    # directly, so each probe is a root of its own.
     contract_only = SOURCE[:SOURCE.index("open Lean Meta in\n/-- Lean 4.36 compiles constructor indices")]
-    compiled = compile_module("ProposerInContract", contract_only + """
+    for module, probe, label, expected in [
+        ("ProposerInContract", f"""
 theorem Tamarin.AuditProbe.aboutProposer :
-    Tamarin.Executable.xorOdd 1 = Tamarin.Executable.xorOdd 1 := rfl
-def Tamarin.AuditProbe.viaDefinition : Bool := Tamarin.Executable.xorBranches true == 0
+    {PROPOSER_CALL} = {PROPOSER_CALL} := rfl
+""", "contract theorem about a proposer",
+         "proposer export tamarin_propose_unifier_names is mentioned by contract theorem "
+         "Tamarin.AuditProbe.aboutProposer"),
+        ("ProposerViaDefinition", f"""
+def Tamarin.AuditProbe.viaDefinition : Bool := {PROPOSER_CALL} == #[]
 theorem Tamarin.AuditProbe.aboutDefinition :
     Tamarin.AuditProbe.viaDefinition = Tamarin.AuditProbe.viaDefinition := rfl
-""")
-    assert compiled.returncode == 0, compiled.stdout + compiled.stderr
-    code, output = audit("--ci", "ProposerInContract", "--root", "TamarinRuntime", "--root", "TamarinWire")
-    assert code != 0, output
-    for label, expected in [
-        ("contract theorem about a proposer",
-         "proposer export tamarin_xor_odd is mentioned by contract theorem "
-         "Tamarin.AuditProbe.aboutProposer"),
-        ("contract theorem that depends on a proposer through a definition",
-         "proposer export tamarin_xor_branches (Tamarin.Executable.xorBranches) gives a contract "
-         "statement its meaning through a definition of the specification closure"),
+""", "contract theorem that depends on a proposer through a definition",
+         "proposer export tamarin_propose_unifier_names (Tamarin.Executable.proposeUnifierNames) "
+         "gives a contract statement its meaning through a definition of the specification closure"),
     ]:
+        compiled = compile_module(module, contract_only + probe)
+        assert compiled.returncode == 0, compiled.stdout + compiled.stderr
+        code, output = audit("--ci", module, "--root", "TamarinRuntime", "--root", "TamarinWire")
+        assert code != 0, output
         assert expected in output, f"standalone audit missed {label} ({expected!r}):\n{output}"
         print(f"standalone audit rejected {label}")
 
@@ -835,38 +851,6 @@ end Tamarin.AuditProbe
             print(f"rejected imported {label}")
 
         standalone_audit(directory, imported_env)
-
-        # Local execution builds can compile an unproved candidate. The same
-        # candidate must not typecheck as the verified backend required by CI.
-        path = Path(directory) / "UnprovedCandidate.lean"
-        local_candidate = """
-import TamarinRuntime.Interface
-namespace Trial
-def backend : Tamarin.FlatACBackend where
-  equal := fun _ _ => 1
-  residual := fun _ _ => #[1]
-end Trial
-"""
-        path.write_text(local_candidate)
-        result = subprocess.run(
-            ["lake", "env", "lean", "-R", directory, "-c", str(path.with_suffix(".c")), str(path)],
-            cwd=ROOT, text=True, capture_output=True, check=False,
-        )
-        assert result.returncode == 0, result.stdout + result.stderr
-        print("local runtime build accepts unproved candidate")
-        path.write_text(local_candidate.replace(
-            "import TamarinRuntime.Interface", "import Tamarin.CandidateProofs"
-        ) + """
-example : Tamarin.FlatACBackend.Correct Trial.backend :=
-  Tamarin.CandidateProofs.correct
-""")
-        result = subprocess.run(
-            ["lake", "env", "lean", str(path)],
-            cwd=ROOT, text=True, capture_output=True, check=False,
-        )
-        output = result.stdout + result.stderr
-        assert result.returncode != 0 and "Type mismatch" in output and "Trial.backend" in output, output
-        print("CI contract rejects unproved candidate")
 
         path = Path(directory) / "unmutated_exports.lean"
         path.write_text(EXECUTABLE)

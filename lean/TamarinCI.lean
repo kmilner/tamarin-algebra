@@ -28,8 +28,6 @@ import Tamarin.VariantSortRestriction
 import Tamarin.ACMatchPacket
 import Tamarin.ACMatchAnswerPacket
 import Tamarin.ACPagePacket
-import Tamarin.ACSortedBagPacket
-import Tamarin.TotalFreeVariants
 import Tamarin.ProjectedRuleMatches
 import Tamarin.ACMatchSortedBags
 import Tamarin.ACBagAnswers
@@ -1368,45 +1366,6 @@ run_cmd do
   -- proposal that `tamarin_theory_variant_check` has to accept, so no theorem of
   -- this file may mention them. Their theorems are in `TamarinProposers.lean`.
   let proposerExports : List (Name × Name) := [
-    (``Tamarin.Executable.flatACEqual, `tamarin_flat_ac_equal),
-    (``Tamarin.Executable.flatACResidual, `tamarin_flat_ac_residual),
-    (``Tamarin.Executable.pairingVariants, `tamarin_pairing_variants),
-    (``Tamarin.Executable.acPivot, `tamarin_ac_pivot),
-    (``Tamarin.Executable.selectJoinedVariants, `tamarin_select_joined_variants),
-    (``Tamarin.Executable.dhExponentImages, `tamarin_dh_exponent_images),
-    (``Tamarin.Executable.dhTowerImages, `tamarin_dh_tower_images),
-    (``Tamarin.Executable.dhPeerImages, `tamarin_dh_peer_images),
-    (``Tamarin.Executable.signedGraphVariants, `tamarin_signed_graph_variants),
-    (``Tamarin.Executable.reductionGraph, `tamarin_reduction_graph),
-    (``Tamarin.Executable.acSubgroups, `tamarin_ac_subgroups),
-    (``Tamarin.Executable.openMatchSelect, `tamarin_open_match_select),
-    (``Tamarin.Executable.acBagMatch, `tamarin_ac_bag_match),
-    (``Tamarin.Executable.acBagTypedMatch, `tamarin_ac_bag_typed_match),
-    (``Tamarin.Executable.matchSizeExcludes, `tamarin_match_size_excludes),
-    (``Tamarin.Executable.collectorPossible, `tamarin_collector_possible),
-    (``Tamarin.Executable.sortedACMatch, `tamarin_sorted_ac_match),
-    (``Tamarin.Executable.flatACMatch, `tamarin_flat_ac_match),
-    (``Tamarin.Executable.factorRefutes, `tamarin_factor_refutes),
-    (``Tamarin.Executable.variantOverlapAgrees, `tamarin_variant_overlap_agrees),
-    (``Tamarin.Executable.checkFactors, `tamarin_check_factors),
-    (``Tamarin.Executable.operandRefine, `tamarin_operand_refine),
-    (``Tamarin.Executable.maskedOperandUnify, `tamarin_masked_operand_unify),
-    (``Tamarin.Executable.operandUnify, `tamarin_operand_unify),
-    (``Tamarin.Executable.projectAnswers, `tamarin_project_answers),
-    (``Tamarin.Executable.xorBranches, `tamarin_xor_branches),
-    (``Tamarin.Executable.xorMatchings, `tamarin_xor_matchings),
-    (``Tamarin.Executable.mixedCancellationRows, `tamarin_mixed_cancellation_rows),
-    (``Tamarin.Executable.binaryCancellationRows, `tamarin_binary_cancellation_rows),
-    (``Tamarin.Executable.xorOdd, `tamarin_xor_odd),
-    (``Tamarin.Executable.residualRigid, `tamarin_residual_rigid),
-    (``Tamarin.Executable.residualVariable, `tamarin_residual_variable),
-    (``Tamarin.Executable.commOrientations, `tamarin_comm_orientations),
-    (``Tamarin.Executable.cancelCommon, `tamarin_cancel_common),
-    (``Tamarin.Executable.groundVariant, `tamarin_ground_variant),
-    (``Tamarin.Executable.reduceRuleSlot, `tamarin_reduce_rule_slot),
-    (``Tamarin.Executable.excludeACFactors, `tamarin_exclude_ac_factors),
-    (``Tamarin.Executable.excludeRoot, `tamarin_exclude_root),
-    (``Tamarin.Executable.constructorVariant, `tamarin_constructor_variant),
     (``Tamarin.Executable.applyNames, `tamarin_apply_names),
     (``Tamarin.Executable.proposeUnifierNames, `tamarin_propose_unifier_names)]
   let expectedExports := contractExports ++ proposerExports

@@ -5,9 +5,10 @@ Rust links the Lean library in-process with the `lean-unification` feature. The 
 the prover with no Maude binary and let developers replace the search algorithms under fixed
 correctness and completion contracts. Today, the native backends complete some full protocol proofs.
 The acceptance criterion is mathematical soundness and completeness on the original query under Tamarin’s theory assumptions.
-Maude comparisons check compatibility and expose discrepancies. Where a concrete witness proves
-Maude missed a variant, a native backend must retain that witness. A three-rule regression exercises
-both the reachable trace and the false universal lemma. [Theory](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-prover/tests/fixtures/native_ac_marker_trace.spthy) · [Verdict test](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-prover/tests/native_backend.rs)
+Maude comparisons check compatibility and expose discrepancies. A native backend never uses an
+incomplete family of variants: where no contract export lists one, the session stops. A three-rule
+regression whose equation is not AC-coherent, on which Maude's listing misses a variant, exercises
+that error. [Theory](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-prover/tests/fixtures/native_ac_marker_trace.spthy) · [Test](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-prover/tests/native_backend.rs)
 
 With `--algebra-backend=proved-only`, every unification, matching and reduction request that
 reaches the backend is answered by the reply of a contract export, and the constraint solver of
@@ -15,10 +16,10 @@ tamarin-rs sends it every unification (its equation store's included), every nor
 verdict and every match; the other two backends settle many of these in Rust first. What Rust
 still decides on proved-only (composing and reading proved answers, shape tests, equality of
 canonical terms, the rules built from variants, the variants a theory supplies itself) is listed
-in the README of tamarin-rs under "What is trusted". A family of variants is either the reply of the contract export
-`tamarin_theory_maude_variants` on a table the certifier accepted, or a family, whoever proposed
-it, that the contract export `tamarin_theory_variant_check` accepted (see the contract and the
-gate, below).
+in the README of tamarin-rs under "What is trusted". A family of variants is the reply of the contract export
+`tamarin_theory_maude_variants`: as it is on a table the certifier accepted, and on any other
+table only once the contract export `tamarin_theory_variant_check` accepted it (see the contract
+and the gate, below); where it does not answer, the session stops.
 Unification and directional matching operate modulo the declared free/C/AC symbols.
 Reduction and variants operate on the combined user and builtin equation table. On
 a range-restricted canonical presentation, reduction reaches the unique normal form.
@@ -31,10 +32,10 @@ drivers retry unfinished stages while the budget and result fit the numeric inte
 | Path | What it holds |
 | --- | --- |
 | [`TamarinRuntime.lean`](TamarinRuntime.lean) | Every `@[export]`. Its import closure, with [`TamarinWire.lean`](TamarinWire.lean), is the library Rust links. |
-| `TamarinRuntime/` | Executable code, most of it the code of proposers, with the `@[csimp]` equations of a few of its functions. |
+| `TamarinRuntime/` | Executable code, with the `@[csimp]` equations of a few of its functions. |
 | `Tamarin/` | The specification, the reference code, the proofs, and code that is proved where it is defined. A module name that occurs in both directories names the code in `TamarinRuntime/` and what is proved about it in `Tamarin/`, usually in one namespace. |
 | [`TamarinCI.lean`](TamarinCI.lean) | The proof root of the contract. Every public theorem is a contract statement, pinned by the audit. |
-| [`TamarinProposers.lean`](TamarinProposers.lean) | Unpinned theorems: about proposers, coverage statements stated through reference procedures, library facts. |
+| [`TamarinProposers.lean`](TamarinProposers.lean) | Unpinned theorems: coverage statements stated through reference procedures, library facts. |
 | [`Tamarin.lean`](Tamarin.lean) | The catalogue: imports the library so that the two proof roots build all of it. |
 | `Tests/` | Regression tests, each run by [CI](../.github/workflows/ci.yml); the export audit `ExportAudit.lean` and its mutation tests `check_audit.py`; the Maude comparison `check_maude_operations.py`. `NativeCoverage.lean` is run by a tamarin-rs test. |
 | `ExportManifest.txt`, `SpecManifest.txt`, `BehaviourManifest.txt` | The records the audit compares the compiled modules with (below). |
@@ -50,16 +51,14 @@ lists the modules it imports under the first that applies:
   checker among it);
 - **runtime code and contract proofs**: in the import closure of `TamarinRuntime.lean`, or needed
   by a theorem of `TamarinCI.lean`;
-- **proofs about proposers**: needed only by `TamarinProposers.lean` and by tests;
+- **unpinned proofs**: needed only by `TamarinProposers.lean` and by tests;
 - **test support**: needed only by tests.
 
 Both proof roots import `Tamarin.lean`, so the import graph shows no module as unused: what uses a
-module has to be read from the compiled declarations and from what the tests elaborate. Six
-modules that nothing built needs, and the modules only they import, stay because comments in
-tamarin-rs cite their theorems as the argument for a Rust solver. The catalogue lists them last,
-with `ObservationRepresentative`, which this file cites under specification-generated coverage,
-and with `InertProductReduction` and `InertProductVariants`, which `TotalFreeVariants` builds on
-together with the cited `TotalFree`.
+module has to be read from the compiled declarations and from what the tests elaborate. The
+catalogue lists last `ObservationRepresentative`, which nothing built needs and this file cites
+under specification-generated coverage. The modules that only the Rust variant solvers' comments
+cited were removed with those solvers.
 
 ## Run the experimental backends
 
@@ -185,7 +184,7 @@ by the caller's `poll`. Apart from the decline of the naming export, three repli
 outside its class and the builtin-only tables: termination, confluence and the finite variant property
 are undecidable. Another is the give-up word `#[#[3]]` of `theory_maude_unify`, whose caller then
 asks `theory_unify` instead. The third is the give-up word `#[#[3, r]]` of `theory_maude_variants`,
-after which a caller has to list a family another way and have `theory_variant_check` check it.
+after which the Rust backend stops the session with an error.
 There coverage is guarded by the corpus and the benchmarks.
 
 **Checking a proposed family of unifiers.** `tamarin_theory_unify_check` lets the caller use a
@@ -267,13 +266,14 @@ Two things are trusted about it, both in [`native/lean_unification.c`](../native
 What an interrupted search computes is therefore irrelevant. The export's own reply `#[#[4]]` is
 produced only when the very first question is answered `true`.
 
-**Proposer exports** are the other exports (`proposer` lines of the manifest): the pieces of the
-specialised variant solvers that still run in Lean. None lists a whole family of variants over an
-arbitrary table: where the contract export of Maude's listings below gives up and no specialised
-solver answers, the Rust backend stops the session with an error that points at the Maude backend.
-The three searches that did (`tamarin_fold_variants`, `tamarin_checked_variants` and
-`tamarin_general_variants`) were retired after a measurement on the whole corpus in which, with the
-contract export made to give up on every request, none of them answered a request.
+**Proposer exports** are the other exports (`proposer` lines of the manifest). Two are left,
+`tamarin_propose_unifier_names` and `tamarin_apply_names` (below). The pieces of the specialised variant solvers that ran in
+Lean were retired with those solvers: the Rust backend no longer lists a family of variants of its
+own. Where the contract export of Maude's listings below does not answer, it stops the session with
+an error. The three searches that listed a whole family (`tamarin_fold_variants`,
+`tamarin_checked_variants` and `tamarin_general_variants`) were retired before them, after a
+measurement on the whole corpus in which, with the contract export made to give up on every
+request, none of them answered a request.
 
 *The generator of Maude's listings* ([`MaudeVariantsSearch`](Tamarin/MaudeVariantsSearch.lean),
 [request](Tamarin/MaudeVariantsExport.lean)) is the search behind the contract export
@@ -325,8 +325,7 @@ writes is read back by the check as those variants over the table's signature
 ([`TheoryMaudeVariantsProof`](Tamarin/TheoryMaudeVariantsProof.lean)). So a family it lists needs no
 run of `theory_variant_check`. Both native backends ask this export first. Native uses its family
 as it is. Proved-only uses it as it is on a table the certifier accepted and has the checker check
-it on any other table. Where the export gives up, both try the specialised Rust solvers, whose families go through the
-checker, and stop the session with an error where none of them answers.
+it on any other table. Where the export does not answer, both stop the session with an error.
 
 `tamarin_apply_names` is the specified reading of a reply through the tables of
 `tamarin_name_unifiers`, as a function the Rust tests compare the backend's reader with;
@@ -334,16 +333,14 @@ production does not call it. `tamarin_propose_unifier_names` makes a proposal of
 for `tamarin_name_unifiers` from a family of unifiers with one arm, and the C bridge hands it
 straight to that export in the same call (see the names of the range below).
 
-Proposers carry no contract. The Rust backend
-assembles their output into a proposed family of variants and uses that family only after
-`tamarin_theory_variant_check` accepted it; a rejected or undecided family fails the session.
-A wrong proposal, including a wrong pruning decision inside the proposer, therefore costs a
-rejection and never a wrong answer, which is why nothing has to be promised about a proposer.
-It follows that a proposer's output must never reach the prover without that check. The Rust
-backend has one place where a family of variants is returned (`MaudeHandle::variants`). It
-passes every family a proposer listed through the checker, without exception. The only family it
-uses without the check is the reply of the contract export `tamarin_theory_maude_variants`, whose
-statement is the conclusion of that check.
+A proposer carries no contract: the output of `tamarin_propose_unifier_names` is only a
+proposal that a contract export tests (`tamarin_name_unifiers`), so a wrong proposal costs a
+rejection and never a wrong answer, and `tamarin_apply_names` reaches only tests; that is why
+nothing has to be promised about either. The Rust backend has one place where a family
+of variants is returned (`MaudeHandle::variants`); on native and proved-only that family is the
+reply of the contract export `tamarin_theory_maude_variants`, used as it is on a table the
+certifier accepted (and on native on any table), and on proved-only on any other table only once
+`tamarin_theory_variant_check` accepted it.
 
 ### The theory of a Tamarin file
 
@@ -623,10 +620,10 @@ Install the workflow and ownership file when activating the ruleset. [Ruleset](.
 
 ## What crosses the Rust–Lean boundary
 
-This section describes the packets of every export, contract and proposer alike. The exports
-of the bounded solvers it describes (flat and sorted AC matching, operand and residual steps,
-factor checks, cancellation and DH image tables) are proposers now: the Rust backend calls them
-only while assembling a family of variants for `tamarin_theory_variant_check`. On
+This section describes the packets of the exports. Where it describes the steps of the bounded
+solvers (flat and sorted AC matching, operand and residual steps, factor checks, cancellation and
+DH image tables), it describes library code whose exports were proposers of the retired
+specialised variant solvers and were removed with them; no export runs those steps now. On
 `proved-only`, the unification and matching requests that reach the backend go to
 `tamarin_unpack_conjunction`, `tamarin_theory_unify`, `tamarin_theory_unify_exists`,
 `tamarin_theory_unify_check`, `tamarin_theory_unify_checked`, `tamarin_theory_match` and
@@ -705,15 +702,15 @@ returns status 2. A malformed packet has a separate failure status.
 [Matching export](Tamarin/TotalMatchWire.lean) · [Table input](Tamarin/TableWire.lean) ·
 [Variant packing and name scope](Tamarin/TableAmbient.lean)
 
-For an operand query of 2–64 equations, Lean selects row indices using the original
+For an operand query of 2–64 equations, Lean selected row indices (the proposer
+`tamarin_operand_refine`, removed with the variant solvers) using the original
 pairs of root IDs. It discards identities and keeps one occurrence of each remaining
 equation up to symmetry. A second pass compares equalities inside a shared free or AC context
 and selects the original rows. The residual solver repeats row selection when decomposition
 exposes another duplicate. Variables occurring solely in discarded rows still get an
 image in every answer. In one 23-equation GDH query, this exposes a three-factor
 equation and its image under a shared context. All 20 unifiers agree with Maude up
-to fresh naming. [Row selection and caller projection](Tamarin/OperandRefinement.lean) ·
-[Selection under shared contexts](Tamarin/ContextRowSelection.lean)
+to fresh naming.
 
 Equations outside the matrix stay in the residual worklist. For a variable equation, Rust sends the selected variable’s ID, the opposite
 root kind, the two root sorts and the opposite term’s variable IDs. Lean derives the occurs check
@@ -739,7 +736,8 @@ caller’s scope when necessary. The whole-problem export takes no freshness arg
 [Caller freshening theorem](Tamarin/CallerFreshening.lean) ·
 [Rust allocator](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/subst_vfresh.rs)
 
-The factor check export `tamarin_check_factors` checks a factoring that Rust proposes: a
+The factor check (formerly the proposer export `tamarin_check_factors`, removed with the variant
+joins that called it) checks a factoring that Rust proposes: a
 substitution θ and residual equations. Composing θ
 with any residual solution must solve the original equations. Every original solution ρ must
 also solve the residual and agree with ρ ∘ θ on every original variable. Lean proves these
@@ -747,14 +745,14 @@ properties by checking three root lists in one graph. An empty residual certifie
 covers every solution. With a residual AC matrix, its variables index the columns and slot
 allocation reserves variables from all three lists.
 If the original equations do not directly justify the proposed bindings, the checker replays
-single bindings, exposes matching free heads and compares the result modulo C/AC. The Rust
-backend calls this export only in variant joins, on the factoring of its free unifier; inside the backend, ordinary unification on `proved-only` uses a Rust factoring only as a proposal that `tamarin_theory_unify_check` must accept, and `native`,
+single bindings, exposes matching free heads and compares the result modulo C/AC. Inside the
+backend, ordinary unification on `proved-only` uses a Rust factoring only as a proposal that `tamarin_theory_unify_check` must accept, and `native`,
 like the Maude backend, keeps the Rust free unifier in front of the proved one without checking
 it. The solver's equation store runs the Rust free unifier first on every backend: on `maude`
 and `native` it decides with it, and on `proved-only` it only proposes a split of the request,
 which is kept where its compositions are the proved total unifier's family or
 `tamarin_theory_unify_check` accepts them.
-[Factoring laws](Tamarin/FactoredUnification.lean) · [Checker](TamarinRuntime/FactorCheck.lean)
+[Factoring laws](Tamarin/FactoredUnification.lean)
 
 For completed homogeneous answers, Lean tags each row with its column and renumbers witness slots
 in first-use order across all arms. Projection succeeds even for a complete clash (zero arms).
@@ -766,10 +764,7 @@ the original equations for any valid caller allocation. The proof allows AC fact
 [Tagged packet semantics](Tamarin/ProjectedBindings.lean) · [Local allocation](Tamarin/OrdinalAllocation.lean) ·
 [Caller opening theorem](Tamarin/DenseOpening.lean)
 
-In the variant proposers, Rust still supplies the graph and column-to-variable mapping and
-implements the modeled binding operations, and branch-local Lean checks cover C orientations, AC
-cancellation and variant joins. None of it is trusted for an answer: the family goes through
-`tamarin_theory_variant_check`. The Rust encoders and decoders, the caches, the C bridge, the
+The Rust encoders and decoders, the caches, the C bridge, the
 Lean toolchain and the algebra the solver of tamarin-rs settles in Rust before asking the backend
 remain trusted.
 [Graph-to-matrix refinement](Tamarin/GraphMatrixRefinement.lean) · [Joint contract](Tamarin/GraphUnification.lean)
@@ -787,7 +782,7 @@ Tamarin’s proof search even when two answer sets cover the same solutions.
 | Ordinary free/C/AC unification | Enumeration and existence queries go to the complete solver of `tamarin_theory_unify` and `tamarin_theory_unify_exists`, and `tamarin_name_unifiers` names the range. On `native` they go, after the Maude backend's Rust free unifier, to the port of Maude's unifier (`tamarin_theory_maude_unify`) first. Nested packed equations share one substitution. The solver accepts mixtures of free, commutative and AC heads, including kind-level inputs. | Check Rust representation and observable answer ordering across the protocol corpus. [Solver contract](Tamarin/TotalUnifyPacket.lean) |
 | Directional matching | The complete matcher answers enumeration, existence and first-match queries, including caller-designated rigid variables. For source refinement every backend selects the least restored binding map, including on ambiguous matches. | [Matcher contract](Tamarin/TotalMatchPacket.lean) · [Selection theorem](Tamarin/MatchOrder.lean) |
 | Reduction | On a table the certifier accepted, `tamarin_theory_reduce` returns the unique normal form. On any other table, protocol sessions take the irreducible reduct of `tamarin_theory_path_reduce` and count it as assumed; raw sessions report the uncertified table. A finite stage suffices on every range-restricted, sort-preserving canonical table, including proper AC subproducts. | The packet must decode and the final numeric budget must cover the rewrite height. [Export and driver proofs](TamarinCI.lean) |
-| Variants | `tamarin_theory_maude_variants` lists Maude's family first; it is used without a check on native (on an uncertified table that rests on the author's premise that the equations are convergent, `CanonicalPresentation` in the statement), and on proved-only on a certified table. Otherwise a Rust solver or a Lean proposer lists a family (see the proposer exports above), and the family is used only after `tamarin_theory_variant_check` accepted it; a rejected or undecided family fails the session. Each accepted substitution reconstructs unique values even without assuming confluence. | The stages and bindings must fit the interface. Raw library sessions still offer certificate-only admission. [Export and driver proofs](TamarinCI.lean) · [Replay](Tamarin/GeneralVariants.lean) |
+| Variants | `tamarin_theory_maude_variants` lists Maude's family first; it is used without a check on native (on an uncertified table that rests on the author's premise that the equations are convergent, `CanonicalPresentation` in the statement), and on proved-only on a certified table. On proved-only on any other table its family is used only after `tamarin_theory_variant_check` accepted it; a rejected or undecided family fails the session, and so does a request the export does not answer. Each accepted substitution reconstructs unique values even without assuming confluence. | The stages and bindings must fit the interface. Raw library sessions still offer certificate-only admission. [Export and driver proofs](TamarinCI.lean) · [Replay](Tamarin/GeneralVariants.lean) |
 
 The all-paths reference reducer (`GeneralReductionWire.run`, a library procedure that no export
 runs and no theorem of either proof root mentions; a regression test compares it with the
@@ -876,11 +871,11 @@ identity binding for reflexive kind-level sums. Independent unification componen
 own solver so a conjunction with few answers can finish without enumerating partitions across
 components. [Sort checks](Tamarin/NarrowingClash.lean) · [General packet regression](Tests/TotalUnifyPacket.lean) · [Public regressions](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/native_backend.rs)
 
-When the Rust free unifier of a variant join reports a clash, `tamarin_factor_refutes` checks it:
-Lean replays free decomposition, sort checks, variable elimination, and occurs checks on the
+A clash reported by a Rust free unifier was checked by the proposer export
+`tamarin_factor_refutes`, removed with the variant joins that called it: Lean replays free decomposition, sort checks, variable elimination, and occurs checks on the
 equations before factoring. A confirmed clash rules out solutions in the caller's full signature.
 An inconclusive replay leaves the original equations open.
-[Refutation contract](Tamarin/TotalUnifyWire.lean) · [Checked replay](Tamarin/FactorRefutation.lean) · [Unfactored Maude comparison](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/lean_unification_integration_tests.rs)
+[Refutation contract](Tamarin/TotalUnifyWire.lean) · [Unfactored Maude comparison](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/lean_unification_integration_tests.rs)
 
 The atom case of `X + a = Y + b` takes its completeness and freshness proof from the
 general compound-offset theorem. [Atom specialization](Tamarin/SharedOffset.lean)
@@ -1128,24 +1123,13 @@ lake build TamarinCI TamarinRuntime
 lake build TamarinProposers
 lake env leanchecker --fresh TamarinCI
 lake env lean --run Tests/ExportAudit.lean --sources . --unpinned TamarinProposers
-lake env lean Tests/WholeProblem.lean
 lake env lean Tests/ACRowElimination.lean
-lake env lean --run Tests/ACPivot.lean
 lake env lean Tests/FactoredUnification.lean
 lake env lean Tests/FactorReplay.lean
 lake env lean Tests/GraphUnification.lean
-lake env lean Tests/AnswerProjection.lean
 lake env lean Tests/OperandCounts.lean
-lake env lean Tests/OperandUnification.lean
-lake env lean Tests/ProjectedOperands.lean
-lake env lean Tests/SortedMatch.lean
-lake env lean Tests/OpenMatchSelect.lean
-lake env lean Tests/CompoundPartitions.lean
-lake env lean Tests/OpenMatch.lean
 lake env lean Tests/MatchOrder.lean
-lake env lean Tests/NestedTreeMatch.lean
 lake env lean Tests/CanonicalTree.lean
-lake env lean Tests/RecursiveACMatch.lean
 lake env lean Tests/StableDH.lean
 lake env lean Tests/DHProductUnique.lean
 lake env lean Tests/VariantJoin.lean
@@ -1153,14 +1137,8 @@ lake env lean Tests/Theory.lean
 python3 Tests/check_audit.py
 ```
 
-Run `lake env lean --run Tests/DHTower.lean` to check all emitted tower rows against
-independent generators and small signed exponent assignments.
-`lake env lean --run Tests/DHExponent.lean` replays shared exponents before and after
-multiplication against integer addition on three independent atoms.
-For an independent count-based stress test of flat matching, run
-`lake env lean --run Tests/MatchingStress.lean`. CI also checks variable capture, missing branches,
-malformed packets, interruption and counterexamples involving rewrite rules.
-[Stress test](Tests/MatchingStress.lean) · [Specification audit](Tests/ExistingSpecAudit.lean) ·
+CI checks variable capture, missing branches, malformed packets, interruption and
+counterexamples involving rewrite rules. [Specification audit](Tests/ExistingSpecAudit.lean) ·
 [Full CI commands](../.github/workflows/ci.yml)
 
 From the repository root, the first command tests native operations without a Maude binary. The
@@ -1229,4 +1207,4 @@ The flat AC matcher prunes assignments using the minimum remaining number of sub
 positions, weighted by variable multiplicity. On five supported matching workloads,
 the compiled Lean kernel ran 2.27× to 14.14× faster than the previous candidate.
 These are medians of seven 16-query batches, including packet conversion and excluding
-Rust and FFI. [Matcher proof](Tamarin/FlatMatchCandidateProofs.lean)
+Rust and FFI. The matcher was a proposer of the retired variant solvers and was removed with them.

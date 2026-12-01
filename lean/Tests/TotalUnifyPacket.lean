@@ -39,21 +39,8 @@ private def four : Array (Array UInt64) := #[#[0,0,2],#[0,1,2],#[0,2,2],#[0,3,2]
 
 -- Replay preserves aliases through free decomposition and under AC terms.
 -- A commutative or AC alignment cannot be rejected by positional decomposition.
-private abbrev refutes := Executable.factorRefutes
 private def aliases : Array (Array UInt64) := #[#[0,0,2],#[0,1,2],#[2,8,0],#[2,8,1],#[4,7,1,0]]
-#guard refutes decls aliases #[2,3,1,4]  -- x=y, y=y+x
-#guard !refutes decls aliases #[2,3,0,1]
--- A Fresh = Msg alias binds the broader variable. It cannot subsequently be a Pub atom.
-#guard refutes #[] #[#[0,0,1],#[0,1,2],#[1,2,0]] #[0,1,1,2]
-#guard !refutes decls (aliases.push #[4,7,0,1]) #[4,5]
-#guard !refutes decls aliases #[0,99]
--- A checker may settle the late clash or leave it to the total unifier.
 private def lateClash := (Array.replicate 256 (#[0,0] : Array UInt64)).flatten ++ #[1,4]
-#guard refutes decls aliases lateClash || kernel decls aliases lateClash == #[#[1]]
-#guard refutes decls kindTerms #[0,2]
-
--- The decision entry point agrees with the listing: 1 for a unifier, 2 for
--- none, 0 for a malformed packet.
 private abbrev existsKernel := Executable.totalUnifyExists fun _ => false
 #guard Executable.totalUnifyExists (fun _ => true) decls nested #[0,4] == 4
 #guard Executable.totalUnify (fun _ => true) decls nested #[0,4] == #[#[4]]

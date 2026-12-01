@@ -83,18 +83,6 @@ private theorem freshHead (i : Nat) (ρ : Substitution sig) :
   | var | atom => exact ⟨(fun e => by cases e), rfl⟩
   | free | ac | comm => exact False.elim (leaf (by rw [h]; trivial))
 
-private theorem productStable (i j : Nat) : Stable (ruleRoot rules) (mul (fresh i) (fresh j)) := by
-  apply exportedStableAC_semantic rules apps () _ word productRows #[0] _ _ productInventory
-    (by decide +kernel)
-  · intro t ht
-    simp [mul,ACRepresentation.flatten,fresh] at ht
-    rcases ht with rfl|rfl <;> exact fun ρ hn => hn _
-  · intro t ht ρ
-    have cases : t = fresh i ∨ t = fresh j := by simpa [mul,ACRepresentation.flatten,fresh] using ht
-    rcases cases with rfl|rfl
-    · exact ⟨(freshHead i ρ).1, by simp [(freshHead i ρ).2]⟩
-    · exact ⟨(freshHead j ρ).1, by simp [(freshHead j ρ).2]⟩
-
 private def freeRows (f : F) := (rules.filterMap fun r =>
   match r.lhs with
   | .free g xs => if f = g then some (Array.ofFn fun i => RootExclusion.required word (xs i)) else none
@@ -105,33 +93,6 @@ private theorem freeInventory (f : F) (p : Fin (ar f) → T) (rhs : T)
     (Array.ofFn fun i => RootExclusion.required word (p i)) ∈ freeRows f := by
   apply List.mem_toArray.mpr
   exact List.mem_filterMap.mpr ⟨_,hm,by simp⟩
-
-private theorem powerStable (i j : Nat) :
-    Stable (ruleRoot rules) (exp (.atom false) (mul (fresh i) (fresh j))) := by
-  unfold exp
-  apply freeExcluded exportedRootExclusion_correct rules apps _ _ _ word _ _ (freeInventory .exp)
-  · change Executable.excludeRoot (freeRows F.exp) #[0,5] = true
-    decide +kernel
-  · intro k
-    split
-    · exact constructors rules apps _ (by simp [operators])
-    · exact productStable i j
-  · intro ρ k
-    split <;> rfl
-
-example (i : Nat) : Stable (ruleRoot rules) (exp (.atom false) (fresh i)) := by
-  unfold exp
-  apply freeExcluded exportedRootExclusion_correct rules apps _ _ _ word _ _ (freeInventory .exp)
-  · change Executable.excludeRoot (freeRows F.exp) #[0,0] = true
-    decide +kernel
-  · intro k
-    split
-    · exact constructors rules apps _ (by simp [operators])
-    · exact fun ρ hn => hn _
-  · intro ρ k
-    split
-    · rfl
-    · exact (freshHead i ρ).2
 
 private theorem apply_exp (σ : Substitution sig) (a b : T) :
     σ.apply (exp a b) = exp (σ.apply a) (σ.apply b) := by
@@ -167,24 +128,6 @@ example (i j : Nat) : Step (ruleRoot rules) (exp (exp (.atom false) (fresh i)) (
 
 -- Presence of every required head leaves a candidate AC subgroup. Supplying 1 or inv in the subject prevents the corresponding
 -- exclusion; repeating a fresh value retains normality.
-#guard Executable.excludeACFactors productRows #[0]
-#guard !Executable.excludeACFactors productRows #[0,1]
-#guard !Executable.excludeACFactors productRows #[0,4]
-
-example (i : Nat) :
-    let q := [exp (.atom false) (mul (fresh i) (fresh i)), mul (fresh i) (fresh i), fresh i]
-    let a : Variant sig := ⟨.identity,q⟩
-    CompleteVariants (ruleRoot rules) q [a] ∧ a.Safe q [] ∧ a.Reconstructible (ruleRoot rules) q := by
-  let q := [exp (.atom false) (mul (fresh i) (fresh i)), mul (fresh i) (fresh i), fresh i]
-  have cert : ∀ t ∈ q, Representative (ruleRoot rules) t (id t) := by
-    intro t ht
-    simp [q] at ht
-    rcases ht with rfl|rfl|rfl
-    · exact stableRepresentative (powerStable i i)
-    · exact stableRepresentative (productStable i i)
-    · exact stableRepresentative (fun ρ hn => hn _)
-  simpa [q] using tuple rules apps q id cert []
-
 private def peerSymbols : DHPeer.Symbols sig where
   pow := .exp
   inv := .inv
@@ -366,25 +309,6 @@ private theorem compoundScope (v : Variable) (hv : Observed (compoundSlots.map (
 
 -- One linked packet must explain both Y^hash(X) slots, X itself, hash(X)
 -- and Y with one substitution. X is an unrestricted message variable.
-example {rows} (run : Executable.dhPeerImages true = some rows) :
-    let query := compoundSlots.map (compound.input peerSymbols)
-    let answers := (DHPeer.Programs.branches rows).map fun k => compound.arm peerSymbols k compoundSlots
-    CompleteVariants (ruleRoot rules) query answers ∧
-      ∀ a ∈ answers, a.Reconstructible (ruleRoot rules) query ∧ a.Safe query [] ∧
-        ∀ v, a.subst.apply (a.subst.image v) = a.subst.image v := by
-  have admitted : DHPeer.StableFactor peerSymbols (ruleRoot rules) compound.exponent := by
-    intro ρ hn
-    exact ⟨hashStable ρ hn,⟨(fun h => by cases h),(fun h => by cases h),(fun h => by cases h)⟩⟩
-  apply exportedDHPeerImages_factorSemantic run powerBucket inverseBucket multBucket
-    (fun eq mem => (constantsEmpty eq mem).1) (fun eq mem => (constantsEmpty eq mem).2)
-    compound admitted compoundSlots (by simp [compoundSlots]) [] compoundScope (by simp)
-  intro t ht
-  simp [compoundSlots] at ht
-  rcases ht with rfl|rfl|rfl <;> first | exact hashStable | exact fun ρ hn => hn _
-
--- Both occurrences of X have the same spelling at the Rust boundary.
--- A single shared X gives an empty unifier, yet the independent caller
--- and rule variables can be instantiated to opposite names.
 example :
     let x : Variable := ⟨0,.msg⟩
     let subject := mul (.var x) (.atom true)

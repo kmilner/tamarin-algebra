@@ -36,8 +36,6 @@ private def principalChain (n : Nat) :=
 private def expectedRay (n : Nat) : Homogeneous.Arm :=
   (List.range n).toArray.map fun i => Array.replicate (if i%2=0 then 2 else 3) (0 : UInt64)
 #guard principalChain 65 == some #[expectedRay 65]
-#guard (principalChain 65 >>= projectAnswers 65) ==
-  some #[Array.ofFn (fun i : Fin 65 => #[i.val.toUInt64] ++ (expectedRay 65)[i.val]!)]
 #guard principalChain 66 == none
 
 -- An existence query needs one positive valuation for the whole packet.

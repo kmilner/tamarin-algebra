@@ -201,10 +201,6 @@ private theorem reverse_correct (b : FlatACBackend) (hc : b.Correct) : (reverseB
     · exact Or.inl (congrArg reversePayload h)
     · exact Or.inr ⟨r.reverse, by simpa using hr, (congrArg reversePayload h).trans (reverse_two r)⟩
 
-example : (reverseBackend RuntimeCandidate.backend).Correct := reverse_correct _ CandidateProofs.correct
-
--- Check the change on a witness where reversal is observable, independently
--- of which valid order the production candidate currently chooses.
 example (b : FlatACBackend) (hc : b.Correct) :
     (reverseBackend b).residual #[2] #[4,3,2] ≠ b.residual #[2] #[4,3,2] := by
   have input : (#[4,3,2] : Array UInt64).toList.Perm ([3,4] ++ [2]) := by decide

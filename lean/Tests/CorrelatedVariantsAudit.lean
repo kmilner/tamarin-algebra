@@ -86,12 +86,4 @@ private abbrev observed : OpenNarrowing.Schema signature (fun _ => True) where
   rigid := ⟨0, trivial⟩
   outputOccurs := ⟨0, Or.inl rfl⟩
 
-example : let q := observed.observations [0]
-    CompleteVariants R (q.map observed.input) [observed.identityArm q, observed.ruleArm q] := by
-  apply observed.observed_complete _ vars_normal (fun _ => joined_normal)
-  intro ys b
-  exact ruleRoot_unique_free_iff [rule] observed.d observed.p (.var l)
-    (by simp [rule, project, ConstructorVariants.Application]) (by simp [rule, project])
-    (fun r hr _ => List.mem_singleton.mp hr) ys b
-
 end Tamarin.Rewriting.CorrelatedVariantsAudit

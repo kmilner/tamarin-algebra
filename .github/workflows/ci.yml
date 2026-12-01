@@ -66,8 +66,6 @@ jobs:
           lake env lean Tests/UserAC.lean
           lake env lean Tests/TableAmbient.lean
           lake env lean Tests/ACRowElimination.lean
-          lake env lean --run Tests/ACPivot.lean
-          lake env lean Tests/WholeProblem.lean
           lake env lean Tests/FactoredUnification.lean
           lake env lean Tests/IndependentUnification.lean
           lake env lean Tests/FactorReplay.lean
@@ -82,20 +80,11 @@ jobs:
           lake env lean Tests/ACLowRank.lean
           lake env lean Tests/ACSeparation.lean
           lake env lean --run Tests/ACCertificates.lean
-          lake env lean --run Tests/MixedSizeSystem.lean
-          lake env lean --run Tests/VariantOverlap.lean
+          lake env lean Tests/MixedSizeSystem.lean
           lake env lean --run Tests/ACSpanCertificate.lean
-          lake env lean Tests/AnswerProjection.lean
-          lake env lean Tests/OperandRefinement.lean
           lake env lean Tests/OperandCounts.lean
           lake env lean Tests/ForcedOperandClasses.lean
-          lake env lean --run Tests/OperandRowStress.lean
-          lake env lean Tests/OperandUnification.lean
-          lake env lean Tests/ProjectedOperands.lean
-          lake env lean Tests/Residual.lean
           lake env lean Tests/XorSpecAudit.lean
-          lake env lean --run Tests/XorVariants.lean
-          lake env lean Tests/BackendContract.lean
           lake env lean Tests/FreshSubstitution.lean
           lake env lean Tests/TermEncoding.lean
           lake env lean Tests/WordEncoding.lean
@@ -108,26 +97,15 @@ jobs:
           lake env lean Tests/StableDH.lean
           lake env lean Tests/DHProductUnique.lean
           lake env lean Tests/Bilinear.lean
-          lake env lean --run Tests/DHTower.lean
-          lake env lean --run Tests/DHExponent.lean
           lake env lean Tests/VariantJoin.lean
           lake env lean Tests/OpenNarrowing.lean
           lake env lean Tests/GroundNarrowing.lean
           lake env lean Tests/Matching.lean
           lake env lean Tests/FlatMatching.lean
-          lake env lean Tests/SortedMatch.lean
-          lake env lean Tests/OpenMatchSelect.lean
-          lake env lean Tests/CompoundPartitions.lean
-          lake env lean Tests/OpenMatch.lean
           lake env lean Tests/MatchOrder.lean
-          lake env lean Tests/NestedTreeMatch.lean
           lake env lean Tests/CanonicalTree.lean
-          lake env lean Tests/RecursiveACMatch.lean
-          lake env lean --run Tests/MatchingStress.lean
           lake env lean --run Tests/MultisetDifferenceTR.lean
-          lake env lean --run Tests/CommonCancellation.lean
           lake env lean --run Tests/RigidAllocation.lean
-          lake env lean --run Tests/Commutative.lean
           lake env lean --run Tests/SortClash.lean
           lake env lean Tests/IdentityTable.lean
           python3 Tests/check_audit.py

@@ -62,32 +62,9 @@ private def pivot : ACPivot.Query signature where
   bs := [.atom (9,.msg),.atom (8,.msg)]
   tail := [⟨.var (msg 2),.var (msg 3)⟩]
 
-example : ACPivot.Packet.interpret pivot (msg 7) #[1,1,5,0,2,4,6] =
-    some (⟨pivot.a,.atom (9,.msg)⟩ ::
-      ⟨.var (msg 1),.ac 0 (.var (msg 2)) (.ac 0 pivot.b pivot.b)⟩ :: pivot.tail) := rfl
-
-example : ACPivot.Packet.interpret pivot (msg 7) #[2,2,1,3,0,3,4,5,6] =
-    some (⟨.var pivot.y,.ac 0 pivot.a (.var (msg 7))⟩ ::
-      ⟨.var pivot.x,.ac 0 (.var (msg 7)) pivot.product⟩ :: pivot.tail) := rfl
-
-example : ACPivot.Packet.interpret pivot (msg 7) #[2,1,1,0,4,7] = none := rfl
-example : ACPivot.Packet.interpret pivot (msg 7) #[2,0,0,4,5,6] = none := rfl
-example : ACPivot.Packet.interpret pivot (msg 7) #[2,1,1,0] = none := rfl
-
--- Pull the second equation to the front, reverse its orientation and
--- regroup the wide side with the open operand at the end.
 private def reversedPivot : Equation signature :=
   ⟨.ac 0 pivot.product (.var pivot.y), .ac 0 pivot.a (.var pivot.x)⟩
 private def original : Problem signature := pivot.tail ++ [reversedPivot]
-
-private theorem reordered : ACPivot.Presentation pivot original := by
-  apply ACPivot.Presentation.of_flatten reversedPivot
-  · exact List.Perm.swap ..
-  · right
-    exact ⟨List.Perm.swap _ _ [], List.perm_middle (l₁ := pivot.operands) (l₂ := [])⟩
-
-example (answers : List PSubst) (h : CompleteSet pivot.problem answers) :
-    CompleteSet original answers := reordered.complete h
 
 private abbrev ambient : Variable := ⟨1,.fresh⟩
 private abbrev sample : RigidAllocation.Query signature where

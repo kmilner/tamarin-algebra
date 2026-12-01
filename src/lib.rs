@@ -65,17 +65,18 @@ mod tests {
 
     #[test]
     fn cargo_links_the_lean_solver() {
-        let lhs = [1, 2, 1];
-        let rhs = [2, 1, 1];
-        // SAFETY: this test owns the process's only initialization. The arrays
-        // stay live across the call and the worker releases no objects later.
+        let none = WholeWordSlice::new(&[]);
+        // SAFETY: this test owns the process's only initialization. The
+        // slices stay live across the call and the worker releases no
+        // objects later.
         unsafe {
             assert_eq!(tamarin_lean_initialize(), 0);
             tamarin_lean_thread_initialize();
-            let status =
-                tamarin_lean_flat_ac_equal(lhs.as_ptr(), lhs.len(), rhs.as_ptr(), rhs.len());
+            // The table of the Diffie-Hellman builtin alone (flag 1) is
+            // certified whatever the fuel (`theoryCertify_builtin`).
+            let status = tamarin_lean_theory_certify(1, none, 0, std::ptr::null(), 0, none, 0);
             tamarin_lean_thread_finalize();
-            assert_eq!(status, 2);
+            assert_eq!(status, 1);
         }
     }
 }
