@@ -1362,9 +1362,10 @@ run_cmd do
     (``Tamarin.Executable.theoryReduce, `tamarin_theory_reduce),
     (``Tamarin.Executable.theoryVariantCheck, `tamarin_theory_variant_check),
     (``Tamarin.Executable.theoryMaudeVariants, `tamarin_theory_maude_variants)]
-  -- Proposer exports carry no contract. The caller uses their output only as a
-  -- proposal that `tamarin_theory_variant_check` has to accept, so no theorem of
-  -- this file may mention them. Their theorems are in `TamarinProposers.lean`.
+  -- Proposer exports carry no contract. The caller uses the proposed names only
+  -- as a proposal that `tamarin_name_unifiers` has to accept, and reads the
+  -- naming tables with the other only in a test, so no theorem of this file
+  -- may mention them. Their theorems are in `TamarinProposers.lean`.
   let proposerExports : List (Name × Name) := [
     (``Tamarin.Executable.applyNames, `tamarin_apply_names),
     (``Tamarin.Executable.proposeUnifierNames, `tamarin_propose_unifier_names)]
