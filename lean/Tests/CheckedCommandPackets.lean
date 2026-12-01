@@ -6,19 +6,9 @@ import Tamarin.SubtermVariants
 
 namespace Tamarin.CheckedCommandPacketTests
 
-private abbrev variants := Executable.checkedVariants
 -- The two nullary constructors can be distinct terminal values for f(x).
 private def ds : Array UInt64 := #[2,0,1,2,2, 2,1,0,2, 2,2,0,2]
 private def ns : Array (Array UInt64) := #[#[0,0,2],#[2,0,0],#[2,1],#[2,2]]
-#guard match (variants ds ns #[1,2] #[1,0] 4).toList with
-  | [status,sep,binding] => status == #[1] && sep.isEmpty &&
-    (match binding.toList with | [0,2,0,_,2] => true | _ => false)
-  | _ => false
-#guard variants ds ns #[1,2,1,3] #[1] 4 == #[#[2]]
-#guard variants ds ns #[1] #[1] 4 == #[#[0]]
-#guard variants ds ns #[] #[9] 4 == #[#[0]]
-#guard variants ds ns #[] #[] 4 == #[#[1],#[]]
-
 -- The general reducer can distinguish an unfinished search, a witnessed fork
 -- with inequivalent normal forms, and branches that join one step later.
 private abbrev reduce := GeneralReductionWire.run
@@ -31,14 +21,6 @@ private abbrev reduce := GeneralReductionWire.run
 #guard reduce ds ns #[2] 2 4 == #[#[0]]
 #guard reduce ds ns #[2,3,3,2] 2 10 == #[#[3]]
 
--- b := c is admitted over all caller names. With zero search budget the
--- original variable still has its full word-sized ID in the single answer.
-private def lastId := UInt64.ofNat (UInt64.size - 1)
-private def ids := ns.push #[0,lastId,3]
-#guard variants ds ids #[2,3] #[2,4,4] 0 == #[#[1],#[],#[lastId,3,0,lastId,3]]
-#guard variants ds ids #[2,3] #[] 0 == #[#[1],#[]]
-#guard variants ds ids #[2,3,3,2] #[2] 0 == #[#[2]]
-
 end Tamarin.CheckedCommandPacketTests
 
 namespace Tamarin.DestructorPacketTests
@@ -46,15 +28,7 @@ namespace Tamarin.DestructorPacketTests
 private def ds : Array UInt64 := #[2,0,2,2,2,2, 2,1,1,2,2, 2,2,1,2,2]
 private def ns : Array (Array UInt64) := #[#[0,0,2],#[0,1,2],#[2,0,0,1],#[2,1,2],#[2,2,2],#[0,2,2],#[2,1,5]]
 private def rules : Array UInt64 := #[3,0,4,1]
--- Zero frontier budget forces the total path. The rows for fst(z),z must
--- include an unrestricted z and a pair of independent Msg witnesses.
-#guard Id.run do
-  let reply := Executable.checkedVariants ds ns rules #[6,5] 0
-  return reply[0]? == some #[1] &&
-    reply.any (fun row => match row.toList with | [2,2,0,_,2] => true | _ => false) &&
-    reply.any (fun row => match row.toList with | [2,2,0,x,2,0,y,2,2,0,2] => x != y | _ => false)
 -- Same root with conflicting result positions cannot certify the table.
-#guard Executable.checkedVariants ds ns #[3,0,3,1] #[6,5] 0 == #[#[2]]
 #guard CheckedReductionWire.run ds ns #[3,0,3,1] 3 0 == #[#[2]]
 -- The two projections are a table of the class the certifier has to accept
 -- (`theoryCertify_subterm` on the packet of a theory). The conflicting pair is outside it.
@@ -155,23 +129,6 @@ private def rules : Array UInt64 := #[2,3,3,4,4,5,5,6,6,7,10,12,14,0,15,1]
   let query := q.map TableAmbient.liftTerm
   return !DestructorTable.accepts rs && !ConstantDefinitions.accepts rs &&
     (CheckedVariants.solve table query 4 4).isNone && (GeneralVariants.run table query 32).isSome
-#guard Id.run do
-  let wire := Executable.checkedVariants ds ns rules #[2,0] 4
-  return wire[0]? == some #[1] && wire.any (fun row => match row.toList with
-    | [0,2,0,_,2] => true | _ => false) && wire.contains #[0,2,2,9,0]
--- The generic ABI distinguishes an unfinished stage from a completed family.
-#guard Executable.generalVariants ds ns rules #[2,0] 4 == #[#[3]]
-#guard (Executable.generalVariants ds ns rules #[2,0] 32)[0]? == some #[1]
--- The folding proposer lists the two variants in the order of Maude's layers, the
--- identity first. A budget that does not suffice is reported as unfinished, whether
--- it bounds the narrowing sites or the rewrite steps, and a malformed packet as such.
-#guard Executable.foldVariants (fun _ => false) ds ns rules #[2,0] 64 0 ==
-  #[#[1],#[],#[0,2,0,0,2],#[],#[0,2,2,9,0]]
-#guard Executable.foldVariants (fun _ => false) ds ns rules #[2,0] 64 1 == #[#[3]]
-#guard Executable.foldVariants (fun _ => false) ds ns rules #[2,0] 2 0 == #[#[3]]
-#guard Executable.foldVariants (fun _ => false) ds ns rules #[99,0] 64 0 == #[#[0]]
--- A competing normal endpoint for the same specialized input invalidates the family.
-#guard Executable.checkedVariants ds ns (rules ++ #[10,8]) #[2,0] 4 == #[#[2]]
 end Tamarin.GeneralVariantPacketTests
 
 -- [leaf 0, []] and [leaf 1, []] lower to one ordinary coordinate.
@@ -202,7 +159,6 @@ private def eligible (rows : Array UInt64) : Bool := Id.run do
 #guard eligible (rules ++ #[14,0]) -- commutative head returning a child
 #guard !eligible (rules ++ #[13,12]) -- open RHS rebuilt under a different head
 #guard !eligible (rules ++ #[4,0]) -- AC-rooted rules require their own operator proof
-#guard (Executable.generalVariants ds ns rules #[13,0] 16)[0]? == some #[1]
 
 private def checkedGround (rows : Array UInt64) (fuel : Nat) (nodes := ns) : Bool := Id.run do
   let some ⟨_,rs,_⟩ := TableWire.input ds nodes rows #[13] | return false

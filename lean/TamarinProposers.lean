@@ -12,11 +12,8 @@ import Tamarin.CertifiedReductionWire
 import Tamarin.VariantCheckWire
 import Tamarin.SessionTableWire
 import Tamarin.VariantDecisionWire
-import Tamarin.Candidates.TableProofs
-import Tamarin.TableStages
 import Tamarin.DHMixedTermination
 import Tamarin.TableConfluence
-import Tamarin.CheckedVariantsPacket
 import Tamarin.TotalUnifyPacket
 import Tamarin.TotalMatchPacket
 import Tamarin.SignatureExtension
@@ -53,9 +50,8 @@ Three kinds of theorem live here.
   proofs stay alive and a proposer that is promoted again has its statement
   ready.
 * Coverage statements that are stated relative to a reference procedure (a
-  classifier, a bounded search, a retry schedule): when the folding variant
-  generator must succeed, which tables the checked variant generator must
-  accept. The contract keeps what a reply of a contract export
+  classifier, a bounded search, a retry schedule): when a search must
+  succeed, which tables a generator must accept. The contract keeps what a reply of a contract export
   means and does not limit declining through such a procedure, because that
   pinned the procedure itself.
 * Library facts that mention no export (reference procedures, encodings,
@@ -103,184 +99,6 @@ theorem exportedFactorRefutes_forced {ds ns es} {d : TotalUnifyWire.Dictionary}
   rw [decoded] at dec
   cases dec
   exact fun ⟨σ,sol⟩ => refuted ⟨σ,(forced.prepend.solutions σ).mp sol⟩
-
-theorem exportedCheckedVariants_correct : CheckedVariantsWire.Correct Executable.checkedVariants :=
-  CheckedVariantsWire.correct
-
-theorem exportedGeneralVariants_malformed : GeneralVariantsWire.Malformed Executable.generalVariants :=
-  TableCandidateProofs.malformed
-
-/-- What a reply of the folding variant generator means. A reply other than
-the decline `#[#[2]]` and the request for more depth `#[#[3]]` decodes to
-rows that are each a genuine, reconstructible variant of the decoded
-observations, on any table. The family is complete when the table is a
-canonical presentation, which the caller has to know: from `certifyTable`, or
-as the assumption that the theory of the user is convergent. Nothing limits
-declining or asking for more depth. -/
-theorem exportedGeneralVariants_sound : GeneralVariantsWire.Sound Executable.generalVariants :=
-  TableCandidateProofs.sound
-
-/-- A canonical table yields a complete reply or a retry at every budget. -/
-theorem exportedGeneralVariants_progress : GeneralVariantsWire.Progress Executable.generalVariants :=
-  TableCandidateProofs.progress
-
-/-- On an FVP table, sufficiently funded calls with encodable reference
-bindings must succeed. The implementation can choose any complete family. -/
-theorem exportedGeneralVariants_complete {ds ns es roots d rs q}
-    (decoded : TableWire.input ds ns es roots = some ⟨d,rs,q⟩)
-    (bound : ReferenceReduction.Bound (TableAmbient.liftRules rs))
-    (canonical : MaudeOperations.CanonicalPresentation (Rewriting.ruleRoot (TableAmbient.liftRules rs)))
-    (finite : MaudeOperations.FiniteVariantProperty (Rewriting.ruleRoot (TableAmbient.liftRules rs))) :
-    GeneralVariantsWire.CompletesOn rs q (Executable.generalVariants ds ns es roots) := by
-  obtain ⟨rows,k,found,_⟩ := GeneralVariants.completes _ _ bound canonical finite
-  obtain ⟨m,replay⟩ := GeneralVariants.replay_eventually_ready bound canonical (q.map TableAmbient.liftTerm) rows
-  refine ⟨rows,max k m,fun n hn => found n (Nat.le_trans (Nat.le_max_left ..) hn),fun fuel enough fits => ?_⟩
-  have done := found fuel.toNat (Nat.le_trans (Nat.le_max_left ..) enough)
-  have ready := replay fuel.toNat (Nat.le_trans (Nat.le_max_right ..) enough)
-  rcases exportedGeneralVariants_progress fuel decoded bound canonical with answer | ⟨_,retry⟩
-  · exact answer
-  · simp [done,ready,Option.isSome_iff_ne_none.mp fits] at retry
-
-/-- On a canonical FVP table, the host inherits the single-stage completion
-contract for every choice of earlier budgets. Only the final budget and stable
-bindings need to fit the wire. There is no whole-table classifier premise. -/
-theorem exportedVariants_fallback {ds ns es roots d rs q}
-    (decoded : TableWire.input ds ns es roots = some ⟨d,rs,q⟩)
-    (bound : ReferenceReduction.Bound (TableAmbient.liftRules rs))
-    (can : MaudeOperations.CanonicalPresentation (Rewriting.ruleRoot (TableAmbient.liftRules rs)))
-    (finite : MaudeOperations.FiniteVariantProperty (Rewriting.ruleRoot (TableAmbient.liftRules rs)))
-    (earlier : UInt64 → List UInt64) :
-    GeneralVariantsWire.CompletesOn rs q (fun last =>
-      TableStages.firstTerminal (Executable.generalVariants ds ns es roots) last (earlier last)) := by
-  obtain ⟨rows,k,found,complete⟩ := exportedGeneralVariants_complete decoded bound can finite
-  refine ⟨rows,k,found,fun last enough fits => ?_⟩
-  apply TableStages.completes (good := fun w => ∃ answers, TableAmbient.Decodes q w answers ∧
-    MaudeOperations.VariantReply (Rewriting.ruleRoot (TableAmbient.liftRules rs)) (q.map TableAmbient.liftTerm) [] answers)
-    (complete last enough fits)
-  intro n _
-  exact (exportedGeneralVariants_progress n decoded bound can).imp_right And.left
-
-/-- A positive table certificate licenses folding with the uniqueness
-guarantee required by a caller of the checked interface. -/
-theorem exportedCertifiedVariants_complete {ds ns es roots d rs q budget}
-    (decoded : TableWire.input ds ns es roots = some ⟨d,rs,q⟩)
-    (hit : Executable.certifyTable ds ns es budget = true) :
-    GeneralVariantsWire.CompletesOn rs q (Executable.generalVariants ds ns es roots) ∧
-    CheckedVariants.UniqueValues (Rewriting.ruleRoot (TableAmbient.liftRules rs)) (q.map TableAmbient.liftTerm) := by
-  obtain ⟨scope,can,finite⟩ := CertifiedTableWire.sound CertifiedTableWire.correct decoded hit
-  refine ⟨exportedGeneralVariants_complete decoded scope can finite,?_⟩
-  let red := ReferenceReduction.reducer _ scope can
-  intro σ _ xs ys left right
-  generalize ht : q.map TableAmbient.liftTerm = terms at left right
-  clear ht
-  induction terms generalizing xs ys with
-  | nil => cases xs <;> cases ys <;> simp_all [Rewriting.Aligned]
-  | cons t ts ih =>
-    cases xs with
-    | nil => exact left.elim
-    | cons x xs =>
-      cases ys with
-      | nil => exact right.elim
-      | cons y ys =>
-        have uniq := (red.correct (σ.apply t)).unique
-        exact ⟨(uniq _ left.1).trans (uniq _ right.1).symm,ih _ _ left.2 right.2⟩
-
-/-- Any query whose decoded table matches the DH equations has a complete
-folding stage. Matching the table checks its orientation, its shared rule
-variables, and both sides of every equation modulo the declared C/AC laws. -/
-theorem exportedDHVariants_complete {ds ns es roots d rs q}
-    (decoded : TableWire.input ds ns es roots = some ⟨d,rs,q⟩)
-    (s : Rewriting.DHPeer.Symbols (TableAmbient.sig d)) (keys : Fin 3 → Variable)
-    (types : ∀ i, (keys i).sort = .msg) (unique : ∀ i j, keys i = keys j → i = j)
-    (check : TablePresentation.Agrees (TableAmbient.liftRules rs) (Rewriting.DHPeer.Schemas.rules s keys)) :
-    GeneralVariantsWire.CompletesOn rs q (Executable.generalVariants ds ns es roots) := by
-  obtain ⟨canonical,finite⟩ := DHWire.complete_of_agrees s keys types unique check
-  have schema := Rewriting.DHPeer.Schemas.exactTable s keys types unique
-  exact exportedGeneralVariants_complete decoded
-    (TablePresentation.bound_of_agrees check (SymbolWeight.bound schema.decreasing)) canonical finite
-
-/-- Folding the physical DH packet over the full ambient name universe completes
-at a finite stage. Returning its answers requires representable wire indices. -/
-theorem exportedPhysicalDHVariants_complete :
-    GeneralVariantsWire.CompletesOn DHWire.rules DHWire.observations
-      (Executable.generalVariants DHWire.declarations DHWire.nodes DHWire.ruleRoots DHWire.observationRoots) := by
-  obtain ⟨canonical,finite⟩ := DHWire.ambient_complete
-  exact exportedGeneralVariants_complete DHWire.decoded DHWire.ambient_bound canonical finite
-
-/-- For a decoded DH plus user table, check schema agreement modulo C/AC.
-Only convergence of the combination and numeric representability are external. -/
-theorem exportedMixedDHVariants_complete {ds ns es roots d rs q}
-    (decoded : TableWire.input ds ns es roots = some ⟨d,rs,q⟩)
-    {s : Rewriting.DHPeer.Symbols (TableAmbient.sig d)} {T : Rewriting.DHPeer.Table s}
-    {E : Rewriting.DHPeer.ExtraTable T} (dh : Rewriting.DHPeer.ProtectedTable E)
-    (others : Rewriting.DHPeer.OtherRows T)
-    (agrees : TablePresentation.Agrees (TableAmbient.liftRules rs) T.rules)
-    (can : MaudeOperations.CanonicalPresentation (Rewriting.ruleRoot (TableAmbient.liftRules rs))) :
-    GeneralVariantsWire.CompletesOn rs q (Executable.generalVariants ds ns es roots) := by
-  have finite := Rewriting.DHPeer.mixedFiniteVariants ((TablePresentation.canonical_iff agrees).mp can) dh others
-  exact exportedGeneralVariants_complete decoded (TablePresentation.bound_of_agrees agrees (others.scope dh))
-    can ((TablePresentation.finite_iff agrees).mpr finite)
-
-/-- Checked constructor extensions discharge both convergence and the finite
-variant property on the decoded table before any query-dependent search. -/
-theorem exportedConstructorDHVariants_complete {ds ns es roots d rs q}
-    (decoded : TableWire.input ds ns es roots = some ⟨d,rs,q⟩)
-    (s : Rewriting.DHPeer.Symbols (TableAmbient.sig d)) (keys : Fin 3 → Variable)
-    (typed : ∀ i, (keys i).sort = .msg) (distinct : ∀ i j, keys i = keys j → i = j)
-    {w fuel} (ok : Rewriting.DHPeer.ConstructorExtension.accepts s keys w fuel (TableAmbient.liftRules rs)) :
-    GeneralVariantsWire.CompletesOn rs q (Executable.generalVariants ds ns es roots) := by
-  obtain ⟨scope,can,fvp⟩ := Rewriting.DHPeer.ConstructorExtension.accepts_sound s keys typed distinct ok
-  exact exportedGeneralVariants_complete decoded scope can fvp
-
-theorem exportedPhysicalConstructorDHVariants_complete :
-    GeneralVariantsWire.CompletesOn DHConstructorWire.rules DHConstructorWire.observations
-      (Executable.generalVariants DHConstructorWire.declarations DHConstructorWire.nodes
-        DHConstructorWire.ruleRoots DHConstructorWire.observationRoots) := by
-  obtain ⟨scope,can,fvp⟩ := DHConstructorWire.complete
-  exact exportedGeneralVariants_complete DHConstructorWire.decoded scope can fvp
-
-/-- A canonical mixed subterm/ground table needs no separate finite-variant
-hypothesis. The rows are checked on the decoded module, before extending it
-with the caller's ambient name universe. -/
-theorem exportedSubtermVariants_complete {ds ns es roots d rs q}
-    (decoded : TableWire.input ds ns es roots = some ⟨d,rs,q⟩)
-    (cls : SubtermVariants.Presentation rs)
-    (can : MaudeOperations.CanonicalPresentation (Rewriting.ruleRoot (TableAmbient.liftRules rs))) :
-    ∃ k, ∀ (fuel : UInt64), k ≤ fuel.toNat →
-      (∀ rows, GeneralVariants.run (TableAmbient.liftRules rs) (q.map TableAmbient.liftTerm) fuel.toNat = some rows →
-        (TableAmbient.emit q rows).isSome) → ∃ answers,
-      TableAmbient.Decodes q (Executable.generalVariants ds ns es roots fuel) answers ∧
-      MaudeOperations.VariantReply (Rewriting.ruleRoot (TableAmbient.liftRules rs)) (q.map TableAmbient.liftTerm) [] answers := by
-  have admitted := SubtermVariants.extend cls TableAmbient.atoms
-  obtain ⟨rows,k,done,complete⟩ := exportedGeneralVariants_complete decoded (SubtermVariants.bound admitted)
-    can (SubtermVariants.finiteVariants can admitted)
-  exact ⟨k,fun fuel enough fits => complete fuel enough (fits rows (done _ enough))⟩
-
-/-- Constructor definitions have a complete family for every valid tuple
-over the ambient name universe, independent of any frontier or output budget. -/
-theorem exportedDefinitionVariants_complete {ds ns es roots n d rs q}
-    (h : TableWire.input ds ns es roots = some ⟨d,rs,q⟩)
-    (cls : ConstantDefinitions.Presentation rs) (sorts : ∀ r ∈ rs, HasSort r.rhs r.lhs.rootSort) :
-    CheckedVariantsWire.Decodes rs q (Executable.checkedVariants ds ns es roots n) :=
-  exportedCheckedVariants_correct.definitions_complete _ _ _ _ _ _ _ _ h cls sorts
-
-/-! `tamarin_checked_variants` is a proposer: the Rust backend uses its family
-only after `tamarin_theory_variant_check` accepted it. What was promised of
-it as a contract export still holds and is kept here, unpinned. -/
-
-theorem exportedCheckedVariants_malformed {ds ns es roots n}
-    (malformed : TableWire.input ds ns es roots = none) :
-    Executable.checkedVariants ds ns es roots n = #[#[0]] :=
-  CheckedVariantsWire.correct.malformed _ _ _ _ _ malformed
-
-/-- A reply of the bounded narrowing search other than the decline `#[#[2]]`
-decodes to a complete set of variants of the decoded observations with unique
-values, over the dictionary of the packet extended by all ambient names. -/
-theorem exportedCheckedVariants_sound {ds ns es roots n d rs q}
-    (decoded : TableWire.input ds ns es roots = some ⟨d,rs,q⟩) :
-    CheckedVariantsWire.Decodes rs q (Executable.checkedVariants ds ns es roots n) ∨
-      Executable.checkedVariants ds ns es roots n = #[#[2]] :=
-  (CheckedVariantsWire.correct.valid _ _ _ _ n _ _ _ decoded).imp_right And.left
 
 /-- Filtering witnesses of an unavailable sort preserves coverage on actual
 module substitutions, including all the values of a packed query. -/

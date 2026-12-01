@@ -5,9 +5,8 @@
 /* Two classes of Lean export are wrapped here (lean/ExportManifest.txt). The reply of a contract
  * export is specified by theorems and may be used as the answer: unpack_conjunction,
  * name_unifiers and the ten theory_* exports over the theory of a Tamarin file. Every other
- * export, checked_variants, general_variants and fold_variants included, is a proposer with no
- * contract: its output may only go into a proposed family of variants that
- * tamarin_lean_theory_variant_check then has to accept. */
+ * export is a proposer with no contract: its output may only go into a proposed family of
+ * variants that tamarin_lean_theory_variant_check then has to accept. */
 
 /* The generated module initializer and export use the pinned Lean ABI. */
 extern lean_object *initialize_tamarin_x2dspec_TamarinRuntime(uint8_t builtin);
@@ -456,15 +455,6 @@ void *tamarin_lean_apply_names(const whole_word_slice *tables, size_t table_coun
                                         word_rows(reply, reply_count)));
 }
 
-extern lean_object *tamarin_checked_variants(lean_object *, lean_object *, lean_object *, lean_object *, uint64_t);
-
-/* A proposer: a bounded narrowing search. {2} declines. */
-void *tamarin_lean_checked_variants(whole_word_slice decls, const whole_word_slice *rows,
-                                    size_t count, whole_word_slice rules, whole_word_slice roots, uint64_t fuel) {
-    return wrap_rows(tamarin_checked_variants(atom_array(decls.data, decls.size), word_rows(rows, count),
-                    atom_array(rules.data, rules.size), atom_array(roots.data, roots.size), fuel));
-}
-
 /* The tamarin_lean_theory_* functions take the theory of a Tamarin file
    (lean/Tamarin/Theory.lean) instead of declaration words: flags (dh 1, xor 2, bp 4, mset 8,
    nat 16), the arities of the other free symbols (ids 16, 17, ...) and the number of user AC
@@ -690,28 +680,6 @@ void *tamarin_lean_theory_maude_variants(uint64_t flags, whole_word_slice free, 
                         atom_array(rules.data, rules.size), word_rows(extra, added),
                         atom_array(roots.data, roots.size), word_rows(ranks, rank_count), fuel,
                         word_rows(module, module_count), atom_array(sides.data, sides.size)));
-}
-
-extern lean_object *tamarin_general_variants(lean_object *, lean_object *, lean_object *, lean_object *, uint64_t);
-
-void *tamarin_lean_general_variants(whole_word_slice decls, const whole_word_slice *rows,
-                                    size_t count, whole_word_slice rules, whole_word_slice roots, uint64_t fuel) {
-    return wrap_rows(tamarin_general_variants(atom_array(decls.data, decls.size), word_rows(rows, count),
-                    atom_array(rules.data, rules.size), atom_array(roots.data, roots.size), fuel));
-}
-
-extern lean_object *tamarin_fold_variants(lean_object *, lean_object *, lean_object *, lean_object *,
-                                         lean_object *, uint64_t, uint64_t);
-
-/* A proposer: folding variant narrowing within `work` narrowing sites. NULL when the call was
-   interrupted: see interrupt_watch. */
-void *tamarin_lean_fold_variants(whole_word_slice decls, const whole_word_slice *rows,
-                                 size_t count, whole_word_slice rules, whole_word_slice roots,
-                                 uint64_t fuel, uint64_t work, interrupt_watch *watch) {
-    return watched_rows(watch, tamarin_fold_variants(watch_closure(watch),
-                        atom_array(decls.data, decls.size), word_rows(rows, count),
-                        atom_array(rules.data, rules.size), atom_array(roots.data, roots.size),
-                        fuel, work));
 }
 
 extern lean_object *tamarin_signed_graph_variants(uint64_t inputs, lean_object *observations);

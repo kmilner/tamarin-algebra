@@ -1,9 +1,7 @@
 import Tamarin.CertifiedTableWire
 import Tamarin.TheoryWire
 import Tamarin.CertifiedReductionWire
-import Tamarin.VariantFold
 import Tamarin.SessionTableWire
-import TamarinRuntime.Candidates.Table
 import Tamarin.FactorRefutation
 import Tamarin.TotalMatchWire
 import Tamarin.TotalUnifyExists
@@ -287,25 +285,8 @@ def sessionVariantCheck (poll : Unit → Bool) (ds : Array UInt64) (ns : Array (
     (family : Array (Array UInt64)) (fuel work : UInt64) : Array (Array UInt64) :=
   Interrupt.run poll #[#[4]] fun i => sessionVariantCheckFor i ds ns rules extra roots family fuel work
 
-@[export tamarin_checked_variants]
-def checkedVariants (ds : Array UInt64) (ns : Array (Array UInt64)) (rules roots : Array UInt64) (fuel : UInt64) :
-    Array (Array UInt64) := CheckedVariantsWire.run ds ns rules roots fuel
-
 def certifyTable (ds : Array UInt64) (ns : Array (Array UInt64)) (rules : Array UInt64) (fuel : UInt64) : Bool :=
   CertifiedTableWire.run ds ns rules fuel
-
-@[export tamarin_general_variants]
-def generalVariants (ds : Array UInt64) (ns : Array (Array UInt64)) (rules roots : Array UInt64) (fuel : UInt64) :
-    Array (Array UInt64) := TableCandidate.variants ds ns rules roots fuel
-
-@[noinline] def foldVariantsFor (i : Interrupt) (ds : Array UInt64) (ns : Array (Array UInt64))
-    (rules roots : Array UInt64) (fuel work : UInt64) : Array (Array UInt64) :=
-  @FoldVariantsWire.run i ds ns rules roots fuel work
-
-@[export tamarin_fold_variants]
-def foldVariants (poll : Unit → Bool) (ds : Array UInt64) (ns : Array (Array UInt64))
-    (rules roots : Array UInt64) (fuel work : UInt64) : Array (Array UInt64) :=
-  Interrupt.run poll #[#[4]] fun i => foldVariantsFor i ds ns rules roots fuel work
 
 @[export tamarin_variant_overlap_agrees]
 def variantOverlapAgrees (decls : Array UInt64) (nodes : Array (Array UInt64)) (roots : Array UInt64) : Bool :=

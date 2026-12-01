@@ -15,11 +15,8 @@ import Tamarin.CertifiedReductionWire
 import Tamarin.VariantCheckWire
 import Tamarin.SessionTableWire
 import Tamarin.VariantDecisionWire
-import Tamarin.Candidates.TableProofs
-import Tamarin.TableStages
 import Tamarin.DHMixedTermination
 import Tamarin.TableConfluence
-import Tamarin.CheckedVariantsPacket
 import Tamarin.TotalUnifyPacket
 import Tamarin.TotalUnifyDecline
 import Tamarin.UnifierNames
@@ -1410,9 +1407,6 @@ run_cmd do
     (``Tamarin.Executable.excludeACFactors, `tamarin_exclude_ac_factors),
     (``Tamarin.Executable.excludeRoot, `tamarin_exclude_root),
     (``Tamarin.Executable.constructorVariant, `tamarin_constructor_variant),
-    (``Tamarin.Executable.checkedVariants, `tamarin_checked_variants),
-    (``Tamarin.Executable.generalVariants, `tamarin_general_variants),
-    (``Tamarin.Executable.foldVariants, `tamarin_fold_variants),
     (``Tamarin.Executable.applyNames, `tamarin_apply_names),
     (``Tamarin.Executable.proposeUnifierNames, `tamarin_propose_unifier_names)]
   let expectedExports := contractExports ++ proposerExports
