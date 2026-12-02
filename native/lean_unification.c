@@ -366,6 +366,20 @@ uint8_t tamarin_lean_theory_certify(uint64_t flags, whole_word_slice free, uint6
                                   atom_array(rules.data, rules.size), fuel);
 }
 
+extern uint8_t tamarin_theory_refute(uint64_t, lean_object *, uint64_t, lean_object *, lean_object *,
+                                     uint64_t);
+
+/* 1 proves that the table of the theory, builtin rules and user rules, decodes and is not
+   convergent modulo the declared C and AC laws: the left side of one of its rules has two
+   irreducible reducts that differ modulo those laws. fuel bounds the rewrite tree explored from
+   each left side. 0 carries no information. */
+uint8_t tamarin_lean_theory_refute(uint64_t flags, whole_word_slice free, uint64_t ac,
+                                   const whole_word_slice *rows, size_t count,
+                                   whole_word_slice rules, uint64_t fuel) {
+    return tamarin_theory_refute(flags, atom_array(free.data, free.size), ac, word_rows(rows, count),
+                                 atom_array(rules.data, rules.size), fuel);
+}
+
 extern lean_object *tamarin_theory_path_reduce(lean_object *, uint64_t, lean_object *, uint64_t,
                                                lean_object *, lean_object *, lean_object *, uint64_t,
                                                uint64_t);

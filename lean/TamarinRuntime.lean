@@ -1,4 +1,5 @@
 import Tamarin.CertifiedTableWire
+import Tamarin.RefutedTable
 import Tamarin.TheoryWire
 import Tamarin.CertifiedReductionWire
 import Tamarin.SessionTableWire
@@ -146,6 +147,9 @@ def sessionVariantCheck (poll : Unit → Bool) (ds : Array UInt64) (ns : Array (
 def certifyTable (ds : Array UInt64) (ns : Array (Array UInt64)) (rules : Array UInt64) (fuel : UInt64) : Bool :=
   CertifiedTableWire.run ds ns rules fuel
 
+def refuteTable (ds : Array UInt64) (ns : Array (Array UInt64)) (rules : Array UInt64) (fuel : UInt64) : Bool :=
+  RefutedTable.run ds ns rules fuel
+
 /-! Exports over the theory of a Tamarin file (`Tamarin.Theory`): the caller
 sends the builtin flags, the arities of its other free symbols and the number
 of its AC symbols instead of declaration words, and the user rules of a table.
@@ -206,6 +210,17 @@ def theoryCertify (flags : UInt64) (free : Array UInt64) (ac : UInt64) (nodes : 
     (rules : Array UInt64) (fuel : UInt64) : Bool :=
   let p := Theory.wirePacket flags free ac nodes rules
   certifyTable p.ds p.ns p.es fuel
+
+/-- `true` proves that the table of the theory, builtin rules and user rules,
+is not a canonical presentation: a left side of one of its rules has two
+irreducible reducts that differ modulo the declared C and AC laws (see
+`Tamarin.RefutedTable`). `fuel` bounds the rewrite tree explored from each
+left side; `false` carries no information. -/
+@[export tamarin_theory_refute]
+def theoryRefute (flags : UInt64) (free : Array UInt64) (ac : UInt64) (nodes : Array (Array UInt64))
+    (rules : Array UInt64) (fuel : UInt64) : Bool :=
+  let p := Theory.wirePacket flags free ac nodes rules
+  refuteTable p.ds p.ns p.es fuel
 
 @[export tamarin_theory_path_reduce]
 def theoryPathReduce (poll : Unit → Bool) (flags : UInt64) (free : Array UInt64) (ac : UInt64)

@@ -159,7 +159,7 @@ end OtherNamespace
 
 # (label, text of TamarinRuntime.lean, its replacement, theorem whose proof must
 # then fail). The text is the body of a definition a contract export is built
-# on: ten of the eleven theory exports are `totalUnify`, `certifyTable`, ... on
+# on: twelve of the thirteen theory exports are `totalUnify`, `certifyTable`, ... on
 # the packet of the theory. The theorem is a contract statement, or a private lemma
 # of the proof root from which the contract statement named in the comment
 # beside it is proved, directly or through the lemma about that definition: a
@@ -167,6 +167,7 @@ end OtherNamespace
 # does. Only contract exports appear: a proposer export has no
 # contract, so nothing may depend on what it computes.
 CERTIFY_RUN = "CertifiedTableWire.run ds ns rules fuel"
+REFUTE_RUN = "RefutedTable.run ds ns rules fuel"
 TOTAL_RUN = "@TotalUnifyWire.run i decls nodes roots"
 MATCH_RUN = "TotalMatchWire.run decls nodes roots ids"
 EXISTS_RUN = "TotalMatchWire.runExists decls nodes roots ids"
@@ -210,6 +211,14 @@ EXPORT_MUTATIONS = [
      "({ sig with nodes := #[], rules := #[] } : Theory.Table).packet.es == rules) "
      "| none => false) && CertifiedTableWire.run ds ns rules fuel)",
      "theorem exportedCertifyTable_subterm"),
+    # A refuter that refutes every table, every decodable one (the builtins
+    # alone among them, which are certified), or the table without its user
+    # rules breaks the lemma theoryRefute_sound is proved from.
+    ("refutes_every_table", REFUTE_RUN, "true", "theorem exportedRefuteTable_sound"),
+    ("refutes_every_decoded_table", REFUTE_RUN, "(TableWire.input ds ns rules #[]).isSome",
+     "theorem exportedRefuteTable_sound"),
+    ("refutes_missing_rules", REFUTE_RUN, "RefutedTable.run ds ns #[] fuel",
+     "theorem exportedRefuteTable_sound"),
     # An interruptible export is tied to its search by one equation, on which
     # its contract theorems rest: a wrong search breaks that equation.
     ("total_always_defers", TOTAL_RUN, "#[#[0]]", "theorem totalUnify_quiet"),  # theoryUnify_correct

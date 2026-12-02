@@ -33,18 +33,18 @@ import Lean
 Every public theorem of this module is a contract statement: the export audit
 pins its kernel statement in `ExportManifest.txt` and every definition the
 statement depends on in `SpecManifest.txt`. Each one mentions a contract
-export, one of the fourteen exports whose reply the Rust backend uses as the
+export, one of the fifteen exports whose reply the Rust backend uses as the
 answer, or states a property of the specification itself:
 
 * `nameUnifiers`, `unpackConjunction`;
 * over the theory of a Tamarin file (`Tamarin.Theory`): `theoryUnify`,
   `theoryMaudeUnify`, `theoryUnifyCheck`, `theoryUnifyChecked`, `theoryUnifyExists`, `theoryMatch`,
-  `theoryMatchExists`, `theoryCertify`, `theoryPathReduce`, `theoryReduce`, `theoryVariantCheck`,
-  `theoryMaudeVariants`.
+  `theoryMatchExists`, `theoryCertify`, `theoryRefute`, `theoryPathReduce`, `theoryReduce`,
+  `theoryVariantCheck`, `theoryMaudeVariants`.
 
 The theory exports but `theoryMaudeVariants` are the definitions `totalUnify`,
 `maudeUnify`, `unifyCheck`, `unifyChecked`, `totalUnifyExists`, `totalMatch`, `totalMatchExists`,
-`certifyTable`, `pathReduce`, `sessionReduce` and `sessionVariantCheck` on the
+`certifyTable`, `refuteTable`, `pathReduce`, `sessionReduce` and `sessionVariantCheck` on the
 packet of the theory. Those
 definitions are no exports; the private theorems about them below are lemmas
 of the theory statements and not contract. `theoryMaudeVariants` is the search
@@ -280,6 +280,18 @@ private theorem exportedCertifyTable_sound {ds ns es fuel}
     obtain ⟨d,rs,q⟩ := packet
     exact ⟨d,rs,decoded.symm.trans (TableWire.withoutObservations decoded),
       CertifiedTableWire.sound CertifiedTableWire.correct decoded hit⟩
+
+/-- What `true` of the refuter means: the packet decodes and its table is not
+a canonical presentation over the dictionary of the packet extended by all
+ambient names, the presentation `exportedCertifyTable_sound` speaks of. Some
+term has two irreducible reducts that differ modulo the declared C and AC
+laws, so the table is not confluent (`RefutedTable.sound`). `false` carries no
+information. -/
+private theorem exportedRefuteTable_sound {ds ns es fuel}
+    (hit : Executable.refuteTable ds ns es fuel = true) :
+    ∃ d rs, TableWire.input ds ns es #[] = some ⟨d,rs,[]⟩ ∧
+      ¬ MaudeOperations.CanonicalPresentation (Rewriting.ruleRoot (TableAmbient.liftRules rs)) :=
+  RefutedTable.sound hit
 
 /-- The class the certifier has to accept. A decoded table is certified, at
 every budget, when it consists of constructor-pattern rules whose results are
@@ -973,6 +985,32 @@ theorem theoryCertify_sound {T : Theory.Table} {fuel}
   obtain ⟨d,rs,decoded,certified⟩ := exportedCertifyTable_sound hit
   exact ⟨d,rs,(Theory.wire_table T).symm.trans decoded,certified⟩
 
+/-- What `true` of the refuter means: the table of the theory, its builtin
+rules and the user rules, decodes, and it is not a canonical presentation
+(`exportedRefuteTable_sound`). This is the table and the presentation of
+`theoryCertify_sound`: `CertifiedTableWire.Certified rs` includes
+`CanonicalPresentation (ruleRoot (TableAmbient.liftRules rs))`. -/
+theorem theoryRefute_sound {T : Theory.Table} {fuel}
+    (hit : Executable.theoryRefute T.flags T.free T.ac T.nodes T.rules fuel = true) :
+    ∃ d rs, T.input = some ⟨d,rs,[]⟩ ∧
+      ¬ CanonicalPresentation (ruleRoot (TableAmbient.liftRules rs)) := by
+  obtain ⟨d,rs,decoded,refuted⟩ := exportedRefuteTable_sound hit
+  exact ⟨d,rs,(Theory.wire_table T).symm.trans decoded,refuted⟩
+
+/-- The certifier and the refuter never both accept one table, whatever
+their budgets. -/
+theorem theoryRefute_certified {T : Theory.Table} {budget fuel}
+    (certified : Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = true) :
+    Executable.theoryRefute T.flags T.free T.ac T.nodes T.rules fuel = false := by
+  cases hit : Executable.theoryRefute T.flags T.free T.ac T.nodes T.rules fuel with
+  | false => rfl
+  | true =>
+    obtain ⟨d,rs,decoded,refuted⟩ := theoryRefute_sound hit
+    obtain ⟨d',rs',decoded',_,can,_⟩ := theoryCertify_sound certified
+    rw [decoded] at decoded'
+    cases decoded'
+    exact (refuted can).elim
+
 /-- `exportedCertifyTable_subterm` on the table of the theory. -/
 theorem theoryCertify_subterm {T : Theory.Table} {d rs q} (decoded : T.input = some ⟨d,rs,q⟩)
     (cls : SubtermTable.Presentation rs) (fuel : UInt64) :
@@ -1345,6 +1383,7 @@ run_cmd do
     (``Tamarin.Executable.theoryMatch, `tamarin_theory_match),
     (``Tamarin.Executable.theoryMatchExists, `tamarin_theory_match_exists),
     (``Tamarin.Executable.theoryCertify, `tamarin_theory_certify),
+    (``Tamarin.Executable.theoryRefute, `tamarin_theory_refute),
     (``Tamarin.Executable.theoryPathReduce, `tamarin_theory_path_reduce),
     (``Tamarin.Executable.theoryReduce, `tamarin_theory_reduce),
     (``Tamarin.Executable.theoryVariantCheck, `tamarin_theory_variant_check),
