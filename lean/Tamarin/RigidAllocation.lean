@@ -1,4 +1,5 @@
-import Tamarin.FlatACVariable
+import Tamarin.Cancellation
+import Tamarin.FlatAC
 import Tamarin.FreshSubstitution
 import Tamarin.SortCheck
 import Tamarin.RigidAllocationPacket

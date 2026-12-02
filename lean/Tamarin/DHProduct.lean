@@ -1,6 +1,6 @@
 import Tamarin.ACRepresentation
 import Tamarin.Cancellation
-import Tamarin.RulePattern
+import Tamarin.MatchingFree
 import Tamarin.ConstructorVariants
 
 /-! Appending one factor to a signed exponent. A cancellation consumes one

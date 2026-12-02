@@ -93,3 +93,12 @@ theorem normalForm_free_root_unique {v u : Term sig} (hn : ∀ i, Normal R (xs i
   · exact h
 
 end Tamarin.Rewriting
+
+namespace Tamarin.Rewriting.SpecializedRule
+variable {sig : Signature} {R : Root sig} {d : sig.FreeSym}
+
+theorem apply_ground {t : Term sig} (ground : ∀ v, ¬ t.Occurs v) (σ : Substitution sig) :
+    σ.apply t = t :=
+  (Term.subst_eq_of_agree σ.image Term.var t (fun v hv => False.elim (ground v hv))).trans t.subst_id
+
+end Tamarin.Rewriting.SpecializedRule

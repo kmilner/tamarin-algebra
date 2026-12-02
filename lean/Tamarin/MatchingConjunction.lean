@@ -175,3 +175,15 @@ theorem independent_exists_iff {p q : Problem sig} (ind : Independent p q) :
     exact ⟨merge p σ τ, merge_matches hs ht (fun v hp hq => False.elim (ind v hp hq))⟩
 
 end Tamarin.Matching
+
+namespace Tamarin.Matching
+variable {sig : Signature} {p : Problem sig} {bindable : Variable → Prop}
+  {xs ys : List (Substitution sig)}
+
+theorem Complete.nonempty_iff (h : Complete p bindable xs) :
+    xs ≠ [] ↔ ∃ σ, Matches p σ ∧ Scoped p bindable σ := by
+  cases xs with
+  | nil => simpa using (empty_iff p bindable).mp h
+  | cons σ rest => exact ⟨fun _ => ⟨σ,h.sound σ List.mem_cons_self⟩, by simp⟩
+
+end Tamarin.Matching

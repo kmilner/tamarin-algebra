@@ -1,6 +1,5 @@
 import Tamarin.ACBasisComplete
 import Tamarin.VariablePermutation
-import Tamarin.ACBagSearch
 import Tamarin.ACCoverage
 import Tamarin.ACConstrainedSelection
 import Tamarin.ACHilbert
@@ -8,6 +7,19 @@ import Tamarin.Buckets
 
 /-! A terminating reference for simultaneous homogeneous equations at one
 ordinary AC head. Inputs and answer indices use natural numbers throughout. -/
+namespace Tamarin.Matching.ACBagSearch
+
+theorem dedup_distinct {α} [BEq α] [LawfulBEq α] (xs : List α) : xs.eraseDups.Nodup := by
+  cases xs with
+  | nil => simp
+  | cons x xs =>
+    rw [List.eraseDups_cons,List.nodup_cons]
+    exact ⟨by simp [List.mem_eraseDups],dedup_distinct _⟩
+termination_by xs.length
+decreasing_by have := List.length_filter_le (fun (v : α) => !v == x) xs; simp; omega
+
+end Tamarin.Matching.ACBagSearch
+
 namespace Tamarin.ACSystem.Reference
 open VariablePermutation
 variable {sig : Signature} [Interrupt]

@@ -1,7 +1,6 @@
 import Tamarin.SymbolWeight
 import Tamarin.MixedReconstruction
 import Tamarin.WholeProblem
-import Tamarin.SpecializedRule
 
 /-! A finite table may define any number of nullary free symbols using ground
 constructor terms. Multiple definitions of a symbol may differ by C or AC.

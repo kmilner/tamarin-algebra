@@ -1,7 +1,36 @@
 import Tamarin.MatchingConjunction
 import Tamarin.RootNormalForms
-import Tamarin.RuleAtHead
+import Tamarin.VariablePermutation
 import TamarinRuntime.Candidate
+
+namespace Tamarin.Rewriting
+variable {sig : Signature}
+
+/-- All and only instances of rules in the same head bucket can rewrite a free
+application. This characterization permits overlapping rules, any right-hand
+side, and any traversal order of the rule table. -/
+theorem ruleRoot_free_iff (rules : List (Equation sig)) (d : sig.FreeSym)
+    (apps : ∀ r ∈ rules, ConstructorVariants.Application r.lhs)
+    (ys : Fin (sig.arity d) → Term sig) (b : Term sig) :
+    ruleRoot rules (.free d ys) b ↔
+      ∃ p rhs, (⟨.free d p, rhs⟩ : Equation sig) ∈ rules ∧
+        ∃ σ : Substitution sig, (∀ i, ys i = σ.apply (p i)) ∧ b = σ.apply rhs := by
+  constructor
+  · rintro ⟨⟨lhs, rhs⟩, hm, σ, hl, hb⟩
+    have ha := apps _ hm
+    cases lhs with
+    | free g p =>
+      have he : d = g := Head.free.inj (congrArg ConstructorVariants.head hl)
+      subst g
+      change Term.free d ys = Term.free d (fun i => σ.apply (p i)) at hl
+      cases hl
+      exact ⟨p, rhs, hm, σ, fun _ => rfl, hb⟩
+    | var | atom => exact False.elim ha
+    | comm | ac => cases hl
+  · rintro ⟨_, _, hm, σ, hy, hb⟩
+    exact ⟨_, hm, σ, congrArg (Term.free d) (funext hy), hb⟩
+
+end Tamarin.Rewriting
 
 namespace Tamarin.Rewriting.RootExclusion
 open ConstructorVariants

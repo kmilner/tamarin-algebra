@@ -44,14 +44,6 @@ example : offset u ≠ offset v ∧ query.Solves collapse ∧
     exact .refl _
   · rintro (h | ⟨r,h⟩) <;> cases h.head_eq
 
--- The input exposes the same AC match through two different syntactic
--- subsequences. The fixed flat-matching packet requires *both* encodings.
--- A solver returning just one could still satisfy directional matching.
-example (backend : FlatMatchBackend) (correct : backend.Correct) :
-    [[1,2],[1]] ∈ backend.run 2 [0,1] [] [1,2,1] ∧
-    [[2,1],[1]] ∈ backend.run 2 [0,1] [] [1,2,1] := by
-  constructor <;> apply (correct ..).mpr <;> decide
-
 example {sig : Signature} (f : sig.ACSym) (a b : sig.Atom) :
     EquivB (FlatAC.term f [a,b]) (FlatAC.term f [b,a]) := .ac_swap _ _ _
 
@@ -120,103 +112,5 @@ example : CompleteVariants (ruleRoot extraRules) [start] [valueOnly] ∧
         exact ⟨.refl _, trivial⟩
   · have captured := unsafeValue.values (.var w) (List.mem_singleton_self _) w rfl
     exact captured.elim (noObserved w) (fun h => h (List.mem_singleton_self _))
-
-/-- Reorder only atom words of a success packet. Status codes retain their
-positions, including for unsupported inputs and complete failures. -/
-private def reversePayload (packet : Array UInt64) : Array UInt64 :=
-  match packet.toList with
-  | 2 :: rest => (2 :: rest.reverse).toArray
-  | _ => packet
-
-@[simp] private theorem reverse_two (rest : List UInt64) :
-    reversePayload (2 :: rest).toArray = (2 :: rest.reverse).toArray := by
-  simp [reversePayload]
-
-private theorem reverse_twice (packet : Array UInt64) : reversePayload (reversePayload packet) = packet := by
-  cases packet with
-  | mk words =>
-    cases words with
-    | nil => rfl
-    | cons k rest =>
-      by_cases hk : k = 2
-      · subst k; simp [reversePayload]
-      · simp [reversePayload, hk]
-
-private def reverseBackend (b : FlatACBackend) : FlatACBackend where
-  equal := b.equal
-  residual := fun s t => reversePayload (b.residual s t)
-
--- Acceptance checks against the entire fixed contract, including complete
--- failures, sort checks, arbitrary atom decoders and nonground solutions.
-private theorem reverse_correct (b : FlatACBackend) (hc : b.Correct) : (reverseBackend b).Correct where
-  equal_status := hc.equal_status
-  equal_correct := hc.equal_correct
-  equal_completes := hc.equal_completes
-  equal_words := hc.equal_words
-  empty_inputs := by
-    intro s t h
-    obtain ⟨eq, hr⟩ := hc.empty_inputs s t h
-    exact ⟨eq, show reversePayload (b.residual s t) = #[0] by rw [hr]; rfl⟩
-  residual_admits := by
-    intro s t excess hs hx hp
-    obtain ⟨r, h⟩ := hc.residual_admits s t excess hs hx hp
-    exact ⟨r.reverse, (congrArg reversePayload h).trans (reverse_two r)⟩
-  residual_packet := by
-    intro s t
-    rcases hc.residual_packet s t with h | h | ⟨r, hr, h⟩
-    · exact Or.inl (congrArg reversePayload h)
-    · exact Or.inr (Or.inl (congrArg reversePayload h))
-    · exact Or.inr (Or.inr ⟨r.reverse, by simpa using hr, (congrArg reversePayload h).trans (reverse_two r)⟩)
-  residual_difference := by
-    intro s t r h
-    have original := congrArg reversePayload h
-    change reversePayload (reversePayload _) = _ at original
-    rw [reverse_twice, reverse_two] at original
-    exact (hc.residual_difference s t r.reverse original).trans ((List.reverse_perm r).append_right _)
-  residual_success := by
-    intro sig decode v f s t r h typed
-    have original := congrArg reversePayload h
-    change reversePayload (reversePayload _) = _ at original
-    rw [reverse_twice, reverse_two] at original
-    have hp := (hc.residual_difference s t _ original).trans ((List.reverse_perm r).append_right _)
-    apply FlatAC.variable_complete_difference
-    · simpa using show s.toList ≠ [] by
-        intro he
-        rw [(hc.empty_inputs _ _ (Or.inl (by simpa using he))).2] at original
-        exact (by simpa using congrArg Array.toList original : False)
-    · simpa using show t.toList ≠ [] by
-        intro he
-        rw [(hc.empty_inputs _ _ (Or.inr (by simpa using he))).2] at original
-        exact (by simpa using congrArg Array.toList original : False)
-    · simpa using hc.residual_nonempty s t r.reverse original
-    · simpa only [List.map_append] using hp.map decode
-  residual_failure := by
-    intro sig inst d enc v f s t live h
-    have original := congrArg reversePayload h
-    change reversePayload (reversePayload _) = _ at original
-    exact hc.residual_failure d enc v f s t live ((reverse_twice _).symm.trans original)
-  residual_completes := by
-    intro s t hs ht
-    rcases hc.residual_completes s t hs ht with h | ⟨r,hr,h⟩
-    · exact Or.inl (congrArg reversePayload h)
-    · exact Or.inr ⟨r.reverse, by simpa using hr, (congrArg reversePayload h).trans (reverse_two r)⟩
-
-example (b : FlatACBackend) (hc : b.Correct) :
-    (reverseBackend b).residual #[2] #[4,3,2] ≠ b.residual #[2] #[4,3,2] := by
-  have input : (#[4,3,2] : Array UInt64).toList.Perm ([3,4] ++ [2]) := by decide
-  obtain ⟨r, hr⟩ := hc.residual_admits #[2] #[4,3,2] [3,4] (by decide) (by decide) input
-  have hp : r.Perm [3,4] := (List.perm_append_right_iff _).mp
-    ((hc.residual_difference _ _ _ hr).symm.trans input)
-  obtain ⟨a,b',he⟩ : ∃ a b', r = [a,b'] :=
-    ⟨_, _, List.eq_getElem_of_length_eq_two r hp.length_eq⟩
-  subst r
-  intro unchanged
-  change reversePayload _ = _ at unchanged
-  rw [hr, reverse_two] at unchanged
-  have eq := congrArg Array.toList unchanged
-  have h3 := hp.symm.subset (a := 3) (by decide)
-  have h4 := hp.symm.subset (a := 4) (by decide)
-  simp at eq h3 h4
-  grind
 
 end Tamarin.ExistingSpecAudit

@@ -1,5 +1,4 @@
 import Tamarin.ConstructorPresentation
-import Tamarin.DHConstructorExtension
 import Tamarin.DHWireSymbols
 import Tamarin.SubtermDecrease
 import Tamarin.XorTableWire

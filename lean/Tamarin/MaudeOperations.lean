@@ -1,4 +1,4 @@
-import Tamarin.MatchOrder
+import Tamarin.MatchingConjunction
 import Tamarin.VariablePermutation
 import Tamarin.Rewriting
 

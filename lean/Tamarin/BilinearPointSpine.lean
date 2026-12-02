@@ -1,7 +1,28 @@
-import Tamarin.BilinearPointStaging
+import Tamarin.BilinearScalars
 
 /-! An arbitrarily nested sequence of point actions has one underlying
 plain point and one signed scalar multiplicity at every factor class. -/
+namespace Tamarin.Rewriting.Bilinear
+open ConstructorVariants DHPeer Cancellation
+variable {sig : Signature} {s : Symbols sig} {T : Table s} {E : ExtraTable T} {β : Operators sig}
+
+/-- A signed argument which exposes a point action is already normal:
+the whole point is an opaque factor for the signed product. -/
+theorem signed_point_normal (β : Operators sig) {R : Root sig} {t : Term sig}
+    (domain : Staging.Signed s R t) (point : head t = .free β.pmult) : Normal R t := by
+  obtain ⟨z,h⟩ := domain (classOf s.product.one)
+  have different {f : sig.FreeSym} (arity : sig.arity f ≠ 2) : head t ≠ .free f := by
+    intro same
+    have eq := Head.free.inj (point.symm.trans same)
+    exact arity (eq ▸ β.arity)
+  rw [Balance.read_alien s _ _ _ (by rw [point]; intro h; cases h)
+    (different (by rw [s.invArity]; decide)) (different (by rw [s.oneArity]; decide))] at h
+  apply Classical.byContradiction
+  intro nn
+  simp [Balance.alien,nn] at h
+
+end Tamarin.Rewriting.Bilinear
+
 namespace Tamarin.Rewriting.Bilinear.PointSpine
 open ConstructorVariants DHPeer Cancellation
 variable {sig : Signature} {s : Symbols sig} {β : Operators sig} {T : Table s} {E : ExtraTable T}

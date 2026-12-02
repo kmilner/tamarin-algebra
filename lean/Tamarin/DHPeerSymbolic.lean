@@ -1,5 +1,6 @@
 import Tamarin.DHPeerProduct
-import Tamarin.DHPeerTuple
+import Tamarin.DHPeerNames
+import Tamarin.StableVariants
 
 /-! Normality of the symbolic DH peer branches follows from the actual
 power, inverse, and multiplication buckets and the distinct witness names. -/

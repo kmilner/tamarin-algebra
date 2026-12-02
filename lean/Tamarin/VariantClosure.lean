@@ -1,4 +1,3 @@
-import Tamarin.GeneralVariants
 import Tamarin.CertifiedReductionWire
 import Tamarin.GuessedMatching
 import Tamarin.CanonicalNarrowing

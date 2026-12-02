@@ -25,10 +25,8 @@ import TamarinRuntime.ACFeasibility
 import TamarinRuntime.OperandUnification
 import TamarinRuntime.Candidate
 import TamarinRuntime.FactorCheck
-import TamarinRuntime.ACBagSearch
 import TamarinRuntime.ACSubgroups
 import TamarinRuntime.OpenMatchSelect
-import TamarinRuntime.Residual
 import TamarinRuntime.SignedGraph
 import TamarinRuntime.SortedMatch
 import TamarinRuntime.UnifierSelfNames

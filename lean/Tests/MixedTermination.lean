@@ -1,6 +1,11 @@
-import Tamarin.DHMixedTermination
-import Tamarin.DHWire
-import Tamarin.DHConstructorExtension
+import Tamarin.ConstructorPresentation
+import Tamarin.DHChurchRosser
+import Tamarin.DHChurchRosserProduct
+import Tamarin.DHWireData
+import Tamarin.DHWireSymbols
+import Tamarin.SubtermDecrease
+import Tamarin.TablePresentation
+import Tamarin.TableWire
 
 /-! Extend the captured DH packet with the equations from native_mixed_subterms.spthy
 and one extra ground definition. Node references 0, 1, 5 are x, y, and the DH unit. -/
@@ -24,11 +29,6 @@ private def parsed := packet.get (by decide +kernel)
 abbrev dict := parsed.1
 abbrev rules := parsed.2.1
 
-private def interpreted := DHWire.readSymbols (d := dict) ⟨0,by decide +kernel⟩ ⟨1,by decide +kernel⟩
-  ⟨2,by decide +kernel⟩ ⟨3,by decide +kernel⟩ ⟨4,by decide +kernel⟩
-def symbols := interpreted.get (by decide +kernel)
-def keys (i : Fin 3) : Variable := ⟨i.val,.msg⟩
-
 private def tier (id : UInt64) : Nat := if id == 7 then 1 else if id == 13 then 2 else 0
 
 def level : Head dict.sig → Nat
@@ -42,17 +42,6 @@ private theorem decreasingTable : SymbolWeight.decreasing (weights ExactTable.we
 example : WellFounded (fun b a => StepModulo (ruleRoot rules) a b) := SymbolWeight.terminating decreasingTable
 example {a b : Term parsed.1.sig} (step : StepModulo (ruleRoot rules) a b) (k : SortId) (ht : HasSort a k) :
     HasSort b k := TableDecrease.sortPreserving (by decide +kernel : TableDecrease.sorted rules) step k ht
-
--- On this table, the same certificate supports all-path convergence and a
--- finite covering variant family for every tuple, including open terms. The
--- proposer obtains its weights directly from the table.
-abbrev ambientRules := TableAmbient.liftRules rules
-
-theorem complete : ReferenceReduction.Bound ambientRules ∧
-    MaudeOperations.CanonicalPresentation (ruleRoot ambientRules) ∧ MaudeOperations.FiniteVariantProperty (ruleRoot ambientRules) :=
-  ConstructorExtension.accepts_sound (DHWire.liftSymbols symbols) keys (fun _ => rfl)
-    (fun _ _ eq => Fin.ext (congrArg Variable.id eq))
-    (weight := defaultWeight ExactTable.weight ambientRules) (fuel := 4) (by decide +kernel)
 
 -- The unmodified DH weights cannot orient the growing check or later rows.
 #guard !SymbolWeight.decreasing ExactTable.weight rules

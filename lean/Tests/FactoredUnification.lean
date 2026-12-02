@@ -1,4 +1,4 @@
-import Tamarin.DenseOpening
+import Std.Data.HashMap.Lemmas
 import TamarinRuntime
 
 namespace Tamarin.FactoredUnificationTests

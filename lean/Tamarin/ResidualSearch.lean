@@ -1,4 +1,6 @@
-import Tamarin.Residual
+import Tamarin.Commutative
+import Tamarin.FiniteOccurs
+import Tamarin.MatchingFree
 
 /-! An ordinary residual substitution is shared by the entire worklist.
 The denotation also observes bindings for variables erased from the remainder,

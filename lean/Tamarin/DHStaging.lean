@@ -1,6 +1,5 @@
 import Tamarin.DHGroupExistence
 import Tamarin.DHSignedMatrix
-import Tamarin.VariantPresentation
 
 /-! Child-first staging for signed exponent expressions and powers. The source
 may reduce in any order, including tower flattening before either operand

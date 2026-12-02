@@ -1,4 +1,7 @@
-import Tamarin.MatchingFlatAC
+import Tamarin.Cancellation
+import Tamarin.FlatAC
+import Tamarin.Matching
+import TamarinRuntime.Interface
 import Tamarin.ACRepresentation
 import Tamarin.FlatMatchSearch
 
@@ -6,6 +9,24 @@ import Tamarin.FlatMatchSearch
 The subject is a nonempty product of rigid atoms. Variables may repeat; no
 linearity assumption is made. Every matching image must be B-equivalent to a
 nonempty submultiset of the subject, which makes finite search complete. -/
+namespace Tamarin.FlatAC
+variable {sig : Signature}
+
+theorem term_hasSort (f : sig.ACSym) (xs : List sig.Atom) (hx : xs ≠ [])
+    (hs : ∀ a ∈ xs, Subsort (sig.atomSort a) (sig.acSort f)) :
+    HasSort (term f xs) (sig.acSort f) := by
+  induction xs with
+  | nil => exact False.elim (hx rfl)
+  | cons a xs ih =>
+    have ha : HasSort (.atom a : Term sig) (sig.acSort f) :=
+      .widen (.atom a) (hs a (by simp))
+    cases xs with
+    | nil => exact ha
+    | cons b xs =>
+      exact .ac f _ _ ha (ih (by simp) (fun c hc => hs c (List.mem_cons_of_mem _ hc)))
+
+end Tamarin.FlatAC
+
 namespace Tamarin.FlatMatching
 variable {sig : Signature}
 

@@ -1,32 +1,19 @@
 import Tamarin
 import Tamarin.ReductionSignatureExtension
 import Tamarin.CheckedReductionPacket
-import Tamarin.DHMixedVariants
-import Tamarin.DHFiniteVariants
+import Tamarin.DHConstructorWireData
+import Tamarin.DHWireData
 import Tamarin.TablePresentation
-import Tamarin.DHWire
-import Tamarin.DHConstructorWire
-import Tamarin.JointGroupTable
-import Tamarin.CertifiedReduction
 import Tamarin.CertifiedReductionWire
 import Tamarin.VariantCheckWire
 import Tamarin.SessionTableWire
 import Tamarin.VariantDecisionWire
-import Tamarin.DHMixedTermination
-import Tamarin.TableConfluence
 import Tamarin.TotalUnifyPacket
 import Tamarin.TotalMatchPacket
 import Tamarin.SignatureExtension
 import Tamarin.MatchingSignatureExtension
 import Tamarin.UnavailableSort
 import Tamarin.VariantSortRestriction
-import Tamarin.ACMatchPacket
-import Tamarin.ACMatchAnswerPacket
-import Tamarin.ACPagePacket
-import Tamarin.ProjectedRuleMatches
-import Tamarin.ACMatchSortedBags
-import Tamarin.ACBagAnswers
-import Tamarin.ACBagSearch
 
 /-!
 # Theorems that are not part of the contract
@@ -209,6 +196,22 @@ theorem joinedFlatXorVariants_packed {sig : Signature} {A : Type} {keys : List V
     typed normal slots used scope n stable fun ρ hn a _ _ => (admit a).unique ρ hn
 
 end Tamarin
+
+namespace Tamarin.Rewriting.VariantReconstruction
+variable {sig : Signature} {R : Root sig}
+
+/-- Every substitution packet in the pairing backend uses this reference
+decoder. Projection rewriting has unique normal forms modulo B on all inputs. -/
+theorem pairing (q : List Pairing.PTerm) (σ : Pairing.PSubst) :
+    (Pairing.referenceVariant q σ).Reconstructible Pairing.root q := by
+  intro values hv
+  apply Aligned.map_right hv
+  intro t _ u hu
+  exact Pairing.normal_unique_modulo (Pairing.rewriting_reducesModulo hu.1)
+    (.rewrite (Pairing.normalize_reduces (σ.apply t))) ((Pairing.normal_iff_rewriting _).mpr hu.2.1)
+    (Pairing.normalize_normal _)
+
+end Tamarin.Rewriting.VariantReconstruction
 
 /-- Every substitution decoded by the shared pairing contract determines all packed values modulo B. -/
 theorem Tamarin.exportedPairing_reconstruction (q : List Tamarin.Pairing.PTerm) (σ : Tamarin.Pairing.PSubst) :

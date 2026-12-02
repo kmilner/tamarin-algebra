@@ -341,3 +341,15 @@ theorem PowerBucket.peer_unique {T : Table s} (bucket : PowerBucket T)
     sy (.widen sr .fresh_msg) (Factor.of_fresh s sr).nonUnit ny nr nu nv
 
 end Tamarin.Rewriting.DHPeer
+
+namespace Tamarin.Rewriting.DHExponent.Caller
+open DHPeer ConstructorVariants
+variable {sig : Signature}
+
+theorem apply_pow (s : Symbols sig) (σ : Substitution sig) (g e : Term sig) :
+    σ.apply (s.power g e) = s.power (σ.apply g) (σ.apply e) := by
+  apply congrArg (Term.free s.pow); funext i
+  change σ.apply (if _ then _ else _) = (if _ then _ else _)
+  split <;> rfl
+
+end Tamarin.Rewriting.DHExponent.Caller

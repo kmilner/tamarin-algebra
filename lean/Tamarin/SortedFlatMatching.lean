@@ -1,4 +1,4 @@
-import Tamarin.FlatMatchContract
+import Tamarin.FlatMatching
 import Tamarin.FreshSubstitution
 import Tamarin.SortCheck
 

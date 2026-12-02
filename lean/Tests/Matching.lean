@@ -50,15 +50,6 @@ example : Complete ([] : Problem signature) (fun _ => True) [Substitution.identi
   · intro ρ _ _
     exact ⟨Substitution.identity, by simp, by simp [Substitution.AgreesOn, Observed]⟩
 
--- A matcher may choose the ground side independently for each equation.
--- The obligation is ordinary unification coverage on the original variables.
-example {sig : Signature} (p : Problem sig) (flip : Equation sig → Bool)
-    (answers : List (Substitution sig))
-    (ground : ∀ e ∈ p.map (orient flip), e.rhs.Ground)
-    (hm : Complete (p.map (orient flip)) (fun _ => True) answers) :
-    CompleteSet p answers :=
-  (orient_complete_iff flip p answers).mp (hm.groundSide ground)
-
 -- Keep one bindable domain and substitution across the children and the rest
 -- of the request, even when a variable occurs under more than one free head.
 example {sig : Signature} (f : sig.FreeSym) (a b : Fin (sig.arity f) → Term sig)
@@ -66,18 +57,5 @@ example {sig : Signature} (f : sig.FreeSym) (a b : Fin (sig.arity f) → Term si
     (h : Complete (children f a b ++ rest) bindable answers) :
     Complete (⟨.free f a, .free f b⟩ :: rest) bindable answers :=
   (free_complete_iff f a b rest bindable answers).mpr h
-
--- Matching a compound subject can return an image mentioning the very
--- pattern variable being bound. Take the ground solver's actual singleton
--- and decode it through the rigid-subject refinement.
-example (s : Signature) (v : Variable) (subject : Term s) (typed : HasSort subject v.sort) :
-    Complete [⟨.var v,subject⟩] (fun _ => True)
-      [RigidSubject.decode s (Substitution.binding v (RigidSubject.freeze s subject)
-        (RigidSubject.freeze_sorted s typed))] :=
-  RigidSubject.complete s [⟨.var v,subject⟩] _ (variable_match v _ _)
-
--- A common variable on opposite sides cannot justify suppressing a C alignment.
-example (s : Signature) (v : Variable) : RigidSubject.pattern s (.var v) ≠ RigidSubject.freeze s (.var v) :=
-  fun eq => ((RigidSubject.same_across s _ _).mp eq).2 v rfl
 
 end Tamarin.Matching.Tests

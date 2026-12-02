@@ -1,7 +1,7 @@
 import Tamarin.CertifiedTable
 import Tamarin.CertifiedTableWire
-import Tamarin.DHWire
-import Tamarin.DHConstructorWire
+import Tamarin.DHConstructorWireData
+import Tamarin.DHWireData
 import Tamarin.XorConstructorWireData
 import Tamarin.JointGroupWireData
 import Tamarin.BilinearWireData
@@ -11,9 +11,18 @@ namespace Tamarin.CertifiedTableTests
 set_option maxRecDepth 8192
 set_option maxHeartbeats 16000000
 
+-- The rule tables of two real Rust packets, decoded as the encoder sent them.
+private def dhPacket := (TableWire.input DHWire.declarations DHWire.nodes DHWire.ruleRoots
+    DHWire.observationRoots).get (by decide +kernel)
+private abbrev dhRules := dhPacket.2.1
+private def dhConstructorPacket := (TableWire.input DHConstructorWire.declarations
+    DHConstructorWire.nodes DHConstructorWire.ruleRoots DHConstructorWire.observationRoots).get
+    (by decide +kernel)
+private abbrev dhConstructorRules := dhConstructorPacket.2.1
+
 -- Reconstruct the operator assignment from both real Rust tables.
-example : CertifiedTable.admits DHWire.rules 0 := by decide +kernel
-example : CertifiedTable.admits DHConstructorWire.rules 0 := by decide +kernel
+example : CertifiedTable.admits dhRules 0 := by decide +kernel
+example : CertifiedTable.admits dhConstructorRules 0 := by decide +kernel
 
 -- The five declarations are deliberately reordered, with new numeric IDs.
 -- Rule variable IDs change too, and equation order has no semantic meaning.
@@ -29,13 +38,13 @@ private def check (roots : Array UInt64) := Id.run do
 -- Shape detection still sees all four hints after adding a competing DH rule.
 -- Dropping one of the thirteen rules also rejects the module.
 #guard !check (DHWire.ruleRoots ++ #[8,5])
-#guard (List.range DHWire.rules.length).all fun i =>
-  !CertifiedTable.admits (DHWire.rules.eraseIdx i) 1
+#guard (List.range dhRules.length).all fun i =>
+  !CertifiedTable.admits (dhRules.eraseIdx i) 1
 
 -- Preserving operator vocabulary and row count alone cannot certify a
 -- presentation. Reverse each oriented equation in turn.
-#guard (List.range DHWire.rules.length).all fun i =>
-  !CertifiedTable.admits (DHWire.rules.modify i (fun r => ⟨r.rhs,r.lhs⟩)) 1
+#guard (List.range dhRules.length).all fun i =>
+  !CertifiedTable.admits (dhRules.modify i (fun r => ⟨r.rhs,r.lhs⟩)) 1
 
 -- The encoder puts the three XOR equations last in the mixed six-rule packet.
 -- A missing or reversed equation must never select the full XOR presentation.

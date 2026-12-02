@@ -1,6 +1,6 @@
 import Tamarin.MaudeOperations
 import Tamarin.MixedUnification
-import Tamarin.VariantReconstruction
+import Tamarin.PairingRewriting
 import Tamarin.StableVariants
 import Tamarin.NarrowingFrontier
 

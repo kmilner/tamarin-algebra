@@ -1,5 +1,7 @@
 import TamarinRuntime.SignedGraph
-import Tamarin.DHExponentCallerOps
+import Tamarin.DHTowerFlatten
+import Tamarin.DHTowerSound
+import Tamarin.VariantJoinPacked
 import Tamarin.ACBasis
 import Tamarin.StableVariants
 

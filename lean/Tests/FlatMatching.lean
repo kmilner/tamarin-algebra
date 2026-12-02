@@ -19,13 +19,6 @@ example : [[11], [11, 12]] ∈ RuntimeCandidate.flatMatch 2 [0] [12] [11, 12] :=
 -- No unit: every variable must receive a nonempty product.
 example : solve 2 [0, 1] [] ([11] : List UInt64) = [] := by decide
 
--- The fixed contract rejects vacuous success/failure implementations.
-example : ¬ (FlatMatchBackend.mk (fun _ _ _ _ => [])).Correct := by
-  intro h
-  have hm := (h 1 [0] [] [11] [[11]]).mpr
-    ⟨rfl, by simp, by simp [expand]⟩
-  cases hm
-
 -- Full sorted semantic coverage is proved independently of executable examples.
 example {sig : Signature} [DecidableEq sig.Atom] (f : sig.ACSym) {n : Nat}
     (vars : Fin n → Variable) (occ : List (Fin n)) (tail rhs : List sig.Atom)

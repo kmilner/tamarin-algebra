@@ -1,6 +1,8 @@
 import Tamarin.WholeProblem
 import Tamarin.WholeLayout
-import Tamarin.SpecializedRule
+import Tamarin.RootNormalForms
+import Tamarin.VariablePermutation
+import Tamarin.SortCheck
 
 namespace Tamarin.WholeProblem
 open Whole

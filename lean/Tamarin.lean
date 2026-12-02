@@ -55,9 +55,7 @@ import Tamarin.TheoryMaudeVariants
 
 -- Runtime code and contract proofs: in the import closure of TamarinRuntime,
 -- or needed by a theorem of TamarinCI.
-import Tamarin.LinearACMatch
 import Tamarin.TermEncoding
-import Tamarin.MatchingFlatAC
 import Tamarin.MatchingConjunction
 import Tamarin.ACResidual
 import Tamarin.CompoundMatching
@@ -77,7 +75,6 @@ import Tamarin.CompoundPartitions
 import Tamarin.OpenMatchCancellation
 import Tamarin.FreeTreeMatch
 import Tamarin.OpenMatchAdapter
-import Tamarin.MatchOrder
 import Tamarin.NestedTreeMatch
 import Tamarin.ACSubgroups
 import Tamarin.ACUnifierExclusion
@@ -120,30 +117,10 @@ import TamarinRuntime
 -- (unpinned), by tests, or by both, and by nothing above.
 import Tamarin.SignatureTable
 import Tamarin.FlatAnswerIncidence
-import Tamarin.ConjunctRefutation
-import Tamarin.GroundNarrowing
 import Tamarin.XorVariants
 import Tamarin.XorFlatPacked
-import Tamarin.VariantReconstruction
-import Tamarin.RigidSubject
 
 -- Needed by tests only.
 import Tamarin.Reflexive
-import Tamarin.IndependentUnification
-import Tamarin.IdentityTable
-import Tamarin.GroundSideUnification
-import Tamarin.SharedOffset
-import Tamarin.CompoundOffsetRefinement
-import Tamarin.DenseOpening
-import Tamarin.ResidualVariableWorklist
-import Tamarin.ResidualRigidWorklist
-import Tamarin.MixedSizeSystem
-import Tamarin.BilinearMapStaging
 import Tamarin.MaudeOperationRefinements
-import Tamarin.MatchViaUnification
-
--- Needed by nothing that is built. README.md cites ObservationRepresentative under
--- specification-generated coverage. (The modules whose theorems comments in
--- tamarin-rs cited as the argument for a Rust variant solver were removed with
--- those solvers.)
-import Tamarin.ObservationRepresentative
+import Tamarin.ConstructorReduction

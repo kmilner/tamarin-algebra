@@ -1,4 +1,5 @@
-import Tamarin.CertifiedReduction
+import Tamarin.CertifiedTableWire
+import Tamarin.CheckedReductionPacket
 
 /-! Reduction along one rewrite path. On a table accepted by the certifier
 every path ends in the same normal form, so nothing else has to be explored.
