@@ -1,8 +1,8 @@
 import Tamarin.DHProductUnique
 
-/-! A positive exponent product may cancel any submultiset of negative factors in
-a received power. The mask ranges over occurrences, so two exponent positions
-may be equal after substitution without losing multiplicity. -/
+/-! A list of exponent factors packed into one DH product. When every factor is
+a single positive factor, the bag of the product is the list of their classes,
+with multiplicity. -/
 namespace Tamarin.Rewriting.DHTower
 open DHPeer Cancellation
 variable {α β : Type} {sig : Signature}

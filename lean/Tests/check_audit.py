@@ -494,9 +494,8 @@ def standalone_audit(directory: str, env: dict) -> None:
         assert re.search(rf"^\w+ {re.escape(constant)} [0-9a-f]{{64}}$", recorded, flags=re.M), (
             f"{constant}, part of the contract, is not recorded")
     for constant in ["Tamarin.MixedUnification", "Tamarin.CertifiedTable.admits",
-                     "Tamarin.CheckedReduction.run", "Tamarin.GeneralVariants.run",
-                     "Tamarin.CheckedReductionWire.admitted", "Tamarin.VariantCertificate.check",
-                     "Tamarin.ACSystem", "Tamarin.RuntimeCandidate"]:
+                     "Tamarin.CheckedReduction.run", "Tamarin.CheckedReductionWire.admitted",
+                     "Tamarin.VariantCertificate.check", "Tamarin.ACSystem"]:
         assert not re.search(rf"^\w+ {re.escape(constant)}\b", recorded, flags=re.M), (
             f"{constant}, an implementation or reference procedure, is recorded as specification")
     assert not re.search(r"^contract ", recorded, flags=re.M), "a constant is recorded by type only"

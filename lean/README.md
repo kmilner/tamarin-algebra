@@ -57,7 +57,10 @@ lists the modules it imports under the first that applies:
 Both proof roots import `Tamarin.lean`, so the import graph shows no module as unused: what uses a
 module has to be read from the compiled declarations and from what the tests elaborate.
 Modules that none of these roles needed were removed; the lemmas of theirs that a remaining
-module used moved into it.
+module used moved into it. Later the same was done declaration by declaration: a declaration
+that no contract or proposer theorem, export or CI test reaches, through its statement, its
+proof, its code or a `csimp` replacement, was removed, and so were the tests that exercised
+only such declarations.
 
 ## Run the experimental backends
 
@@ -113,7 +116,7 @@ itself modulo AC even though it has no Tamarin sort. A `Msg` variable cannot bin
 
 | Command | Required answer | Lean and Maude 3.5.1 sources |
 | --- | --- | --- |
-| `unify` | A finite family of sort-respecting substitutions that solve the whole conjunction modulo B. Every solution, including a nonground one, factors through one answer using one substitution on all query variables. A complete empty family proves impossibility. | [Unification](Tamarin/Unification.lean) · [Whole-problem contract](Tamarin/WholeContract.lean) · [Maude unification](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Mixfix/unify.cc) |
+| `unify` | A finite family of sort-respecting substitutions that solve the whole conjunction modulo B. Every solution, including a nonground one, factors through one answer using one substitution on all query variables. A complete empty family proves impossibility. | [Unification](Tamarin/Unification.lean) · [Maude unification](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Mixfix/unify.cc) |
 | `match` | All assignments to the bindable pattern variables, up to B on their images. The subject and any pattern variables frozen by the caller stay rigid. A Boolean query asks whether an assignment exists. | [Matching](Tamarin/Matching.lean) · [Maude pattern and subject search](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Mixfix/match.cc#L42-L127) |
 | `reduce` | A reachable, irreducible result for the input, including open terms, using the active rewrite equations modulo B. On a convergent, sort-preserving presentation, all normal forms agree modulo B. | [Rewriting](Tamarin/Rewriting.lean) · [Maude reduction](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Mixfix/execute.cc#L245-L269) |
 | `get variants` | A finite covering family of normalized substitutions and values. A single further substitution explains every binding and position in a packed query modulo B, without another reduction. Rust retains the bindings and must be able to recover the values by substituting and reducing. | [Reconstruction](TamarinProposers.lean) · [Packed rule queries](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-theory/src/tools/rule_variants.rs) · [Rust reply parser](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_parse.rs) · [Maude initialization](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Higher/variantSearch.cc#L215-L295) · [Printed rows and incomplete search](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Mixfix/getVariants.cc#L119-L174) |
@@ -622,8 +625,9 @@ Install the workflow and ownership file when activating the ruleset. [Ruleset](.
 
 This section describes the packets of the exports. Where it describes the steps of the bounded
 solvers (flat and sorted AC matching, operand and residual steps, factor checks, cancellation and
-DH image tables), it describes library code whose exports were proposers of the retired
-specialised variant solvers and were removed with them; no export runs those steps now. On
+DH image tables), it describes steps of the retired specialised variant solvers. Their
+proposer exports were removed with them, and the library code that only they ran was removed
+later; no export runs those steps now. On
 `proved-only`, the unification and matching requests that reach the backend go to
 `tamarin_unpack_conjunction`, `tamarin_theory_unify`, `tamarin_theory_unify_exists`,
 `tamarin_theory_unify_check`, `tamarin_theory_unify_checked`, `tamarin_theory_match` and
@@ -723,7 +727,7 @@ homogeneous solver through the operand export. It reserves names locally from th
 pending terms and accumulated bindings, including witnesses confined to another variable’s image.
 [Worklist semantics](Tamarin/ResidualSearch.lean) ·
 [Rust encoder](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/lean_unification/whole.rs) ·
-[Fixed graph wire format](TamarinWire.lean) · [Flat-row proof](Tamarin/WholeLayout.lean) ·
+[Fixed graph wire format](TamarinWire.lean) ·
 [C bridge](../native/lean_unification.c)
 
 Rust retains full term identities and concrete caller names. For witness-bearing answers, every
@@ -737,15 +741,13 @@ caller’s scope when necessary. The whole-problem export takes no freshness arg
 [Rust allocator](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/subst_vfresh.rs)
 
 The factor check (formerly the proposer export `tamarin_check_factors`, removed with the variant
-joins that called it) checks a factoring that Rust proposes: a
+joins that called it) checked a factoring that Rust proposes: a
 substitution θ and residual equations. Composing θ
 with any residual solution must solve the original equations. Every original solution ρ must
-also solve the residual and agree with ρ ∘ θ on every original variable. Lean proves these
-properties by checking three root lists in one graph. An empty residual certifies that θ alone
-covers every solution. With a residual AC matrix, its variables index the columns and slot
-allocation reserves variables from all three lists.
-If the original equations do not directly justify the proposed bindings, the checker replays
-single bindings, exposes matching free heads and compares the result modulo C/AC. Inside the
+also solve the residual and agree with ρ ∘ θ on every original variable. The checker, which
+tested these properties on three root lists of one graph and replayed single bindings where
+the original equations did not justify them directly, was removed later with its tests; the
+factoring laws it relied on remain. Inside the
 backend, ordinary unification on `proved-only` uses a Rust factoring only as a proposal that `tamarin_theory_unify_check` must accept, and `native`,
 like the Maude backend, keeps the Rust free unifier in front of the proved one without checking
 it. The solver's equation store runs the Rust free unifier first on every backend: on `maude`
@@ -767,7 +769,6 @@ removed.
 The Rust encoders and decoders, the caches, the C bridge, the
 Lean toolchain and the algebra the solver of tamarin-rs settles in Rust before asking the backend
 remain trusted.
-[Graph-to-matrix refinement](Tamarin/GraphMatrixRefinement.lean) · [Joint contract](Tamarin/GraphUnification.lean)
 
 CI compares proof runs against Maude because branch order and redundant instances can affect
 Tamarin’s proof search even when two answer sets cover the same solutions.
@@ -1124,10 +1125,7 @@ lake env leanchecker --fresh TamarinCI
 lake env lean --run Tests/ExportAudit.lean --sources . --unpinned TamarinProposers
 lake env lean Tests/ACRowElimination.lean
 lake env lean Tests/FactoredUnification.lean
-lake env lean Tests/FactorReplay.lean
 lake env lean Tests/GraphUnification.lean
-lake env lean Tests/OperandCounts.lean
-lake env lean Tests/CanonicalTree.lean
 lake env lean Tests/StableDH.lean
 lake env lean Tests/DHProductUnique.lean
 lake env lean Tests/VariantJoin.lean

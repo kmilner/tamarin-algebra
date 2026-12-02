@@ -1,7 +1,7 @@
 import TamarinWire
 
-/-! Candidate for the request-wide unification interface. The packet
-contract uses TamarinWire independently of the candidate decoder. -/
+/-! Prefix codes, keys and the canonical child order of the trees TamarinWire
+decodes. `==` on trees compares their keys. -/
 namespace Tamarin.Whole
 
 namespace Tree

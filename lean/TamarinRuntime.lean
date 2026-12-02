@@ -21,7 +21,7 @@ import TamarinRuntime.UnifierSelfNames
 -- reached only through a module of Tamarin/ in the runtime's import closure:
 -- ACForcedCoordinates (with ACSpanCertificate) through Tamarin.ForcedOperandClasses,
 -- ACFeasibility through Tamarin.ACFeasibility, SignedGraph through Tamarin.DHSignedMatrix and
--- Whole through Tamarin.WholeOrdering.
+-- Whole through Tamarin.WholeProblem.
 import TamarinRuntime.ACForcedCoordinates
 import TamarinRuntime.ACFeasibility
 import TamarinRuntime.SignedGraph

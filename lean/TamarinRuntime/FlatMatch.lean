@@ -1,9 +1,7 @@
 import Std
 
-/-! Deliberately simple complete reference search. Candidate optimizations may
-replace this search, but CI fixes its semantic matching obligations separately.
-Rows are indexed by request-local variable IDs, never by raw Rust LVar.idx.
--/
+/-! All sublists of a list, in a fixed order, as the AC coverage and the
+branch enumerations of the signed DH blocks enumerate them. -/
 namespace Tamarin.FlatMatchSearch
 
 def sublists {α : Type} : List α → List (List α)

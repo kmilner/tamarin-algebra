@@ -1,9 +1,8 @@
 import Tamarin.XorFlatNormal
 import Tamarin.XorMatchingValuations
 
-/-! Decode a partner row using one Fresh name for each pair, retaining the
-other inputs. The factor through a row must reproduce its output by ordinary
-substitution. In particular, it cannot cancel anything else in that output. -/
+/-! A substitution commutes with the sum a flat XOR table builds from a list of
+terms. -/
 namespace Tamarin.Rewriting.FreshXor.Flat
 variable {sig : Signature} {n : Nat}
 open XorMatchings

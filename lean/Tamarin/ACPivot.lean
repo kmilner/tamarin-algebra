@@ -1,9 +1,7 @@
 import Tamarin.AtomicACPair
 
-/-! Select one indivisible occurrence in a sorted AC equation. Its owner on
-the opposite side either equals it or contains a nonempty, sorted remainder.
-The one-open-operand specialization emits a finite set of ordinary equation
-systems and keeps the entire caller problem in every continuation. -/
+/-! The AC factors of a list of terms under one substitution, and the
+occurrences of a variable in a conjunction with one more equation. -/
 namespace Tamarin.ACPivot
 open Cancellation AtomicACPair
 variable {sig : Signature}

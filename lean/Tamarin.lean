@@ -60,10 +60,8 @@ import Tamarin.MatchingConjunction
 import Tamarin.BinaryXorClassification
 import Tamarin.AtomicACPair
 import Tamarin.HomogeneousContract
-import Tamarin.WholeContract
 import Tamarin.CallerFreshening
 import Tamarin.RootExclusion
-import Tamarin.FactoredAC
 import Tamarin.ACFeasibility
 import Tamarin.ACColumnSupport
 import Tamarin.ACUnifierExclusion

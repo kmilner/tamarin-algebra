@@ -1,8 +1,8 @@
 import Tamarin.VariantJoinPacked
 import Tamarin.BinaryXorNormal
 
-/-! In a staged operation the join keys are the children's normal values.
-The public answer exposes the caller images and final values only. -/
+/-! Normal representatives of the opaque factors of an XOR sum: every Msg term
+of the binary XOR table has a normal form whose opaque factors are normal. -/
 
 namespace Tamarin.Rewriting.BinaryXor
 open Cancellation

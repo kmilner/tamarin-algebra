@@ -116,6 +116,10 @@ theorem checkWith_hints (p : Problem d.sig) (rows : Array (Array UInt64)) (hs : 
     (ps : List (Substitution d.sig)) : checkWith p rows hs ps = checkWith p rows #[] ps := by
   simp only [checkWith, uncovered_hints _ _ hs]
 
+theorem check_hints (p : Problem d.sig) (rows : Array (Array UInt64)) (hs : Array UInt64) :
+    check p rows hs = check p rows #[] := by
+  rw [← checkWith_family, ← checkWith_family, checkWith_hints]
+
 /-! ## The export -/
 
 /-- The check's verdict row on the rows `rows`, then the reply of the total

@@ -1,6 +1,6 @@
-import Tamarin.WholeOrdering
 import Tamarin.Cancellation
 import Tamarin.Unification
+import TamarinRuntime.Whole
 
 /-! Semantic interpretation of request-local term identities at the whole-problem boundary. -/
 namespace Tamarin.WholeProblem

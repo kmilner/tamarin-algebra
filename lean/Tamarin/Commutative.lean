@@ -3,10 +3,9 @@ import Tamarin.GroundACEquality
 import Tamarin.VariablePermutation
 import Tamarin.ACRepresentation
 
-/-! Unification at a binary commutative head modulo B. Each orientation
-contributes two equations to the *same* residual conjunction. The operands
-are unrestricted terms and the statement quantifies over sorted simultaneous
-substitutions. Commutativity gives no reassociation or identity law. -/
+/-! Equality modulo B at a binary commutative head: two applications are
+equal exactly when their operands are, in one order or the other. The operands
+are unrestricted terms. Commutativity gives no reassociation or identity law. -/
 namespace Tamarin.Commutative
 open Cancellation
 variable {sig : Signature}

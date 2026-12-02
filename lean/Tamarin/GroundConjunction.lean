@@ -1,14 +1,10 @@
 import Tamarin.VariableElimination
 
 /-!
-# Assembling ground answers for conjunctions
+# Ground terms
 
-Each component must have a complete singleton answer whose images on all
-observed variables are ground. A merged substitution must agree with every
-component on its observed variables. This permits shared variables only when
-their bindings agree modulo B; it does not assume independent equations.
-Rust currently constructs this merge and checks identical canonical ground
-terms. The representation and merge checks remain integration obligations.
+A term is ground when no variable occurs in it. Every substitution fixes a
+ground term.
 -/
 namespace Tamarin
 

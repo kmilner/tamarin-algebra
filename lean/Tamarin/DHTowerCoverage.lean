@@ -1,7 +1,6 @@
 import Tamarin.DHTowerReduction
 
-/-! Term-level converse to replay of a positive DH tower exponent. A row
-captures both the input image and its normalized output with the same witnesses. -/
+/-! Both operands of a well-sorted DH power are messages. -/
 namespace Tamarin.Rewriting.DHTower
 open DHPeer ConstructorVariants Cancellation
 variable {sig : Signature} {s : Symbols sig} {T : Table s} {E : ExtraTable T}

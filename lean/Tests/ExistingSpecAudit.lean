@@ -29,8 +29,8 @@ private def collapse : PSubst where
 
 -- Syntactically different, same-head offsets may coalesce under a later
 -- substitution. Neither the swapped nor the positive shared-residual branch
--- can cover this solution. This is why CompoundOffset.Query.distinct
--- quantifies over substitutions.
+-- can cover this solution, so distinctness of two offsets has to be stated
+-- for every substitution, not for the terms as written.
 example : offset u ≠ offset v ∧ query.Solves collapse ∧
     ¬ (EquivB (collapse.image x) (collapse.apply (offset v)) ∨
        ∃ r, EquivB (collapse.image x) (.ac 0 r (collapse.apply (offset v)))) := by
