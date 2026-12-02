@@ -94,6 +94,7 @@ jobs:
           lake env lean Tests/CanonicalTree.lean
           lake env lean --run Tests/RigidAllocation.lean
           lake env lean --run Tests/SortClash.lean
+          lake env lean Tests/IdentityTable.lean
           python3 Tests/check_audit.py
       - run: rustup update stable --no-self-update && rustup default stable
       - name: Build and link the Cargo package

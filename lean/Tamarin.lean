@@ -124,3 +124,5 @@ import Tamarin.XorFlatPacked
 import Tamarin.Reflexive
 import Tamarin.MaudeOperationRefinements
 import Tamarin.ConstructorReduction
+-- The model of the request-local interner of tamarin-rs (its lean_identity.rs cites it).
+import Tamarin.IdentityTable
