@@ -13,7 +13,6 @@ the port runs out of fuel, the given fallback unifier answers instead.
 namespace Tamarin.MaudeUnify
 open Cancellation
 
-
 variable {s : Signature} [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom]
 
 /-- The list without repetitions, keeping first occurrences. -/

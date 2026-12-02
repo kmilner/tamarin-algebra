@@ -154,35 +154,6 @@ theorem instance_iff (observed : List Variable) (σ ρ : Substitution sig)
   · intro h
     exact Substitution.instanceOn_trans _ h (decode_instance observed σ π)
 
-/-- Composing a decoded fresh answer with an earlier factored substitution
-preserves its instances on the original variables. The packet must cover every
-variable read by the factor, including retained identities. The same range
-renaming is used under every constructor and in every alias. -/
-theorem compose_instance_iff (observed : List Variable) (original : Variable → Prop)
-    (σ m ρ : Substitution sig) (π : VariablePermutation)
-    (included : ∀ v, original v → ∀ w, (m.image v).Occurs w → w ∈ observed) :
-    Substitution.InstanceOn original ρ (σ.compose m) ↔
-      Substitution.InstanceOn original ρ (((encode observed σ).decode π).compose m) := by
-  let d := (encode observed σ).decode π
-  have eq (v) (hv : original v) :
-      (d.compose m).image v = (π.subst sig).apply ((σ.compose m).image v) := by
-    change (m.image v).subst d.image = ((m.image v).subst σ.image).subst _
-    rw [Term.subst_comp]
-    apply Term.subst_eq_of_agree
-    intro w hw
-    exact (decode_encode_image observed σ π w).trans (ite_eq_left (included v hv w hw))
-  constructor
-  · intro h
-    apply Substitution.instanceOn_trans original h
-    refine ⟨π.inverse.subst sig, ?_⟩
-    intro v hv
-    change EquivB _ ((π.inverse.subst sig).apply ((d.compose m).image v))
-    rw [eq v hv, π.inverse_apply]
-    exact .refl _
-  · intro h
-    apply Substitution.instanceOn_trans original h
-    exact ⟨π.subst sig, fun v hv => (eq v hv) ▸ EquivB.refl _⟩
-
 def rangeVariables (observed : List Variable) (σ : Substitution sig) : List Variable :=
   observed.flatMap fun v => (σ.image v).variables
 

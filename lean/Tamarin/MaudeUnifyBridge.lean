@@ -8,7 +8,6 @@ Facts about evaluating dags under substitutions and about the dags of terms.
 namespace Tamarin.MaudeUnify
 open Cancellation
 
-
 variable {s : Signature}
 
 namespace Dag

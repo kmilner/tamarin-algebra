@@ -261,5 +261,4 @@ theorem run_answers (flags free ac nodes rules extra roots ranks fuel module sid
         rw [Array.getElem?_append_left (by simp)] at this
         simp at this
 
-
 end Tamarin.TheoryMaudeVariants

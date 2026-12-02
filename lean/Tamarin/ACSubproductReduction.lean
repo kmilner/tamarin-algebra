@@ -1,4 +1,3 @@
-import Tamarin.ACSubgroups
 import Tamarin.NarrowingFrontier
 
 /-! Reduction by arbitrary active equations at AC subproducts. The same
@@ -132,27 +131,6 @@ theorem all_steps_iff [DecidableEq s.ACSym] (f : s.ACSym) (a b : Term s) :
     · obtain ⟨x,y,before,st,after⟩ := lift_step f k hit
       exact ⟨x,y,l.trans before,st,after.trans r⟩
 
-/-- A driver may visit the original array in any order. For each index
-it restores the actual complement, preserving all multiplicities. Equivalent
-occurrences can share the list of possible child rewrites. -/
-theorem factor_steps_iff [DecidableEq s.ACSym] {I : Type} (f : s.ACSym)
-    (a b : Term s) (factor : I → Term s) (rest : I → Option (Term s))
-    (layout : ∀ i, ∃ p ∈ ACRepresentation.flatten f a, EquivB (factor i) p)
-    (coverage : ∀ p ∈ ACRepresentation.flatten f a, ∃ i, EquivB (factor i) p)
-    (whole : ∀ i, EquivB a (plug f (rest i) (factor i)))
-    (next : I → List (Term s))
-    (edges : ∀ i q, StepModulo R (factor i) q ↔ ∃ v ∈ next i, EquivB v q) :
-    FactorStep R f a b ↔ ∃ i, ∃ v ∈ next i, EquivB (plug f (rest i) v) b := by
-  constructor
-  · rintro ⟨p,hp,q,k,⟨l,r,before,step,after⟩,original,out⟩
-    obtain ⟨i,eq⟩ := coverage p hp
-    obtain ⟨v,hm,hit⟩ := (edges i q).mp ⟨l,r,eq.trans before,step,after⟩
-    exact ⟨i,v,hm,(plug_congr f _ hit).trans ((same_context f (whole i) original eq q).trans out)⟩
-  · rintro ⟨i,v,hm,out⟩
-    obtain ⟨p,hp,eq⟩ := layout i
-    obtain ⟨l,r,before,step,after⟩ := (edges i v).mpr ⟨v,hm,.refl _⟩
-    exact ⟨p,hp,v,rest i,⟨l,r,eq.symm.trans before,step,after⟩,(whole i).trans (plug_congr f _ eq),out⟩
-
 /-- At a free head one semantic step either fires a root rule or changes
 exactly one original argument. A canonical representation can replace that
 one slot and retain all the others. -/
@@ -221,173 +199,11 @@ theorem RuleMatches.of_complete {r : Equation s} {t : Term s} {arms}
     have seen : Matching.Observed p v := ⟨_,List.mem_singleton_self _,hv⟩
     exact (agree v seen).trans (hθ v seen)
 
-/-- The driver decodes a row of positions into a nonempty product and its
-untouched complement. A successful rule substitution produces the rewritten
-product in precisely this context. -/
-def Returned (f : s.ACSym) (rows : Array (Array UInt64)) (rules : List (Equation s))
-    (rest : List UInt64 → Option (Term s))
-    (answers : List UInt64 → Equation s → List (Substitution s)) (b : Term s) : Prop :=
-  ∃ row : List UInt64, row.toArray ∈ rows ∧ ∃ r ∈ rules, head r.lhs = .ac f ∧
-    ∃ θ ∈ answers row r, EquivB (plug f (rest row) (θ.apply r.rhs)) b
-
-/-- All completed subgroup and matching calls, in any order, generate
-exactly the root and subproduct steps. The query variables are rigid. -/
-def Successors (select : ACSubgroups.Kernel) : Prop :=
-  ∀ {s : Signature} [DecidableEq s.ACSym] {n : UInt64} {rows} (_ : select n = some rows)
-    (f : s.ACSym) (rules : List (Equation s)) (_ : ∀ r ∈ rules, Application r.lhs)
-    (_ : ∀ r ∈ rules, head r.lhs = .ac f → ∀ v, r.rhs.Occurs v → r.lhs.Occurs v)
-    (a b : Term s)
-    (d : UInt64 → Cancellation.Class s)
-    (_ : (Cancellation.flatten f a).Perm (((List.range n.toNat).map Nat.toUInt64).map d))
-    (piece : List UInt64 → Term s) (rest : List UInt64 → Option (Term s))
-    (_ : ∀ row : List UInt64, row.toArray ∈ rows → (Cancellation.flatten f (piece row)).Perm (row.map d))
-    (_ : ∀ row : List UInt64, row.toArray ∈ rows → EquivB a (plug f (rest row) (piece row)))
-    (answers : List UInt64 → Equation s → List (Substitution s))
-    (_ : ∀ row : List UInt64, row.toArray ∈ rows → ∀ r ∈ rules, head r.lhs = .ac f →
-      RuleMatches r (piece row) (answers row r)),
-    Occurrence (ruleRoot rules) f a b ↔ Returned f rows rules rest answers b
-
-theorem successors_iff {select} (ok : ACSubgroups.Correct select) : Successors select := by
-  intro s inst n rows ran f rules apps rhsScope a b d layout piece rest dec whole answers hits
-  constructor
-  · rintro ⟨_,_,k,hd,⟨r,hr,σ,rfl,rfl⟩,l,right⟩
-    have group := Cancellation.flatten_equiv f l
-    rw [flatten_plug] at group
-    obtain ⟨row,hm,perm⟩ := ACSubgroups.covers ok ran d (group.symm.trans layout) (ACSubgroups.binary hd)
-    have eq := (Cancellation.equiv_of_flatten_perm f ((dec row hm).trans perm)).symm
-    have hhead := (instance_head r (apps r hr) σ).symm.trans hd
-    obtain ⟨θ,mem,agree⟩ := (hits row hm r hr hhead).complete σ eq
-    have e := r.rhs.subst_equiv σ.image θ.image (fun v hv => agree v (rhsScope r hr hhead v hv))
-    exact ⟨row,hm,r,hr,hhead,θ,mem,(plug_congr f _ e.symm).trans
-      ((same_context f l (whole row hm) eq _).symm.trans right)⟩
-  · rintro ⟨row,hm,r,hr,hd,θ,mem,right⟩
-    exact ⟨_,_,rest row,(instance_head r (apps r hr) θ).trans hd,⟨r,hr,θ,rfl,rfl⟩,
-      (whole row hm).trans (plug_congr f _ ((hits row hm r hr hd).sound θ mem).symm),right⟩
-
 /-- Matching a fresh additional operand against the whole product describes
 every proper context without enumerating the positions of its complement.
 A separate unextended match represents the empty complement. -/
 def pattern (f : s.ACSym) (z : Variable) (r : Equation s) : Bool → Equation s
   | false => r
   | true => ⟨.ac f r.lhs (.var z), .ac f r.rhs (.var z)⟩
-
-private theorem RuleMatches.outputs {rule : Equation s} {a : Term s} {answers}
-    (h : RuleMatches rule a answers) (bound : ∀ v, rule.rhs.Occurs v → rule.lhs.Occurs v)
-    (b : Term s) :
-    (∃ σ : Substitution s, EquivB (σ.apply rule.lhs) a ∧ EquivB (σ.apply rule.rhs) b) ↔
-      ∃ θ ∈ answers, EquivB (θ.apply rule.rhs) b := by
-  constructor
-  · rintro ⟨σ,l,r⟩
-    obtain ⟨θ,hm,agree⟩ := h.complete σ l
-    exact ⟨θ,hm,(rule.rhs.subst_equiv _ _ (fun v hv => (agree v (bound v hv)).symm)).trans r⟩
-  · rintro ⟨θ,hm,r⟩; exact ⟨θ,h.sound _ hm,r⟩
-
-/-- At a sorted product, the plain rule and its one-variable extension
-denote exactly the same concrete successors as matching an arbitrary
-subbag. The bound remainder is shared by both sides of the rule. -/
-theorem occurrence_iff_instances (f : s.ACSym)
-    (rules : List (Equation s)) (apps : ∀ r ∈ rules, Application r.lhs)
-    (scope : ∀ r ∈ rules, head r.lhs = .ac f → ∀ v, r.rhs.Occurs v → r.lhs.Occurs v)
-    (a b : Term s) (typed : HasSort a (s.acSort f))
-    (z : Equation s → Variable) (sort : ∀ r ∈ rules, (z r).sort = s.acSort f)
-    (fresh : ∀ r ∈ rules, ¬r.lhs.Occurs (z r)) :
-    Occurrence (ruleRoot rules) f a b ↔ ∃ r ∈ rules, head r.lhs = .ac f ∧ ∃ ext,
-      ∃ τ : Substitution s, EquivB a (τ.apply (pattern f (z r) r ext).lhs) ∧
-        EquivB (τ.apply (pattern f (z r) r ext).rhs) b := by
-  constructor
-  · rintro ⟨_,_,k,hd,⟨r,hr,σ,rfl,rfl⟩,l,right⟩
-    have hhead := (instance_head r (apps r hr) σ).symm.trans hd
-    refine ⟨r,hr,hhead,?_⟩
-    cases k with
-    | none => exact ⟨false,σ,l,right⟩
-    | some t =>
-      have shape : (Term.ac f (σ.apply r.lhs) t).checkSort (s.acSort f) = true :=
-        SortClash.check_equiv l _ ▸ Term.checkSort_complete typed
-      simp only [Term.checkSort,Bool.and_eq_true] at shape
-      obtain ⟨η,el,er⟩ := RootNarrowing.extend_assignment r.lhs r.rhs (scope r hr hhead) f
-        (z r) (fresh r hr) σ t (sort r hr ▸ Term.checkSort_sound _ _ shape.2)
-      exact ⟨true,η,el ▸ l,er ▸ right⟩
-  · rintro ⟨r,hr,hd,ext,θ,l,right⟩
-    have root : ruleRoot rules (θ.apply r.lhs) (θ.apply r.rhs) := ⟨r,hr,θ,rfl,rfl⟩
-    have hhead := (instance_head r (apps r hr) θ).trans hd
-    cases ext with
-    | false => exact ⟨_,_,none,hhead,root,l,right⟩
-    | true => exact ⟨_,_,some (θ.image (z r)),hhead,root,l,right⟩
-
-theorem extended_successors_iff [DecidableEq s.ACSym] (f : s.ACSym)
-    (rules : List (Equation s)) (apps : ∀ r ∈ rules, Application r.lhs)
-    (scope : ∀ r ∈ rules, head r.lhs = .ac f → ∀ v, r.rhs.Occurs v → r.lhs.Occurs v)
-    (a b : Term s) (typed : HasSort a (s.acSort f))
-    (z : Equation s → Variable) (sort : ∀ r ∈ rules, (z r).sort = s.acSort f)
-    (fresh : ∀ r ∈ rules, ¬r.lhs.Occurs (z r))
-    (answers : Equation s → Bool → List (Substitution s))
-    (hits : ∀ r ∈ rules, head r.lhs = .ac f → ∀ ext,
-      RuleMatches (pattern f (z r) r ext) a (answers r ext)) :
-    Occurrence (ruleRoot rules) f a b ↔ ∃ r ∈ rules, head r.lhs = .ac f ∧ ∃ ext,
-      ∃ θ ∈ answers r ext, EquivB (θ.apply (pattern f (z r) r ext).rhs) b := by
-  have output (r) (hr : r ∈ rules) (hd : head r.lhs = .ac f) (ext : Bool) :=
-    (hits r hr hd ext).outputs (by
-      cases ext with
-      | false => exact scope r hr hd
-      | true => exact fun v hv => hv.imp (scope r hr hd v) id) b
-  rw [occurrence_iff_instances f rules apps scope a b typed z sort fresh]
-  constructor
-  · rintro ⟨r,hr,hd,ext,σ,l,right⟩
-    exact ⟨r,hr,hd,ext,(output r hr hd ext).mp ⟨σ,l.symm,right⟩⟩
-  · rintro ⟨r,hr,hd,ext,hit⟩
-    obtain ⟨θ,l,right⟩ := (output r hr hd ext).mpr hit
-    exact ⟨r,hr,hd,ext,θ,l.symm,right⟩
-
-/-- A finite completed search has one observable answer if every terminal
-agrees and the returned terminal has a replay. Cycles need no semantic
-special case. An implementation may defer on any unfinished branch. -/
-theorem unique_endpoint (states : List (Term s)) (start result : Term s)
-    (seed : start ∈ states)
-    (next : Term s → List (Term s))
-    (edges : ∀ a ∈ states, ∀ b, StepModulo R a b ↔ ∃ v ∈ next a, EquivB v b)
-    (closed : ∀ a ∈ states, ∀ b ∈ next a, b ∈ states)
-    (ends : ∀ a ∈ states, next a = [] → EquivB a result)
-    (replay : NormalForm R start result) :
-    NormalForm R start result ∧ ∀ u, NormalForm R start u → EquivB u result := by
-  refine ⟨replay,?_⟩
-  intro u form
-  let P (t : Term s) := ∃ a ∈ states, EquivB a t
-  obtain ⟨a,ha,e⟩ := RootNarrowing.reduction_invariant P
-    (fun ⟨a,ha,eq⟩ out => ⟨a,ha,eq.trans out⟩)
-    (fun ⟨a,ha,eq⟩ ⟨p,q,l,step,r⟩ => by
-      obtain ⟨b,mem,h⟩ := (edges a ha _).mp ⟨p,q,eq.trans l,step,r⟩
-      exact ⟨b,closed a ha b mem,h⟩)
-    form.1 ⟨start,seed,.refl _⟩
-  apply e.symm.trans (ends a ha _)
-  cases hn : next a with
-  | nil => rfl
-  | cons b bs =>
-    have st := (edges a ha b).mpr ⟨b,by simp [hn],.refl _⟩
-    exact False.elim (((normal_equiv R e).mpr form.2.1) b st)
-
-/-- A path in the stored graph supplies the replay of a returned leaf.
-Branches outside this path must still satisfy the closure and endpoint checks. -/
-inductive Visited (next : Term s → List (Term s)) (start : Term s) : Term s → Prop where
-  | seed : Visited next start start
-  | follow {a b} : Visited next start a → b ∈ next a → Visited next start b
-
-theorem completed (states : List (Term s)) (next : Term s → List (Term s)) (start result : Term s)
-    (seed : start ∈ states)
-    (edges : ∀ a ∈ states, ∀ b, StepModulo R a b ↔ ∃ v ∈ next a, EquivB v b)
-    (closed : ∀ a ∈ states, ∀ b ∈ next a, b ∈ states)
-    (ends : ∀ a ∈ states, next a = [] → EquivB a result)
-    (visited : Visited next start result) (leaf : next result = [])
-    (sorts : ∀ k, HasSort start k → HasSort result k) :
-    NormalForm R start result ∧ ∀ u, NormalForm R start u → EquivB u result := by
-  have reach {t} (path : Visited next start t) : t ∈ states ∧ Reduces R start t := by
-    induction path with
-    | seed => exact ⟨seed,.basis (.refl _)⟩
-    | follow _ h ih =>
-      exact ⟨closed _ ih.1 _ h,ih.2.trans (.step ((edges _ ih.1 _).mpr ⟨_,h,.refl _⟩))⟩
-  obtain ⟨hr,red⟩ := reach visited
-  apply unique_endpoint states start result seed next edges closed ends ⟨red,?_,sorts⟩
-  intro b st
-  obtain ⟨_,hm,_⟩ := (edges result hr b).mp st
-  simp [leaf] at hm
 
 end Tamarin.Rewriting.ACSubproductReduction

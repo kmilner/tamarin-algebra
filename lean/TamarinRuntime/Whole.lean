@@ -1,4 +1,4 @@
-import TamarinRuntime.WholeSyntax
+import TamarinWire
 
 /-! Candidate for the request-wide unification interface. The packet
 contract uses TamarinWire independently of the candidate decoder. -/
@@ -44,39 +44,5 @@ mutual
     | [] => []
     | t :: ts => canonical t :: canonicalArgs ts
 end
-
-mutual
-  def ground : Tree → Bool
-    | .leaf k _ _ => k == 1
-    | .app _ _ xs => groundArgs xs
-  def groundArgs : List Tree → Bool
-    | [] => true
-    | a :: as => ground a && groundArgs as
-end
-
-/-- A single impossible ground equation refutes the entire conjunction. A
-nonground difference can still have solutions. -/
-def classify : List (Tree × Tree) → UInt64
-  | [] => 2
-  | (a,b) :: rest =>
-    if canonical a == canonical b then classify rest
-    else if ground a && ground b then 1
-    else if classify rest == 1 then 1 else 0
-
-def run (decls : Array UInt64) (nodes : Array (Array UInt64)) (equations : Array UInt64) :
-    Array (Array UInt64) :=
-  match decodeProblem decls nodes equations with
-  | some p => #[#[classify p]]
-  | none => #[#[0]]
-
-/-- Refine a deferred classification using the original graph and its decoded roots. -/
-def runRefining (refutes : Array (Array UInt64) → Array UInt64 → List (Tree × Tree) → Bool)
-    (decls : Array UInt64) (nodes : Array (Array UInt64)) (equations : Array UInt64) :
-    Array (Array UInt64) :=
-  match decodeProblem decls nodes equations with
-  | none => #[#[0]]
-  | some rows =>
-    let status := classify rows
-    if status = 0 && refutes nodes equations rows then #[#[1]] else #[#[status]]
 
 end Tamarin.Whole

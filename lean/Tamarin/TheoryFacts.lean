@@ -15,17 +15,6 @@ theorem ofWire_signature (sig : Signature) :
   cases dh <;> cases xor <;> cases bp <;> cases mset <;> cases nat <;>
     simp [Signature.ofWire,Signature.flags]
 
-theorem ofWire_some {flags free ac sig} (h : Signature.ofWire flags free ac = some sig) :
-    sig.valid ∧ sig.flags = flags ∧ sig.free = free ∧ sig.ac = ac := by
-  unfold Signature.ofWire at h
-  dsimp only at h
-  split at h
-  · rename_i ok
-    cases h
-    obtain ⟨same,valid⟩ := Bool.and_eq_true_iff.mp ok
-    exact ⟨valid,eq_of_beq same,rfl,rfl⟩
-  · cases h
-
 theorem ofWire_none_of_invalid {sig : Signature} (bad : sig.valid = false) :
     Signature.ofWire sig.flags sig.free sig.ac = none := by
   rw [ofWire_signature,bad]

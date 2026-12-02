@@ -26,9 +26,6 @@ theorem pack_iff (n : Nat) (w : UInt64) : pack n = some w ↔ w.toNat = n := by
     intro hw
     exact h (hw ▸ w.toNat_lt_size)
 
-theorem pack_none_iff (n : Nat) : pack n = none ↔ UInt64.size ≤ n := by
-  simp [pack]
-
 theorem pack_toNat (w : UInt64) : pack w.toNat = some w :=
   (pack_iff _ _).mpr rfl
 

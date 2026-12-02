@@ -264,27 +264,6 @@ private def rooted (f : s.ACSym) (pattern subject : Term s) : Bool :=
   (ACRepresentation.flatten f pattern).all fun x => ts.any (sameHead x)
 
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.Atom] [Interrupt] in
-private theorem flatten_not_ac {f : s.ACSym} {p x : Term s} (h : x ∈ ACRepresentation.flatten f p)
-    (a b : Term s) : x ≠ .ac f a b := by
-  induction p with
-  | ac g c d ic id =>
-    unfold ACRepresentation.flatten at h
-    split at h
-    · rcases List.mem_append.mp h with l | r
-      · exact ic l
-      · exact id r
-    · next other =>
-      rw [List.mem_singleton.mp h]
-      intro same
-      cases same
-      exact other rfl
-  | _ =>
-    unfold ACRepresentation.flatten at h
-    rw [List.mem_singleton.mp h]
-    intro same
-    cases same
-
-omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.Atom] [Interrupt] in
 /-- The instance of an operand that is not a variable is an operand of the
 instance. -/
 private theorem flatten_apply {f : s.ACSym} (σ : Substitution s) {p x : Term s}

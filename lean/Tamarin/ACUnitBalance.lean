@@ -200,67 +200,6 @@ theorem minimize_lift {k n} (r : Row k) (uniform : r.equalMagnitude = true)
   have kept : selected r d = true := by simp [selected,hd]
   exact ⟨d,in_reference r uniform hd,kept,pos,le,fun eq => by simp [eq,removed] at kept⟩
 
-private theorem counts (r : Row n) (xs : List (Fin n)) :
-    let neutral := (xs.filter fun i => r.neutralAt i).length
-    let pos := (xs.filter fun i => 0 < r.pos i).length
-    let neg := (xs.filter fun i => 0 < r.neg i).length
-    (enumerate r xs).length = neutral + pos*neg ∧ neutral + pos + neg = xs.length := by
-  dsimp only
-  induction xs with
-  | nil => simp [enumerate,enumerateWith,blocksWith]
-  | cons i xs ih =>
-    rw [enumerate_cons,List.length_append,ih.1]
-    simp only [Row.neutralAt] at ih
-    by_cases p : 0 < r.pos i
-    · have z := (r.disjoint i).resolve_left (Nat.ne_of_gt p)
-      simp [Row.neutralAt,block,blockWith,p,z,Nat.ne_of_gt p,Nat.succ_mul]
-      omega
-    · have z := Nat.eq_zero_of_not_pos p
-      by_cases q : 0 < r.neg i
-      · simp [Row.neutralAt,block,blockWith,z,q,Nat.ne_of_gt q,Nat.mul_succ]
-        omega
-      · simp [Row.neutralAt,block,blockWith,z,Nat.eq_zero_of_not_pos q]
-        omega
-
-theorem length_eq (r : Row n) :
-    r.unitGenerators.length =
-      ((List.finRange n).filter r.neutralAt).length +
-      ((List.finRange n).filter fun i => 0 < r.pos i).length *
-      ((List.finRange n).filter fun i => 0 < r.neg i).length :=
-  (counts r _).1
-
-private theorem rectangle (a b : Nat) : 4*a*b ≤ (a+b)*(a+b) := by
-  rcases Nat.le_total a b with le | le
-  · obtain ⟨d,rfl⟩ := Nat.exists_eq_add_of_le le
-    grind
-  · obtain ⟨d,rfl⟩ := Nat.exists_eq_add_of_le le
-    grind
-
-theorem length_le_1024 (r : Row n) (width : n ≤ 64) : r.unitGenerators.length ≤ 1024 := by
-  obtain ⟨count,partition⟩ := counts r (List.finRange n)
-  simp only [List.length_finRange] at partition
-  let a := ((List.finRange n).filter fun i => 0 < r.pos i).length
-  let b := ((List.finRange n).filter fun i => 0 < r.neg i).length
-  let z := ((List.finRange n).filter r.neutralAt).length
-  change z + a + b = n at partition
-  rw [length_eq]
-  change z + a*b ≤ 1024
-  by_cases nonzero : 0 < b
-  · have room : z+a+b ≤ 64 := by omega
-    have area := Nat.le_trans (rectangle (z+a) b) (Nat.mul_le_mul room room)
-    have push : z ≤ z*b := by simpa using (Nat.mul_le_mul_left z nonzero)
-    rw [Nat.mul_assoc,Nat.add_mul] at area
-    omega
-  · simp [Nat.eq_zero_of_not_pos nonzero]; omega
-
-theorem count_eq (r : Row n) : count r = r.unitGenerators.length := by
-  obtain ⟨num,part⟩ := counts r (List.finRange n)
-  simp only [List.length_finRange] at part
-  change _ = (enumerate _ _).length
-  rw [num]
-  simp only [count,List.countP_eq_length_filter]
-  omega
-
 private theorem mapped {β} (r : Row n) (f : Vec n → β) (one : Fin n → β) (two : Fin n → Fin n → β)
     (fstEq : ∀ i, f (spike i 1) = one i) (sndEq : ∀ i j, f (pair i j) = two i j)
     (xs : List (Fin n)) :
@@ -378,11 +317,5 @@ theorem minimize_unitLift {k n} (r : Row k) (basis : Vector (Vec n) k) (apart : 
   obtain ⟨u,hu,rfl⟩ := List.mem_map.mp hy
   obtain ⟨_,le,neq⟩ := bad
   exact neq (congrArg combine (antichain r hu hv (reflects basis apart le)))
-
-/-- Decide size before constructing any lifted candidate. This guard can
-be used precisely when the next stage requires a bounded basis. -/
-theorem minimized_length {k n} (r : Row k) (basis : Vector (Vec n) k) (apart : separates basis = true) :
-    (minimize (r.unitLift basis)).length = count r := by
-  rw [minimize_unitLift r basis apart,unitLift_eq,lift,List.length_map,count_eq]
 
 end Tamarin.ACBasis.UnitBalance

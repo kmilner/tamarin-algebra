@@ -7,7 +7,6 @@ import Tamarin.MaudeUnifyFinish
 namespace Tamarin.MaudeUnify
 open Cancellation
 
-
 variable {s : Signature} [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom]
 
 /-! ### Results -/
@@ -119,10 +118,6 @@ theorem Sorted.extend {st st' : St s} {ρ ρ' : Nat → Term s} (so : Sorted st 
 omit [DecidableEq s.FreeSym] [DecidableEq s.Atom] in
 theorem Theory.beq_eq {a b : Theory s} (h : a.beq b = true) : a = b := by
   cases a <;> cases b <;> simp_all [Theory.beq]
-
-omit [DecidableEq s.FreeSym] [DecidableEq s.Atom] in
-theorem Theory.beq_self (a : Theory s) : a.beq a = true := by
-  cases a <;> simp [Theory.beq]
 
 /-! ### Splitting off the problems of one theory -/
 
@@ -537,7 +532,6 @@ theorem run_complete : ∀ (k : Nat) (st : St s), Bounded st → ∀ ρ, Models 
 
 /-! ### The whole unification -/
 
-
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
 theorem start_value (sorts : List SortId) (i : Nat) : (start (s := s) sorts).value i = none := by
   unfold St.value start
@@ -561,7 +555,6 @@ omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [Decidab
 theorem start_sortOf (sorts : List SortId) (i : Nat) : (start (s := s) sorts).sortOf i = sorts[i]? := by
   simp only [start, St.sortOf, Array.getD_eq_getD_getElem?, List.getElem?_toArray, List.getElem?_map]
   cases sorts[i]? <;> rfl
-
 
 theorem solveAll_cons (k : Nat) (st : St s) (p : Dag s × Dag s) (ps : List (Dag s × Dag s)) :
     solveAll r k st (p :: ps) = (csf r k st p.1 p.2).bind fun st => solveAll r k st ps := by

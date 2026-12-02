@@ -405,7 +405,6 @@ theorem lower_vars (t : Term d.sig) : (lower t).vars = t.variables := by
   | comm f a b ia ib | ac f a b ia ib =>
     simp [lower, vars, varsAll, Term.variables, ia, ib]
 
-
 /-- The words of tokens. -/
 def tokenWords (ts : List Token) : Array UInt64 := (ts.flatMap Token.words).toArray
 
@@ -473,7 +472,6 @@ theorem lower_emit (t : Term d.sig) (acc : Array UInt64) :
         have two : (2 : Nat) < UInt64.size := by decide
         simp [tokenWords, Token.words, push3, WordEncoding.pack, two]
 end Lower
-
 
 namespace FTerm
 
@@ -577,7 +575,6 @@ def chain : List (Variable × FTerm) → Variable → FTerm
   | [], v => .var v
   | (w, t) :: bs, v => FTerm.subst (fun u => if u = w then t else .var u) (chain bs v)
 
-
 section Simulation
 variable {d : Dictionary}
 
@@ -660,12 +657,6 @@ theorem bind_sim {p : Problem d.sig} (v : Variable) (t : Term d.sig) (rest kept 
   todo := by simp [FreeFactoring.bind, bind, ← List.map_append, lower_rewrite]
   kept := rfl
   image := chain_bind hθ v t ok.1
-
-theorem frame_sim {p : Problem d.sig} (todo kept : Problem d.sig) (θ : Substitution d.sig)
-    (tr : FactoredUnification.Trace p .identity (todo ++ kept) θ) (bs : List (Variable × FTerm))
-    (hθ : ∀ u, lower (θ.image u) = chain bs u) :
-    Sim (⟨todo, kept, θ, tr⟩ : FreeFactoring.Frame p) ⟨todo.map lowerEq, kept.map lowerEq, bs⟩ :=
-  ⟨rfl, rfl, hθ⟩
 
 theorem lower_beq_false {a b : Term d.sig} (h : ¬ a = b) : beq (lower a) (lower b) = false := by
   rw [lower_beq]; simp [h]
@@ -885,7 +876,6 @@ theorem factor_sim (p : Problem d.sig) : Sim (FreeFactoring.factor p) (factor (p
   exact ⟨by simp [FreeFactoring.restart, spreaded.todo, spreaded.kept], rfl, spreaded.image⟩
 
 end Simulation
-
 
 /-! ### Images and the reply -/
 
@@ -1604,7 +1594,6 @@ def runSlow [Interrupt] (decls : Array UInt64) (nodes : Array (Array UInt64)) (r
   (do
     let ⟨_,p⟩ ← input decls nodes roots
     pack p (family p)).getD #[#[0]]
-
 
 /-! ### The tests at the head of `family`, on lowered terms -/
 

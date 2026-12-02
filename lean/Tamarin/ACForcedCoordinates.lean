@@ -254,47 +254,6 @@ theorem run_complete (rs : List (Row n)) (within : Within rs) : (run rs).isSome 
   obtain ⟨ss,ok⟩ := Option.isSome_iff_exists.mp (prepares rs.length (rs.map signed) _ (by simp) arith)
   simp [run,dimensions,width,num,work,ok,guard]
 
-/-- Every intermediate vector is bounded, including columns projected
-through a large number of small pivots. Only coordinates used as pivots
-require a dense vector; at most one such coordinate per observed row. -/
-theorem project_bound {rs : List (ZRow n)} {ss} (k : Nat) (done : prepare k rs = some ss)
-    (v : ZRow n) (b : Nat) (input : ∀ i : Fin n, v[i].natAbs ≤ b) :
-    ∀ i : Fin n, (project ss v)[i].natAbs ≤ (2*2^256)^k * b := by
-  induction k generalizing rs ss v b with
-  | zero => cases rs <;> simp [prepare] at done; subst ss; simpa [project] using input
-  | succ k ih =>
-    cases rs with
-    | nil =>
-      simp [prepare] at done; subst ss
-      exact fun i => Nat.le_trans (input i) (Nat.le_mul_of_pos_left _ (Nat.pow_pos (by decide : 0 < 2*2^256)))
-    | cons p ps =>
-      simp only [prepare,Option.bind_eq_bind,Option.bind_eq_some_iff] at done
-      obtain ⟨_,room,done⟩ := done
-      have small : (bounded p && ps.all bounded) = true := by simpa [guard] using room
-      have bound := (bounded_iff p).mp (Bool.and_eq_true_iff.mp small).1
-      cases picked : pivot p with
-      | none =>
-        simp only [picked] at done
-        intro i
-        have result := ih done v b input i
-        have grow : (2*2^256)^k * b ≤ (2*2^256)^(k+1) * b :=
-          Nat.mul_le_mul_right b (Nat.pow_le_pow_right (by decide) (by omega))
-        exact Nat.le_trans result grow
-      | some j =>
-        simp only [picked,Option.bind_eq_some_iff,pure,Option.some.injEq] at done
-        obtain ⟨tail,found,rfl⟩ := done
-        have next (i : Fin n) : (eliminate p j v)[i].natAbs ≤ (2*2^256)*b := by
-          have z := Int.natAbs_sub_le (p[j]*v[i]) (v[j]*p[i])
-          rw [Int.natAbs_mul,Int.natAbs_mul] at z
-          have u := Nat.mul_le_mul (Nat.le_of_lt (bound j)) (input i)
-          have w := Nat.mul_le_mul (input j) (Nat.le_of_lt (bound i))
-          rw [Nat.mul_comm b] at w
-          simp only [eliminate,Fin.getElem_fin,Vector.getElem_ofFn]
-          exact Nat.le_trans z (by rw [Nat.mul_assoc 2]; omega)
-        intro i
-        rw [Nat.pow_succ (2*2^256) k,Nat.mul_assoc]
-        exact ih found _ _ next i
-
 theorem equation_holds (i j : Fin n) (x : Vec n) : (equation i j).Holds x ↔ x i = x j := by
   have one (k : Fin n) : dot (spike k 1) x = x k := by
     rw [show dot (spike k 1) x = dot x (spike k 1) from by simp only [dot,Nat.mul_comm],dot_spike,Nat.mul_one]

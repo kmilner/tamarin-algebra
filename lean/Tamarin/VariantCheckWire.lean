@@ -45,30 +45,6 @@ def input (decls : Array UInt64) (nodes : Array (Array UInt64)) (pairs observed 
   let members ← family.toList.mapM fun row => (equations ts row.toList).bind assign
   return ⟨d,rules,terms,members⟩
 
-/-- The table and the observations are those of the plain table packet. -/
-theorem input_table {ds ns es roots family d rs q members}
-    (decoded : input ds ns es roots family = some ⟨d,rs,q,members⟩) :
-    TableWire.input ds ns es roots = some ⟨d,rs,q⟩ := by
-  unfold input at decoded
-  unfold TableWire.input
-  cases graph : TotalUnifyWire.graph ds ns with
-  | none => simp [graph] at decoded
-  | some graphPair =>
-    obtain ⟨dict,terms⟩ := graphPair
-    cases eqs : TotalUnifyWire.equations terms es.toList with
-    | none => simp [graph,eqs] at decoded
-    | some rules =>
-      cases obs : roots.toList.mapM (fun (i : UInt64) => terms[i.toNat]?) with
-      | none => simp [graph,eqs,obs] at decoded
-      | some qs =>
-        cases fam : family.toList.mapM (fun row => (equations terms row.toList).bind assign) with
-        | none => simp [graph,eqs,obs,fam] at decoded
-        | some ms =>
-          simp [graph,eqs,obs,fam] at decoded
-          obtain ⟨rfl,h⟩ := decoded
-          cases eq_of_heq h
-          simp [eqs,obs]
-
 def reply : VariantCertificate.Verdict → Array (Array UInt64)
   | .accepted => #[#[1]]
   | .rejected reason index => #[#[2,UInt64.ofNat reason,UInt64.ofNat index]]
@@ -89,53 +65,5 @@ def run (ds : Array UInt64) (ns : Array (Array UInt64)) (rules roots : Array UIn
   | some ⟨_,rs,q,members⟩ =>
     reply (VariantCertificate.check (TableAmbient.liftRules rs) (q.map TableAmbient.liftTerm)
       (members.map (SignatureExtension.liftSubst TableAmbient.atoms)) fuel.toNat work.toNat)
-
-abbrev Kernel := Array UInt64 → Array (Array UInt64) → Array UInt64 → Array UInt64 →
-  Array (Array UInt64) → UInt64 → UInt64 → Array (Array UInt64)
-
-/-- Only status 1 accepts. On a canonical presentation of the decoded table an
-accepted family is a complete set of variants of the decoded observations over
-all ambient names, and its members are the proposed substitutions. -/
-structure Correct (kernel : Kernel) : Prop where
-  malformed : ∀ ds ns es roots family fuel work, input ds ns es roots family = none →
-    kernel ds ns es roots family fuel work = #[#[0]]
-  status : ∀ ds ns es roots family fuel work d rs q members,
-    input ds ns es roots family = some ⟨d,rs,q,members⟩ →
-    kernel ds ns es roots family fuel work = #[#[1]] ∨
-      (∃ reason index, kernel ds ns es roots family fuel work = #[#[2,reason,index]]) ∨
-      kernel ds ns es roots family fuel work = #[#[3]]
-  accepted : ∀ ds ns es roots family fuel work d rs q members,
-    input ds ns es roots family = some ⟨d,rs,q,members⟩ →
-    kernel ds ns es roots family fuel work = #[#[1]] →
-    CanonicalPresentation (ruleRoot (TableAmbient.liftRules rs)) →
-    ∃ rows, VariantReply (ruleRoot (TableAmbient.liftRules rs)) (q.map TableAmbient.liftTerm) [] rows ∧
-      rows.length = members.length ∧
-      ∀ pair ∈ members.zip rows, ∀ v, Observed q v →
-        pair.2.subst.image v = TableAmbient.liftTerm (pair.1.image v)
-
-theorem correct : Correct run where
-  malformed := fun ds ns es roots family fuel work h => by simp [run,h]
-  status := by
-    intro ds ns es roots family fuel work d rs q members decoded
-    simp only [run,decoded]
-    cases VariantCertificate.check (TableAmbient.liftRules rs) (q.map TableAmbient.liftTerm)
-        (members.map (SignatureExtension.liftSubst TableAmbient.atoms)) fuel.toNat work.toNat with
-    | accepted => exact .inl rfl
-    | rejected reason index => exact .inr (.inl ⟨_,_,rfl⟩)
-    | exhausted => exact .inr (.inr rfl)
-  accepted := by
-    intro ds ns es roots family fuel work d rs q members decoded ok canonical
-    simp only [run,decoded] at ok
-    obtain ⟨rows,reply,len,each⟩ := VariantCertificate.accepted_reply canonical (reply_accepted ok)
-    refine ⟨rows,reply,by simpa using len,?_⟩
-    rintro ⟨σ,a⟩ hpair v hv
-    have lifted : Observed (q.map TableAmbient.liftTerm) v := by
-      obtain ⟨t,ht,occ⟩ := hv
-      exact ⟨_,List.mem_map_of_mem ht,(SignatureExtension.embed_occurs t v).mpr occ⟩
-    have paired : (SignatureExtension.liftSubst TableAmbient.atoms σ,a) ∈
-        (members.map (SignatureExtension.liftSubst TableAmbient.atoms)).zip rows := by
-      rw [List.zip_map_left]
-      exact List.mem_map.mpr ⟨(σ,a),hpair,rfl⟩
-    exact each _ paired v lifted
 
 end Tamarin.VariantCheckWire

@@ -6,7 +6,6 @@ import Tamarin.MaudeUnifyRows
 namespace Tamarin.MaudeUnify
 open Cancellation
 
-
 variable {s : Signature} [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom]
 
 /-- The top symbol of a term. -/

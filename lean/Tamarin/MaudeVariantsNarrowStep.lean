@@ -103,7 +103,6 @@ theorem fold_offer {th : Theory y} (g : th.Good) (site : Site y) (e : Eqn y) :
         exact offer_self g F _
       · exact s1 b hb hd
 
-
 /-- The filter after the answers of `e` at `site`. -/
 def offerAll (th : Theory y) (site : Site y) (e : Eqn y) (answers : Array (CAnswer y)) (F : Array (Unifier y)) :
     Array (Unifier y) :=
@@ -148,7 +147,6 @@ theorem offerAt_spec {th : Theory y} (g : th.Good)
       · exact hc.2 key ans hk e' he'' hidx wf fit
     · simp only [offerAll, ← Array.foldl_toList]
       rfl
-
 
 theorem At.wf {t d : D y} {p : List Nat} (h : At t p d) (wf : t.Wf) : d.Wf := by
   induction h with
@@ -233,7 +231,6 @@ theorem eqs_fold_spec {th : Theory y} (g : th.Good)
       · rcases List.mem_cons.mp he' with rfl | he'
         · exact ⟨answers, spec, fun a ha hd => cov _ (all0 a ha hd)⟩
         · exact all e' he'
-
 
 theorem collect_spec {th : Theory y} (g : th.Good)
     (inj : ∀ e ∈ th.eqs, ∀ e' ∈ th.eqs, e.idx = e'.idx → e = e')

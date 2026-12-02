@@ -20,6 +20,4 @@ def nodes : Array (Array UInt64) := #[
 
 def ruleRoots : Array UInt64 := #[5, 0, 7, 0, 8, 1, 9, 3, 10, 1, 11, 0]
 
-def observationRoots : Array UInt64 := #[2, 3]
-
 end Tamarin.XorConstructorWire

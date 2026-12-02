@@ -16,16 +16,4 @@ theorem identity_complete {sig : Signature} (p : Problem sig) (hp : Recognized p
     refine ⟨Substitution.identity, by simp, ρ, ?_⟩
     intro v _; exact .refl _
 
-theorem identity_correctIn {sig : Signature} (p : Problem sig) (hp : Recognized p)
-    (avoid : List Variable) : Outcome.CorrectIn p avoid (.complete [Substitution.identity]) := by
-  constructor
-  · exact identity_complete p hp
-  · intro σ hσ
-    have := List.mem_singleton.mp hσ; subst σ
-    intro v _; rfl
-  · intro σ hσ
-    have := List.mem_singleton.mp hσ; subst σ
-    intro v hv w hw hn
-    exact False.elim (hn (hw ▸ hv))
-
 end Tamarin.Reflexive

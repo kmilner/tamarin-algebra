@@ -57,8 +57,6 @@ import Tamarin.TheoryMaudeVariants
 -- or needed by a theorem of TamarinCI.
 import Tamarin.TermEncoding
 import Tamarin.MatchingConjunction
-import Tamarin.ACResidual
-import Tamarin.CompoundMatching
 import Tamarin.BinaryXorClassification
 import Tamarin.AtomicACPair
 import Tamarin.HomogeneousContract
@@ -66,17 +64,8 @@ import Tamarin.WholeContract
 import Tamarin.CallerFreshening
 import Tamarin.RootExclusion
 import Tamarin.FactoredAC
-import Tamarin.GraphUnification
 import Tamarin.ACFeasibility
 import Tamarin.ACColumnSupport
-import Tamarin.SortedMatchRefinement
-import Tamarin.OpenMatch
-import Tamarin.CompoundPartitions
-import Tamarin.OpenMatchCancellation
-import Tamarin.FreeTreeMatch
-import Tamarin.OpenMatchAdapter
-import Tamarin.NestedTreeMatch
-import Tamarin.ACSubgroups
 import Tamarin.ACUnifierExclusion
 import Tamarin.NarrowingFrontier
 import Tamarin.DHBase

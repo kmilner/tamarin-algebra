@@ -129,15 +129,6 @@ def lookup (v : Variable) : List (Variable × Term d.sig) → Option (Term d.sig
   | [] => none
   | (w, t) :: rest => if w = v then some t else lookup v rest
 
-theorem lookup_mem {v : Variable} {t : Term d.sig} :
-    ∀ {m : List (Variable × Term d.sig)}, lookup v m = some t → (v, t) ∈ m
-  | [], h => by simp [lookup] at h
-  | (w, u) :: rest, h => by
-    simp only [lookup] at h
-    split at h
-    · next e => cases h; subst e; exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (lookup_mem h)
-
 theorem lookup_none {v : Variable} :
     ∀ {m : List (Variable × Term d.sig)}, v ∉ m.map Prod.fst → lookup v m = none
   | [], _ => rfl

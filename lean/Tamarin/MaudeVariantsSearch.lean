@@ -157,13 +157,4 @@ def search [Interrupt] (th : Theory y) (fuel layers : Nat) (qsorts : Array SortI
   let (out, st) ← layersFrom th fuel layers 0 st #[r]
   return (out, order, st)
 
-/-- Maude's listing of the variants of `query`, whose slot `i` is a query
-variable of sort `qsorts[i]` and name code `qnames[i]`: the variants in order,
-and the query variable each binding is for. `none` when the search gave up:
-a unification or a reduction ran out of `fuel`, or there were more than
-`layers` layers. -/
-def variants [Interrupt] (th : Theory y) (fuel layers : Nat) (qsorts : Array SortId) (qnames : Array Nat)
-    (query : D y) : Option (Array (Variant y) × Array Nat) :=
-  (search th fuel layers qsorts qnames query).map fun (out, order, _) => (out, order)
-
 end Tamarin.MaudeVariants

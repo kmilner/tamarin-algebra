@@ -152,26 +152,6 @@ theorem binding_fresh (v : Variable) (t : Term sig) (ht : HasSort t v.sort)
     subst u
     exact hw
 
-/-- Executable solver for a well-sorted single-variable equation. An occurs
-check failure is explicitly unsupported here; it is not asserted to be an
-unsatisfiability result (e.g. `v = v` needs the identity case separately). -/
-def solve (v : Variable) (t : Term sig) (ht : HasSort t v.sort) : Outcome sig :=
-  letI : Decidable (t.Occurs v) := t.occursDecidable v
-  if t.Occurs v then .stopped .unsupported []
-  else .complete [Substitution.binding v t ht]
-
-theorem solve_correct (v : Variable) (t : Term sig) (ht : HasSort t v.sort) :
-    (solve v t ht).Correct (problem v t) := by
-  unfold solve
-  split
-  · intro σ hσ; exact False.elim (List.not_mem_nil hσ)
-  · next ho => exact binding_complete v t ht ho
-
-theorem solve_completes (v : Variable) (t : Term sig) (ht : HasSort t v.sort)
-    (ho : ¬ t.Occurs v) :
-    solve v t ht = .complete [Substitution.binding v t ht] := by
-  simp [solve, ho]
-
 end VariableElimination
 
 namespace Problem
@@ -223,16 +203,6 @@ theorem eliminate_complete (v : Variable) (t : Term sig) (ht : HasSort t v.sort)
   have hr := e.rhs.subst_equiv ρ.image (ρ.compose (Substitution.binding v t ht)).image
     (fun w _ => factor w)
   exact .trans hl.symm (.trans (hρ e (List.mem_cons_of_mem _ he)) hr)
-
-theorem eliminate_satisfiable_iff (v : Variable) (t : Term sig) (ht : HasSort t v.sort)
-    (ho : ¬ t.Occurs v) (p : Problem sig) :
-    Problem.Satisfiable (⟨.var v, t⟩ :: p) ↔
-      (p.substitute (Substitution.binding v t ht)).Satisfiable := by
-  constructor
-  · intro ⟨ρ, hρ⟩
-    exact ⟨ρ, eliminate_complete v t ht p ρ hρ⟩
-  · intro ⟨ρ, hρ⟩
-    exact ⟨ρ.compose (Substitution.binding v t ht), eliminate_sound v t ht ho p ρ hρ⟩
 
 end VariableElimination
 end Tamarin

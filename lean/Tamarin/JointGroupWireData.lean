@@ -45,6 +45,4 @@ def nodes : Array (Array UInt64) := #[
 
 def ruleRoots : Array UInt64 := #[8, 0, 9, 6, 10, 12, 14, 0, 16, 0, 17, 5, 19, 21, 22, 1, 23, 1, 24, 5, 25, 0, 27, 28, 29, 15, 30, 31, 32, 26, 33, 34, 35, 1, 36, 0]
 
-def observationRoots : Array UInt64 := #[2, 4, 5, 6, 7]
-
 end Tamarin.JointGroupWire

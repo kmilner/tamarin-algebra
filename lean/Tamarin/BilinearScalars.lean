@@ -60,19 +60,6 @@ private theorem tail {R : Root sig} {a out : Term sig} (A : Term sig → Prop)
 private theorem typed_equiv {a b : Term sig} (e : EquivB a b) {k} (h : HasSort a k) : HasSort b k :=
   Term.checkSort_sound _ _ ((SortClash.check_equiv e k) ▸ Term.checkSort_complete h)
 
-private theorem nested_steps (I : Inventory s β T.rules) {a b p out : Term sig}
-    (na : Normal (ruleRoot T.rules) a) (np : Normal (ruleRoot T.rules) (β.point b p))
-    (nonunit : head a ≠ .free s.one) (st : StepModulo (ruleRoot T.rules) (β.point a (β.point b p)) out) :
-    EquivB (β.point (s.product.mul a b) p) out := by
-  rcases β.steps st with ⟨t,u,e,h,v⟩|⟨x,h,_⟩|⟨x,h,_⟩
-  · cases I.point_root e h with
-    | one one => exact (nonunit one).elim
-    | nested point result =>
-      obtain ⟨l,r⟩ := β.point_equiv point
-      exact (β.point_congr (.ac_congr _ (.refl _) l) r).trans (result.symm.trans v)
-  · exact (na x h).elim
-  · exact (np x h).elim
-
 /-- For a fixed normal plain point, all changes are changes of its scalar
 until a unit scalar exposes the point itself. -/
 theorem fixed_point (I : Inventory s β T.rules) {a p out : Term sig}
@@ -107,36 +94,6 @@ private theorem one_sorted (s : Symbols sig) : HasSort s.product.one .msg := by
 scalar product and concrete scalar inputs. -/
 def Fold (s : Symbols sig) (op : Term sig → Term sig) (plain m out : Term sig) : Prop :=
   (m = s.product.one ∧ EquivB out plain) ∨ (head m ≠ .free s.one ∧ EquivB out (op m))
-
-theorem Inventory.point_lift (I : Inventory s β T.rules) {a b p out : Term sig}
-    (sa : HasSort a .msg) (sb : HasSort b .msg) (sp : HasSort p .msg)
-    (na : Normal (ruleRoot T.rules) a) (np : Normal (ruleRoot T.rules) (β.point b p))
-    (nonunit : head a ≠ .free s.one) (one : Normal (ruleRoot T.rules) s.product.one) :
-    NormalForm (ruleRoot T.rules) (β.point a (β.point b p)) out ↔
-      ∃ m, NormalForm (ruleRoot T.rules) (s.product.mul a b) m ∧ Fold s (fun x => β.point x p) p m out := by
-  obtain ⟨_,npoint,_,plain⟩ := (I.point_normal_iff sb sp).mp np
-  have fire := rootStep (I.nested sa sb sp)
-  have start := β.point_sorted sa (β.point_sorted sb sp)
-  constructor
-  · intro form
-    obtain ⟨_,rfl,r⟩ := tail (· = β.point (s.product.mul a b) p) ⟨_,fire⟩
-      (fun _ st => ⟨_,rfl,nested_steps I na np nonunit st⟩) form.1 form.2.1
-    have make {x} (rx : Reduces _ (s.product.mul a b) x) (nx : Normal (ruleRoot T.rules) x) (sx : HasSort x .msg) :
-        NormalForm (ruleRoot T.rules) (s.product.mul a b) x := ⟨rx,nx,fun _ h => .widen sx (s.mulSort ▸ Term.rootSort_le h)⟩
-    rcases fixed_point I npoint plain r with ⟨m,rm,eq⟩|⟨rm,eq⟩
-    · have sm := (β.point_types (typed_equiv eq.symm (form.2.2 _ start))).1
-      obtain ⟨nm,_,nu,_⟩ := (I.point_normal_iff sm sp).mp ((normal_equiv _ eq).mpr form.2.1)
-      exact ⟨m,make rm nm sm,.inr ⟨nu,eq.symm⟩⟩
-    · exact ⟨_,make rm one (one_sorted s),.inl ⟨rfl,eq.symm⟩⟩
-  · rintro ⟨m,nf,d⟩
-    have sm := nf.2.2 _ (mul_sorted sa sb)
-    have reduced : Reduces (ruleRoot T.rules) (β.point a (β.point b p)) (β.point m p) :=
-      (Reduces.step fire).trans (by apply Reduces.free; intro i; split <;> first | exact nf.1 | exact .basis (.refl _))
-    rcases d with ⟨rfl,eq⟩|⟨nu,eq⟩
-    · exact ⟨(reduced.trans (.step (rootStep (I.one sp)))).trans (.basis eq.symm),
-        (normal_equiv _ eq).mpr npoint,fun _ h => .widen (typed_equiv eq.symm sp) (β.pointSort ▸ Term.rootSort_le h)⟩
-    · exact ⟨reduced.trans (.basis eq.symm),(normal_equiv _ eq).mpr ((I.point_normal_iff sm sp).mpr ⟨nf.2.1,npoint,nu,plain⟩),
-        fun _ h => .widen (typed_equiv eq.symm (β.point_sorted sm sp)) (β.pointSort ▸ Term.rootSort_le h)⟩
 
 /-- The unit rule overlaps the point nesting rule when its other operand
 is an action. Both orders preserve the same point even when the scalar or
@@ -322,14 +279,6 @@ theorem Inventory.map_lift (I : Inventory s β T.rules) (pow : PowerBucket T) {a
       exact ⟨r.trans (.basis eq.symm),(normal_equiv _ eq).mpr nm,fun _ h =>
         .widen (typed_equiv eq.symm (DHTower.powerSorted typedBase sm)) (β.mapSort ▸ Term.rootSort_le h)⟩
 
-/-- Total shape split for two independently normalized messages at the
-point-action head. The nested branch delegates only a scalar product. -/
-inductive PointResult (s : Symbols sig) (β : Operators sig) (R : Root sig) (a p out : Term sig) : Prop where
-  | unit (scalar : a = s.product.one) (value : EquivB out p)
-  | plain (scalar : head a ≠ .free s.one) (base : head p ≠ .free β.pmult) (value : EquivB out (β.point a p))
-  | nested {b q m} (scalar : head a ≠ .free s.one) (point : p = β.point b q)
-      (product : NormalForm R (s.product.mul a b) m) (value : Fold s (fun v => β.point v q) q m out)
-
 /-- The source syntax has one commutative extraction schema. The four
 input shapes account for both orientations and their overlap. -/
 inductive MapResult (s : Symbols sig) (β : Operators sig) (R : Root sig) (p q out : Term sig) : Prop where
@@ -345,29 +294,6 @@ private theorem already {R : Root sig} {a out : Term sig} (n : Normal R a) :
 
 private theorem basis_input {R : Root sig} {a b out : Term sig} (e : EquivB a b) (nf : NormalForm R a out) :
     NormalForm R b out := ⟨(Reduces.basis e.symm).trans nf.1,nf.2.1,fun _ h => nf.2.2 _ (typed_equiv e.symm h)⟩
-
-theorem Inventory.point_results [DecidableEq sig.ACSym] {E : ExtraTable T} (I : Inventory s β T.rules)
-    (group : Balance.Inventory E) (unit : Normal (ruleRoot T.rules) s.product.one) {a p out : Term sig}
-    (sa : HasSort a .msg) (sp : HasSort p .msg) (na : Normal (ruleRoot T.rules) a) (np : Normal (ruleRoot T.rules) p) :
-    NormalForm (ruleRoot T.rules) (β.point a p) out ↔ PointResult s β (ruleRoot T.rules) a p out := by
-  constructor
-  · intro nf
-    by_cases u : head a = .free s.one
-    · obtain rfl : a = s.product.one := nullary s.oneArity u
-      exact .unit rfl ((I.point_one group sp np unit).mp nf)
-    by_cases point : head p = .free β.pmult
-    · obtain ⟨b,q,rfl⟩ := β.split point
-      obtain ⟨sb,sq⟩ := β.point_types sp
-      obtain ⟨m,prod,value⟩ := (I.point_lift sa sb sq na np u unit).mp nf
-      exact .nested u rfl prod value
-    · exact .plain u point ((already ((I.point_normal_iff sa sp).mpr ⟨na,np,u,point⟩)).mp nf)
-  · intro result
-    cases result with
-    | unit e value => subst a; exact (I.point_one group sp np unit).mpr value
-    | plain u point value => exact (already ((I.point_normal_iff sa sp).mpr ⟨na,np,u,point⟩)).mpr value
-    | nested u e prod value =>
-      subst p; obtain ⟨sb,sq⟩ := β.point_types sp
-      exact (I.point_lift sa sb sq na np u unit).mpr ⟨_,prod,value⟩
 
 private theorem map_right (I : Inventory s β T.rules) (pow : PowerBucket T) {p b q out : Term sig}
     (sp : HasSort p .msg) (sb : HasSort b .msg) (sq : HasSort q .msg)

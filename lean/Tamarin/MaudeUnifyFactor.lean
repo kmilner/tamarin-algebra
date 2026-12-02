@@ -429,9 +429,6 @@ theorem mem_basisList {n : Nat} {stable : List (Option (Top s))} {sols : List (V
   rw [gen]
   simp
 
-theorem Top.beq_self (x : Top s) : x.beq x = true := by
-  cases x <;> simp [Top.beq]
-
 /-- A clashing element is positive at two coordinates whose stable symbols differ. -/
 theorem clashes_spec {stable : List (Option (Top s))} {v : List Nat} (h : clashes stable v = true) :
     ∃ i j x y, v.getD i 0 ≠ 0 ∧ v.getD j 0 ≠ 0 ∧ stable.getD i none = some x ∧
@@ -478,12 +475,6 @@ theorem cnt_flatMap {α : Type} (b : Class s) (L : List α) (h : α → List (Cl
   induction L with
   | nil => classical simp [cnt_eq]
   | cons x xs ih => simp [List.flatMap_cons, cnt_append, ih]
-
-theorem cnt_replicate_flatten (b : Class s) (k : Nat) (l : List (Class s)) :
-    cnt b (List.replicate k l).flatten = k * cnt b l := by
-  induction k with
-  | zero => classical simp [cnt_eq]
-  | succ k ih => rw [List.replicate_succ, List.flatten_cons, cnt_append, ih, Nat.succ_mul, Nat.add_comm]
 
 theorem flatten_ne_nil (f : s.ACSym) (t : Term s) : flatten f t ≠ [] := by
   intro h

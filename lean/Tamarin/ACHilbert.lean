@@ -689,10 +689,6 @@ theorem mem_basis {fuel : Nat} {rows : List (Row n)} {gs : List (Vec n)}
     · rintro irr
       exact ⟨present x irr, irr.2.1, fun y hy ynz under => irr.2.2 y (solves y hy).1 ynz under⟩
 
-theorem basis_correct {fuel : Nat} {rows : List (Row n)} {gs : List (Vec n)}
-    (h : basis? fuel rows = some gs) : BasisCorrect rows gs :=
-  (generate_correct rows).of_mem fun g => (mem_basis h g).trans (mem_generate rows g).symm
-
 end Tamarin.ACBasis.Hilbert
 
 namespace Tamarin.ACBasis

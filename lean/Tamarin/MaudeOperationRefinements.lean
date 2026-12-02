@@ -18,15 +18,6 @@ theorem stableTuple (rules : List (Equation s))
     VariantReply (ruleRoot rules) q avoid [⟨.identity, q.map n⟩] :=
   VariantReply.singleton_iff.mpr (StableVariants.tuple rules apps q n cert avoid)
 
-/-- A closed narrowing frontier for one term supplies a complete Maude reply
-once the decoded answers respect the caller's scope. A reducer for the same
-presentation justifies dropping the returned normal values. -/
-theorem frontierReply {rules : List (Equation s)} {t : Term s} {states kept answers avoid}
-    (frontier : RootNarrowing.Certificate rules t states kept answers)
-    (r : VerifiedReducer (ruleRoot rules)) (vars : Normalized (ruleRoot rules) .identity)
-    (safe : ∀ a ∈ answers, a.Safe [t] avoid) : VariantReply (ruleRoot rules) [t] avoid answers :=
-  .ofCanonical r vars (frontier.complete vars) safe
-
 private theorem emptyStable (t : Term s) : StableVariants.Stable (ruleRoot []) t :=
   StableVariants.constructors [] (by simp) t (fun _ _ hm => List.not_mem_nil hm)
 
@@ -44,22 +35,5 @@ def emptyVariants (s : Signature) : VerifiedVariantGenerator (ruleRoot (sig := s
   correct q avoid := by
     simpa using stableTuple [] (by simp) q id
       (fun t _ => StableVariants.stableRepresentative (emptyStable t)) avoid
-
-/-- All four source operations for modules with free/C/AC declarations and
-an empty rewrite table. Ordinary unification has the same contract when a
-module also declares rewrite rules. -/
-def emptyReference (s : Signature) [DecidableEq s.FreeSym] [DecidableEq s.CSym]
-    [DecidableEq s.ACSym] [DecidableEq s.Atom] : Reference s [] where
-  unify := MixedUnification.verified
-  matchTerms := ReferenceMatching.matcher s
-  reduce := emptyReducer s
-  variants := emptyVariants s
-
-/-- The existing two-projection reference normalizer also meets the total
-reduction target for its abstract pairing relation. -/
-def pairingReducer : VerifiedReducer Pairing.root :=
-  .ofNormalizer Pairing.referenceNormalizer (fun _ _ _ hu hv =>
-    Pairing.normal_unique_modulo (Pairing.rewriting_reducesModulo hu.1) (Pairing.rewriting_reducesModulo hv.1)
-      ((Pairing.normal_iff_rewriting _).mpr hu.2.1) ((Pairing.normal_iff_rewriting _).mpr hv.2.1))
 
 end Tamarin.MaudeOperations

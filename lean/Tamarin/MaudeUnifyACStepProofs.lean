@@ -10,7 +10,6 @@ witnesses, `buildFrom`, and the subterms the rows are built over.
 namespace Tamarin.MaudeUnify
 open Cancellation
 
-
 variable {s : Signature} [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom]
 
 /-! ### Sums over lists -/
@@ -219,10 +218,6 @@ theorem sortOf_fresh (st : St s) (i : Nat) : st.fresh.1.sortOf i = st.sortOf i :
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
 theorem sorts_size_fresh (st : St s) : st.fresh.1.sorts.size = st.sorts.size + 1 := by
   simp [St.fresh]
-
-omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
-theorem sortOf_bind (st : St s) (i : Nat) (v : Option (Dag s)) (j : Nat) :
-    (st.bind i v).sortOf j = st.sortOf j := rfl
 
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
 theorem acp_eval_agree {n : Nat} {ρ ρ' : Nat → Term s} (ag : Agree n ρ ρ') {d : Dag s} (hd : d.Below n) :
@@ -512,42 +507,6 @@ theorem witnesses_spec (subs : List (Dag s)) (sel : List (List Nat)) :
           exact hρ' p (by simpa using h1) (by simpa using h2)
 
 /-! ### What `assign` gives is fit -/
-
-omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.Atom] in
-theorem flat_vars (f : s.ACSym) : ∀ (args : List (Dag s)), (∀ d ∈ args, ∃ v, d = .var v) → Dag.flat f args = args
-  | [], _ => rfl
-  | d :: rest, h => by
-    obtain ⟨v, rfl⟩ := h d List.mem_cons_self
-    simp only [Dag.flat]
-    rw [flat_vars f rest fun d hd => h d (List.mem_cons_of_mem _ hd)]
-
-theorem normAC_perm (so : Nat → Option SortId) (f : s.ACSym) (args : List (Dag s))
-    (h : ∀ d ∈ args, ∃ v, d = .var v) : (Dag.normAC r so f args).Perm args := by
-  unfold Dag.normAC
-  rw [flat_vars f args h]
-  exact List.mergeSort_perm _ _
-
-theorem ac_fit (so : Nat → Option SortId) (f : s.ACSym) {N : Nat} (args : List (Dag s))
-    (h : ∀ d ∈ args, (∃ v, d = .var v) ∧ d.Below N) (two : 2 ≤ args.length) :
-    (Dag.ac f (Dag.normAC r so f args)).Fit N := by
-  have perm := normAC_perm r so f args (fun d hd => (h d hd).1)
-  refine ⟨?_, fun j hj => ?_⟩
-  · simp only [Dag.Wf]
-    refine ⟨by rw [perm.length_eq]; exact two, fun d hd => ?_⟩
-    obtain ⟨v, rfl⟩ := (h d (perm.subset hd)).1
-    simp [Dag.Wf]
-  · rw [Dag.vars_ac] at hj
-    obtain ⟨d, hd, hj⟩ := List.mem_flatMap.mp hj
-    exact (h d (perm.subset hd)).2 j hj
-
-theorem length_flatMap_replicate_ge {γ β : Type} (m : γ → Nat) (t : γ → β) :
-    ∀ (P : List γ), (∀ p ∈ P, 1 ≤ m p) → P.length ≤ (P.flatMap fun p => List.replicate (m p) (t p)).length
-  | [], _ => by simp
-  | p :: ps, h => by
-    have := length_flatMap_replicate_ge m t ps (fun q hq => h q (List.mem_cons_of_mem _ hq))
-    have hp := h p List.mem_cons_self
-    simp only [List.flatMap_cons, List.length_append, List.length_replicate, List.length_cons]
-    omega
 
 /-- The witnesses are variables below `N`. -/
 def WsOk (N : Nat) (ws : List (Dag s)) : Prop := ∀ w ∈ ws, (∃ v, w = .var v) ∧ w.Below N

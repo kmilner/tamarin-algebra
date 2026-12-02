@@ -19,11 +19,6 @@ def test (p : Int × Int) (rs : Constraints) : Bool :=
   let b := p.1.natAbs
   0 < a && 0 < b && rs.all (fun r => balanced r a b)
 
-def run (rs : Constraints) : Bool :=
-  match rs.find? (fun r => r.2 != 0) with
-  | none => true
-  | some p => test p rs
-
 end Ratio
 
 def signed (r : Row n) (j : Fin n) : Int := (r.pos j : Int) - r.neg j

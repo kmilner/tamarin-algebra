@@ -214,14 +214,6 @@ private theorem below_entry {n} (y x : Vec n) :
     rw [off]
     simp [le]
 
-private theorem filter_paired {α β : Type} (f : α → β) (q : β → Bool) (xs : List α) :
-    ((xs.map fun x => (x, f x)).filter fun z => q z.2).map (·.1) = xs.filter fun x => q (f x) := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.map_cons, List.filter_cons]
-    split <;> simp [ih]
-
 /-- Two tables of the same vector. The first and last nonzero positions are
 compared before the coordinates. -/
 private def sameEntry {n} (d e : Entry n) : Bool :=
@@ -319,24 +311,5 @@ def Row.pairs {n} (r : Row n) : List (Vec n) :=
   (idx.filter fun i => r.pos i == 0 && r.neg i == 0).map (fun i => spike i 1) ++
     (idx.filter fun i => r.pos i == 1).flatMap fun i =>
       (idx.filter fun j => r.neg j == 1).map (pair i)
-
-/-- Read the generators of a unit row off its support. Other rows keep the
-bounded enumeration. -/
-def Row.quick {n} (r : Row n) : List (Vec n) := if r.isUnit then r.pairs else r.generators
-
-def intersectQuick {n} (r : Row n) (gs : List (Vec n)) :=
-  lift gs.get (r.pullback gs.get).quick
-
-private def intersectQuickStored {n} (r : Row n) (gs : List (Vec n)) :=
-  let table := gs.toArray
-  let g : Fin gs.length → Vec n := fun j => table[j.val]'(by simp [table])
-  lift g (r.pullback g).quick
-
-@[csimp] theorem intersectQuick_eq_stored : @intersectQuick = @intersectQuickStored := by
-  funext n r gs
-  have same : (fun j : Fin gs.length => gs.toArray[j.val]'(by simp)) = gs.get := by
-    funext j
-    simp
-  simp only [intersectQuick, intersectQuickStored, same]
 
 end Tamarin.ACBasis

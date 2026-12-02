@@ -104,9 +104,6 @@ private def flatMapImpl [Interrupt] (f : α → List β) (xs : List α) : List �
   funext α β i f xs
   simp [flatMap, flatMapImpl, flatMapAsking_eq]
 
-/-- `xs.filterMap f`, asking before every element. -/
-@[reducible] def filterMap [Interrupt] (f : α → Option β) (xs : List α) : List β := xs.filterMap f
-
 private def filterMapAsking [Interrupt] (f : α → Option β) : List α → Array β → List β
   | [], acc => acc.toList
   | x :: xs, acc =>
@@ -114,19 +111,6 @@ private def filterMapAsking [Interrupt] (f : α → Option β) : List α → Arr
     else match f x with
       | some y => filterMapAsking f xs (acc.push y)
       | none => filterMapAsking f xs acc
-
-private theorem filterMapAsking_eq [Interrupt] (f : α → Option β) (xs : List α) (acc : Array β) :
-    filterMapAsking f xs acc = acc.toList ++ xs.filterMap f := by
-  induction xs generalizing acc with
-  | nil => simp [filterMapAsking]
-  | cons x xs ih =>
-    cases h : f x <;> simp [filterMapAsking, Interrupt.quiet, ih, h]
-
-private def filterMapImpl [Interrupt] (f : α → Option β) (xs : List α) : List β := filterMapAsking f xs #[]
-
-@[csimp] private theorem filterMap_eq_asking : @filterMap = @filterMapImpl := by
-  funext α β i f xs
-  simp [filterMap, filterMapImpl, filterMapAsking_eq]
 
 /-- `xs.filter p`, asking before every element. -/
 @[reducible] def filter [Interrupt] (p : α → Bool) (xs : List α) : List α := xs.filter p

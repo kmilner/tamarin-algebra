@@ -134,16 +134,6 @@ theorem forcing_empty (avoid : List Variable) :
 /-- Compatibility entry point for callers of the formerly partial reference. -/
 def solve? (p : Problem s) : Option (List (UnifierSorts.Template s)) := some (solve p)
 
-theorem solve_correct {p : Problem s} {rows} (hr : solve? p = some rows) :
-    UnifierSorts.CompleteTemplates p rows := Option.some.inj hr ▸ complete p
-
-theorem completes_singleDefinition (p : Problem s) (_h : SingleDefinition (purify p).constraints) :
-    (solve? p).isSome := rfl
-
-theorem completes_constructorFrontiers (p : Problem s)
-    (_closed : ∀ c ∈ (RigidBranches.refineProblem p).val, ComponentEncoding.ConstructorFrontier c) :
-    (solve? p).isSome := rfl
-
 /-- Refine a complete raw answer with all admissible sorts and fresh caller names. -/
 def unify? (p : Problem s) (avoid : List Variable) : Option (List (Substitution s)) :=
   some (verified.solve p trivial avoid)

@@ -96,12 +96,6 @@ def topKey : D y → Option (Nat × Nat)
   | .ac f _ => some (2, f)
   | _ => none
 
-def children : D y → List (D y)
-  | .free _ args => args
-  | .comm _ a b => [a, b]
-  | .ac _ args => args
-  | _ => []
-
 /-- Maude's normal form under ranks: AC arguments flattened and sorted, C
 arguments ordered. -/
 def norm (r : Ranks (Sig y)) (so : Nat → Option SortId) : D y → D y

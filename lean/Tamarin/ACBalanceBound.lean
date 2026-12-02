@@ -196,13 +196,6 @@ private theorem balanced_counts [DecidableEq α] (w : α → Int) (M : Nat) (pos
 termination_by xs.length
 decreasing_by have := perm.length_eq; omega
 
-theorem small_balanced [DecidableEq α] (w : α → Int) (M : Nat) (pos : 0 < M) (xs : List α)
-    (nonempty : xs ≠ []) (balanced : mass w xs = 0)
-    (bound : ∀ x ∈ xs, -(M : Int) ≤ w x ∧ w x ≤ M) :
-    ∃ ys, ys ≠ [] ∧ ys.length ≤ 2*M ∧ mass w ys = 0 ∧ ∀ x, ys.count x ≤ xs.count x := by
-  obtain ⟨ys,live,length,bal,le,_⟩ := balanced_counts w M pos xs nonempty balanced bound
-  exact ⟨ys,live,length,bal,le⟩
-
 private theorem dot_cons {n : Nat} (p : Vec n) (j : Fin n) (xs : List (Fin n)) :
     dot p (j::xs).count = p j + dot p xs.count := by
   have count (i : Fin n) : (j::xs).count i = spike j 1 i + xs.count i := by
@@ -252,11 +245,5 @@ theorem dominated_coordinate_cap {n : Nat} (r : Row n) (x : Vec n) (balance : r.
   cases ys with
   | nil => contradiction
   | cons j js => exact ⟨j,by simp⟩
-
-theorem dominated_compact {n : Nat} (r : Row n) (x : Vec n) (balance : r.Holds x)
-    (nonzero : ∃ i, 0 < x i) :
-    ∃ y : Vec n, r.Holds y ∧ (∃ i, 0 < y i) ∧ (∀ i, y i ≤ x i) ∧ (∀ i, y i ≤ 2*r.cap) := by
-  obtain ⟨y,h,live,le,cap⟩ := dominated_coordinate_cap r x balance nonzero
-  exact ⟨y,h,live,le,fun i => by have := cap i; omega⟩
 
 end Tamarin.ACBasis.BalanceBound

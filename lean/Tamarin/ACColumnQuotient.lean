@@ -153,40 +153,4 @@ quotient whenever at least one column is shared. -/
 def Within (domain : {k : Nat} → List (Row k) → Prop) (rs : List (Row n)) : Prop :=
   (n ≤ 4096 ∧ rs.length ≤ 64) ∧ (reference rs).length < n ∧ domain (projected rs (reference rs))
 
-theorem run_complete (solve : {k : Nat} → List (Row k) → Option Bool)
-    (domain : {k : Nat} → List (Row k) → Prop)
-    (complete : ∀ {k : Nat} (rows : List (Row k)), domain rows → (solve rows).isSome)
-    (rs : List (Row n)) (h : Within domain rs) : (run solve rs).isSome := by
-  obtain ⟨bounds,smaller,admitted⟩ := h
-  unfold run
-  rw [representatives_eq rs]
-  simpa [guard,bounds,smaller] using complete _ admitted
-
-section
-
-private def group (i : Fin 48) := min i.val 3
-
-private def equation (p q : Nat → Nat) (disjoint : ∀ j, p j = 0 ∨ q j = 0) : Row 48 :=
-  ⟨fun i => p (group i),fun i => q (group i),fun i => disjoint (group i)⟩
-
-private def source : List (Row 48) :=
-  [equation (fun j => if j = 3 then 1 else 0) (fun j => if j = 2 then 1 else 0)
-      (by intro j; by_cases h : j = 3 <;> simp [h]),
-   equation (fun j => if j = 2 then 2 else 0) (fun j => if j < 2 then 1 else 0)
-      (by intro j; by_cases h : j = 2 <;> simp [h]),
-   equation (fun j => if j = 0 then 1 else 0) (fun j => if j = 1 then 1 else 0)
-      (by intro j; by_cases h : j = 0 <;> simp [h])]
-
-/-- Forty-five columns share a profile. The final equation distinguishes
-two columns that the first two equations treat identically. The direct
-test fails on all 48 original columns and succeeds on the four classes. -/
-theorem wide_three_rows : direct source = none ∧ (reference source).length = 4 ∧
-    run (@direct) source = some true := by
-  have reps : reference source = [0,1,2,3] := by decide
-  refine ⟨by decide,by rw [reps]; rfl,?_⟩
-  unfold run
-  rw [representatives_eq source,reps]
-  decide
-
-end
 end Tamarin.ACFeasibility.ColumnQuotient

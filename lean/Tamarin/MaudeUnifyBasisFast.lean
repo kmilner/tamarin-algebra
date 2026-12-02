@@ -372,7 +372,6 @@ theorem frozen_freeze (fz : Nat) (j : Fin n) :
   · simp [e]
   · simp [e]
 
-
 /-! ### Vector loops -/
 
 /-- `shiftBy c a b` by updates of a copy of `a`, from coordinate `i` on. -/
@@ -558,7 +557,6 @@ def atBound : Option Nat → Nat → Bool
 theorem atBound_eq (b : Option Nat) (v : Nat) : atBound b v = decide (b = some v) := by
   apply Bool.eq_iff_iff.mpr
   cases b <;> simp [atBound]
-
 
 /-! ### One equation -/
 
@@ -752,7 +750,6 @@ theorem hopeful_eq {cols : Vector (Vector Int m) n} (T : Tab cols) (x : FSt n m)
         rw [mov_bit, dite_eq_left h, hi.2, Bool.true_and, bne_iff_ne]
         exact (Int.ne_of_lt hi.1).symm
       · cases hi
-
 
 /-! ### The equation checks -/
 

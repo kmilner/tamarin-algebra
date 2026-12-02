@@ -176,10 +176,6 @@ def Branch.pair : Branch → Expr Slot × Expr Slot
   | .cancelMixed => (.pow b (.mul p (.inv (.mul n r))), .pow b (.mul p (.inv n)))
   | .cancelNegative => (.pow b (.inv (.mul n r)), .pow b (.inv n))
 
-def arms : List Branch :=
-  [.unchanged,.neutral,.tower,.cancelPositive,.cancelAll,.cancelMixed,.cancelNegative]
-
-
 private def three {α : Type} (a b c : α) (i : Fin 3) : α :=
   if i = 0 then a else if i = 1 then b else c
 

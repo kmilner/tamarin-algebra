@@ -205,11 +205,4 @@ theorem Presentation.canonical (tab : Presentation rs)
     have eq := (invariant tab p rows left).symm.trans (invariant tab p rows right)
     exact ⟨_,(reaches tab p a).trans (.basis (eq ▸ EquivB.refl _)),reaches tab p b⟩
 
-/-- Standalone presentations with user-defined free/C rules and inert AC
-constructors only need the normalized row checks. -/
-theorem Presentation.canonical_of_inert_ac (tab : Presentation rs)
-    (inert : ∀ f, Head.ac f ∉ ruleHeads rs) (rows : ∀ r ∈ rs, UniqueRow rs r) :
-    MaudeOperations.CanonicalPresentation (ruleRoot rs) :=
-  tab.canonical (fun f => inertProduct tab f (inert f)) rows
-
 end Tamarin.Rewriting.NormalAlgebra

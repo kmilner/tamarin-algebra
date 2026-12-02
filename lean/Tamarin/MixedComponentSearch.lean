@@ -346,18 +346,6 @@ private def tabulate : List (Variable × Term s) → Variable → Term s
 
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
 omit [Interrupt] in
-private theorem tabulate_map (θ : Env s) (vs : List Variable) {v : Variable} (hv : v ∈ vs) :
-    tabulate (vs.map fun w => (w, θ w)) v = θ v := by
-  induction vs with
-  | nil => cases hv
-  | cons w ws ih =>
-    simp only [List.map_cons, tabulate]
-    split
-    · next h => rw [h]
-    · next h => exact ih ((List.mem_cons.mp hv).resolve_left h)
-
-omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
-omit [Interrupt] in
 private theorem tabulate_outside (table : List (Variable × Term s)) (v : Variable)
     (h : ∀ e ∈ table, e.1 ≠ v) : tabulate table v = .var v := by
   induction table with
@@ -482,36 +470,6 @@ private def leaf (p : Problem s) (observe : List Variable) :
       exact ⟨μ.compose σ',p.solves_compose sound μ,hm⟩⟩
   | none => generalLeaf p observe
 
-/-- Sufficient structural coverage for a leaf. Either two rigid heads clash
-at a slot, or every competing definition agrees modulo B for all slot values. -/
-def ConstructorDecided (p : Problem s) (obs : List Variable) : Prop :=
-  let cs := (purify (p ++ anchors (s := s) obs)).constraints
-  compatible cs = false ∨ AgreeingDefinitions cs
-
-omit [Interrupt] in
-private theorem leaf_completes (p : Problem s) (obs) (h : ConstructorDecided p obs) :
-    (leaf p obs).val.isSome := by
-  let a := p ++ anchors (s := s) obs
-  have ha : (direct a).val.isSome := by
-    unfold direct
-    dsimp only
-    split
-    next ok =>
-      rcases h with bad | agree
-      · change compatible (purify a).constraints = false at bad; simp_all
-      · exact reconstructs_agreeing a agree
-    next => rfl
-  obtain ⟨rows,hr⟩ := Option.isSome_iff_exists.mp ha
-  dsimp only [a] at hr
-  have general : (generalLeaf p obs).val.isSome := by
-    unfold generalLeaf
-    dsimp only
-    split <;> simp_all
-  unfold leaf
-  split
-  · rfl
-  · exact general
-
 private def selected (f : s.ACSym) (e : Equation s) : Bool :=
   match e.rhs with
   | .ac g _ _ => decide (f = g) && e.lhs.checkSort (s.acSort f) && e.rhs.checkSort (s.acSort f)
@@ -571,13 +529,6 @@ def frontier (heads : List s.ACSym) (p : Problem s) (observe : List Variable) :
     · rintro ⟨d,mem,sol⟩
       obtain ⟨c,hc,hd⟩ := List.mem_flatMap.mp mem
       exact ⟨c,hc,((tail c).property ρ).mpr ⟨d,hd,sol⟩⟩
-
-omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
-omit [Interrupt] in
-theorem ac_of_equiv {t : Term s} {f : s.ACSym} {a b : Term s} (h : EquivB t (.ac f a b)) :
-    ∃ c d, t = .ac f c d := by
-  have root := h.head_eq
-  cases t <;> simp_all [Model.eval, headModel]
 
 /-- A variable that one equation identifies with `x`. -/
 private def link (x : Variable) : Equation s → Option Variable
@@ -1222,23 +1173,6 @@ private def settle {ι : Type} (key : ι → Variable × Variable) (cs : Thunk (
             (realign pick r p))
       else relax (request key cs p obs)
 
-private theorem settle_solved {ι : Type} (key : ι → Variable × Variable) (cs : Thunk (List ι))
-    (heads : List s.ACSym) (obs : List Variable)
-    (ban : Variable → Head s → Bool) (inside : ∀ y h, ban y h = true → y ∈ obs)
-    (n : Nat) (p : Problem s) (rows : List (Substitution s)) (hr : (leaf p obs).val = some rows) :
-    (settle key cs heads obs ban inside n p).val = some (rows.map Sum.inl) := by
-  cases n with
-  | zero =>
-    unfold settle finish
-    split
-    next found eq => rw [hr] at eq; cases eq; rfl
-    next eq => rw [hr] at eq; cases eq
-  | succ n =>
-    unfold settle
-    split
-    next found eq => rw [hr] at eq; cases eq; rfl
-    next eq => rw [hr] at eq; cases eq
-
 /-- The number of further homogeneous splits of one residual branch. -/
 def rounds : Nat := 8
 
@@ -1252,29 +1186,5 @@ def analyze {ι : Type} (key : ι → Variable × Variable) (cs : Thunk (List ι
     (ban : Variable → Head s → Bool) (inside : ∀ y h, ban y h = true → y ∈ obs) :
     Guarded key cs.get ban p obs :=
   analyzeWith key cs.get heads obs ban inside (settle key cs heads obs ban inside rounds) p
-
-theorem analyze_closed {ι : Type} (key : ι → Variable × Variable) (candidates : Thunk (List ι))
-    (heads : List s.ACSym) (p : Problem s) (obs : List Variable)
-    (ban : Variable → Head s → Bool) (inside : ∀ y h, ban y h = true → y ∈ obs)
-    (closed : ∀ c ∈ (frontier heads p obs).val, ConstructorDecided c obs) :
-    ∃ as, (analyze key candidates heads p obs ban inside).val = some as ∧ ∀ i, Sum.inr i ∉ as := by
-  let fs := pruned ban heads p obs
-  let visit := fun (c : Problem s) => (settle key candidates heads obs ban inside rounds c).val
-  have yes (c) (hc : c ∈ fs) : ∃ out, visit c = some out ∧ ∀ i, Sum.inr i ∉ out := by
-    obtain ⟨rows,hr⟩ := Option.isSome_iff_exists.mp
-      (leaf_completes c obs (closed c (pruned_subset ban heads p obs c hc)))
-    exact ⟨rows.map Sum.inl,settle_solved key candidates heads obs ban inside rounds c rows hr,by simp⟩
-  have total := RigidBranches.collect_completes visit fs (fun c hc => by
-    obtain ⟨_,hr,_⟩ := yes c hc; simp [hr])
-  obtain ⟨all,hr⟩ := Option.isSome_iff_exists.mp total
-  refine ⟨all.val,?_,?_⟩
-  · unfold analyze analyzeWith
-    simp only [visit,fs] at hr
-    simp [hr]
-  · intro i hi
-    obtain ⟨c,hc,rows,eq,mem⟩ := all.property.2 _ hi
-    obtain ⟨_,hr,clean⟩ := yes c hc
-    rw [eq] at hr; cases hr
-    exact clean _ mem
 
 end Tamarin.MixedUnification.ComponentSearch

@@ -115,19 +115,4 @@ theorem Row.Relabels.normal {rules : List (Equation sig)} {l r : Row sig I A} (l
   exact ⟨fun h => ⟨fun i => (normal (inputs i)).mp (h.1 i),fun j => (normal (values j)).mp (h.2 j)⟩,
     fun h => ⟨fun i => (normal (inputs i)).mpr (h.1 i),fun j => (normal (values j)).mpr (h.2 j)⟩⟩
 
-/-- Rows can be opened independently and deduplicated modulo their entire
-range. The membership tests allow the implementation to choose its order. -/
-theorem Exact.relabel {ids : I → Variable} {op : A → Term sig} {rows out : List (Row sig I A)}
-    (source : Exact R ids op rows) (all : ∀ r ∈ rows, ∃ s ∈ out, r.Relabels s)
-    (only : ∀ s ∈ out, ∃ r ∈ rows, r.Relabels s) : Exact R ids op out := by
-  intro ρ hρ y ny
-  rw [source ρ hρ y ny]
-  constructor
-  · rintro ⟨r,mem,hit⟩
-    obtain ⟨s,sm,changeLabel⟩ := all r mem
-    exact ⟨s,sm,(changeLabel.denotes _ _).mp hit⟩
-  · rintro ⟨s,mem,hit⟩
-    obtain ⟨r,rm,changeLabel⟩ := only s mem
-    exact ⟨r,rm,(changeLabel.denotes _ _).mpr hit⟩
-
 end Tamarin.Rewriting.VariantJoin

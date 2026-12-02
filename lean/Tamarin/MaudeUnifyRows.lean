@@ -9,7 +9,6 @@ exactly when the problems and the unsolved bindings they come from hold.
 namespace Tamarin.MaudeUnify
 open Cancellation
 
-
 variable {s : Signature} [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom]
 
 /-- Occurrences of a factor class in the value of a dag. -/

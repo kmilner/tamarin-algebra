@@ -667,11 +667,6 @@ private theorem install_factors {V images : Nat → Term s} {μ} {c : Constraint
     | ac => exact .ac_congr _ (h _) (h _)
   · simpa [install,eq] using h i
 
-/-- Every defined slot has one constructor description. Arbitrarily many
-constraints may share its value as an input, including in other components. -/
-def SingleDefinition (cs : List (Constraint s)) :=
-  ∀ c ∈ cs, ∀ d ∈ cs, c.out = d.out → c = d
-
 /-- Several definitions of a slot can describe the same constructor value
 under every valuation, for example after commutative alignment. -/
 def AgreeingDefinitions (cs : List (Constraint s)) :=
@@ -1028,30 +1023,6 @@ theorem reconstruct_correct {p : Problem s} {rows} (result : reconstruct? p = so
         exact ⟨_,List.mem_singleton_self _,μ,agree⟩
     next => contradiction
 
-/-- A structural coverage guarantee independent of a successful run. When definitions of each slot
-agree under every valuation, reconstruction produces a most general row or
-refutes a constructor cycle, including across different operators. -/
-theorem reconstructs_agreeing (p : Problem s)
-    (h : AgreeingDefinitions (purify p).constraints) : (reconstruct? p).isSome := by
-  let q := purify p
-  let r := reconstruct q.constraints (fun i => .var ⟨i,.msg⟩)
-  change (match r.val with
-    | none => some []
-    | some row =>
-      if q.constraints.all (fun c => agree (row c.out) (c.term row)) then
-        some [project q row]
-      else none).isSome = true
-  cases hr : r.val with
-  | none => rfl
-  | some row =>
-    have ok := List.all_eq_true.mpr (fun c hc => (agree_iff ..).mpr
-      (r.property.solves row hr h c hc))
-    simp [ok]
-
-theorem reconstructs_singleDefinition (p : Problem s)
-    (h : SingleDefinition (purify p).constraints) : (reconstruct? p).isSome :=
-  reconstructs_agreeing p (fun c hc d hd eq _ => (h c hc d hd eq) ▸ EquivB.refl _)
-
 /-- The empty problem has one reconstructed template. -/
 theorem reconstruct_empty : ∃ x, reconstruct? (s := s) [] = some [x] := by
   have empty : (purify (s := s) []).constraints = [] := by simp [purify, inventory]
@@ -1078,33 +1049,6 @@ def rows (q : System s) (f : s.ACSym) : List ACSystem.Row := q.constraints.filte
 def remaining (q : System s) (f : s.ACSym) : List (Constraint s) :=
   q.constraints.filter (fun c => (asRow f c).isNone)
 
-theorem component_iff (q : System s) (f : s.ACSym) (V : Nat → Term s) :
-    q.Model V ↔
-      (∀ e ∈ ACSystem.problem f (q.rows f),
-        EquivB (e.lhs.subst (fun v => V v.id)) (e.rhs.subst (fun v => V v.id))) ∧
-      ∀ c ∈ q.remaining f, c.Holds V := by
-  have represents (c : Constraint s) (r : ACSystem.Row) (h : asRow f c = some r) :
-      c.Holds V ↔ EquivB ((r.equation f).lhs.subst (fun v => V v.id))
-        ((r.equation f).rhs.subst (fun v => V v.id)) := by
-    cases c with
-    | atom | free | comm => contradiction
-    | ac n g a b =>
-      simp [asRow] at h
-      obtain ⟨rfl,rfl⟩ := h
-      rfl
-  constructor
-  · intro h
-    refine ⟨?_,fun c hc => h c (List.mem_filter.mp hc).1⟩
-    intro e he
-    obtain ⟨r,hr,rfl⟩ := List.mem_map.mp he
-    obtain ⟨c,hc,eq⟩ := List.mem_filterMap.mp hr
-    exact (represents c r eq).mp (h c hc)
-  · rintro ⟨hm,rest⟩ c hc
-    cases h : asRow f c with
-    | none => exact rest c (List.mem_filter.mpr ⟨hc,by simp [h]⟩)
-    | some r =>
-      exact (represents c r h).mpr (hm _ (List.mem_map_of_mem (List.mem_filterMap.mpr ⟨c,hc,h⟩)))
-
 private theorem sorted (q : System s) (f : s.ACSym) :
     ∀ v ∈ ACSystem.variables (q.rows f), v.sort = s.acSort f := by
   intro v hv
@@ -1120,10 +1064,6 @@ private theorem sorted (q : System s) (f : s.ACSym) :
 
 def solveComponent (q : System s) (f : s.ACSym) (avoid : List Variable) :=
   ACSystem.Reference.solve f (q.rows f) (sorted q f) avoid
-
-theorem component_correct (q : System s) (f : s.ACSym) (avoid : List Variable) :
-    (Outcome.complete (q.solveComponent f avoid)).CorrectIn (ACSystem.problem f (q.rows f)) avoid :=
-  ACSystem.Reference.correct f (q.rows f) (sorted q f) avoid
 
 end System
 end Tamarin.MixedUnification

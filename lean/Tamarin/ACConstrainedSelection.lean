@@ -46,27 +46,6 @@ omit [Interrupt] in
   | done => rfl
   | step x support remaining tail ih => simp [enumerate, enumerateAsking, Interrupt.quiet, ih]
 
-theorem enumerate_eq (full caps : BitVec n) (bad : α → Bool) (mask : α → BitVec n)
-    (xs : List α) (seen : BitVec n) :
-    enumerate full caps bad (prepare mask xs) seen =
-      (Coverage.enumerate full (prepare mask xs) seen).filter
-        (fun ys => ys.all (fun y => !bad y) && apart caps mask seen ys) := by
-  induction xs generalizing seen with
-  | nil =>
-    simp only [prepare, enumerate, Coverage.enumerate]
-    split <;> simp [apart]
-  | cons x xs ih =>
-    simp only [prepare, enumerate, Coverage.enumerate]
-    split
-    · rw [List.filter_append, List.filter_map, ih, ih]
-      congr 1
-      cases hb : bad x
-      · cases hc : (seen &&& mask x &&& caps == 0#n)
-        · simp [Function.comp_def, apart, hb, hc]
-        · simp [Function.comp_def, apart, hb, hc]
-      · simp [Function.comp_def, hb]
-    · rfl
-
 omit [Interrupt] in
 private theorem le_sum (xs : List Nat) (m : Nat) (hm : m ∈ xs) : m ≤ xs.sum := by
   induction xs with
@@ -523,7 +502,6 @@ theorem valid_of_apart (caps : BitVec n) (mask : α → BitVec n) (seen : BitVec
         rw [BitVec.and_comm (mask a)]
         exact this
       · exact tail a ta b tb ne
-
 
 end Constrained
 

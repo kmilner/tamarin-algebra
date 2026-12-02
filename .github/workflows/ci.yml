@@ -67,15 +67,12 @@ jobs:
           lake env lean Tests/TableAmbient.lean
           lake env lean Tests/ACRowElimination.lean
           lake env lean Tests/FactoredUnification.lean
-          lake env lean Tests/FactorReplay.lean
           lake env lean Tests/GraphUnification.lean
           lake env lean Tests/ACColumnSupport.lean
           lake env lean Tests/ACTwoRowFeasibility.lean
           lake env lean Tests/ACLowRank.lean
           lake env lean Tests/ACSeparation.lean
           lake env lean --run Tests/ACCertificates.lean
-          lake env lean Tests/OperandCounts.lean
-          lake env lean Tests/ForcedOperandClasses.lean
           lake env lean Tests/XorSpecAudit.lean
           lake env lean Tests/FreshSubstitution.lean
           lake env lean Tests/TermEncoding.lean
@@ -91,9 +88,6 @@ jobs:
           lake env lean Tests/Bilinear.lean
           lake env lean Tests/VariantJoin.lean
           lake env lean Tests/Matching.lean
-          lake env lean Tests/FlatMatching.lean
-          lake env lean Tests/CanonicalTree.lean
-          lake env lean --run Tests/RigidAllocation.lean
           lake env lean --run Tests/SortClash.lean
           lake env lean Tests/IdentityTable.lean
           python3 Tests/check_audit.py

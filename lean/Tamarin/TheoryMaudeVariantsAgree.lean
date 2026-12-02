@@ -109,14 +109,6 @@ variable {α β : Type} (p : β → Bool) (key : β → Nat) (val : β → α)
 private def setFold (L : List β) (a : Array α) : Array α :=
   L.foldl (fun a d => if p d then a.setIfInBounds (key d) (val d) else a) a
 
-private theorem setFold_size (L : List β) (a : Array α) : (setFold p key val L a).size = a.size := by
-  induction L generalizing a with
-  | nil => rfl
-  | cons d L ih =>
-    simp only [setFold, List.foldl_cons] at ih ⊢
-    rw [ih]
-    split <;> simp
-
 private theorem setFold_miss {L : List β} {n : Nat} (none_ : ∀ d ∈ L, p d = true → key d ≠ n) (a : Array α) (x : α) :
     (setFold p key val L a).getD n x = a.getD n x := by
   induction L generalizing a with
@@ -196,7 +188,6 @@ private def fcFold (sig : Theory.Signature) : Array (Array MS × MS) × Array MS
   sig.symbols.foldl tripleStep (Array.replicate (Theory.base.toNat + sig.free.size + 3) (#[], .msg),
     Array.replicate 1 .msg, Array.replicate (Theory.base.toNat + sig.ac.toNat) .msg)
 
-private theorem layout_wrap (sig : Theory.Signature) : (layout sig).wrap = Theory.base.toNat + sig.free.size := rfl
 private theorem layout_freeOk (sig : Theory.Signature) :
     (layout sig).freeOk = okFold sig 2 (Theory.base.toNat + sig.free.size) := rfl
 private theorem layout_commOk (sig : Theory.Signature) : (layout sig).commOk = okFold sig 3 1 := rfl

@@ -11,7 +11,6 @@ selections, and builds one state per selection (`witnesses`, `assign`,
 namespace Tamarin.MaudeUnify
 open Cancellation
 
-
 variable {s : Signature} [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom]
 variable (r : Ranks s)
 

@@ -107,7 +107,6 @@ theorem unifyFree_map (r : Ranks (Sig y)) (k : Nat) (sorts : List SortId) (eqs :
       | fail => rfl
       | gaveUp => rfl
 
-
 /-! ### Renaming and Maude's normal form keep well-formedness and variables -/
 
 theorem rename_wf (σ : Nat → Nat) : ∀ d : D y, d.Wf → (rename σ d).Wf := by
@@ -198,7 +197,6 @@ theorem mem_vars_norm (r : Ranks (Sig y)) (so : Nat → Option SortId) :
     obtain ⟨_, he, hx⟩ := Dag.mem_vars_normAC h
     obtain ⟨⟨e, hm⟩, -, rfl⟩ := List.mem_map.mp he
     exact List.mem_flatMap.mpr ⟨e, hm, ih e hm hx⟩
-
 
 /-! ### The keys of the caches -/
 
@@ -343,7 +341,6 @@ theorem reducibleMemo_spec {th : Theory y} (g : th.Good) {vs : Nat → SortId} {
         rw [e]
         exact reducibleC_sound g hk hρ
       · exact hm key hk τ hτ
-
 
 /-! ### The answers of a canonical problem -/
 
@@ -658,7 +655,6 @@ theorem canonical_spec {th : Theory y} (g : th.Good) {fuel : Nat} {e : Eqn y} (h
     · rcases src ca hca with h | ⟨x, -, q⟩
       · simp at h
       · exact q.1 hd
-
 
 /-- `canonical` keeps the memo sound, whatever the problem. -/
 theorem canonical_memo {th : Theory y} (g : th.Good) {fuel : Nat} {e : Eqn y} {node' : D y} {ranks : Array Nat}

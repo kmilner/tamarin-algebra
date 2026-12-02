@@ -1,5 +1,4 @@
 import Tamarin.AtomicACPair
-import Tamarin.CommonCancellation
 
 /-! Exact row subtraction for simultaneous ordinary AC constraints. The
 operands may be arbitrary terms. Each B-class in a substitution's flattened
@@ -46,18 +45,6 @@ theorem Certificate.holds_iff {pivot target reduced : Row α} (cert : Certificat
     (f : sig.ACSym) (get : α → Term sig) (σ : Substitution sig) (keep : Holds pivot f get σ) :
     Holds target f get σ ↔ Holds reduced f get σ :=
   forall_congr' (fun k => cert.balanced_iff _ (keep k))
-
-/-- The exact two output rows returned by the linked cancellation kernel
-certify subtraction, independently of their ordering and the request alphabet. -/
-theorem certificate_of_cancel {run} (ok : CommonCancellation.Correct run) (pivot target : Row UInt64)
-    (l r : List UInt64) (packet : run (target.lhs ++ pivot.rhs).toArray (target.rhs ++ pivot.lhs).toArray =
-      #[l.toArray,r.toArray]) : Certificate pivot target ⟨l,r⟩ := by
-  obtain ⟨c,l',r',out,pl,pr,_⟩ := ok (target.lhs ++ pivot.rhs).toArray (target.rhs ++ pivot.lhs).toArray
-  rw [packet] at out
-  simp at out
-  obtain ⟨rfl,rfl⟩ := out
-  exact (pl.append_right r).trans ((by simpa [List.append_assoc] using (List.perm_append_comm (l₁ := l) (l₂ := r)).append_left c :
-    ((c ++ l) ++ r).Perm ((c ++ r) ++ l)).trans (pr.append_right l).symm)
 
 /-- Flat rows may be in a different order or association from the terms
 passed by the caller. Decoding requires a nonempty side on a term equation. -/
@@ -111,72 +98,6 @@ theorem Represents.holds_iff {r : Row α} {f : sig.ACSym} {get : α → Term sig
   · intro h k
     exact (separated k).1.trans (((flatten_equiv f h).count_eq k).trans (separated k).2.symm)
 
-/-- A shorter side consisting of single factors cannot equal a longer
-side: every operand contributes at least one factor after substitution. -/
-theorem impossible_width (r : Row α) (f : sig.ACSym) (get : α → Term sig)
-    (atoms : ∀ i ∈ r.lhs, AtomicACPair.Atomic f (get i)) (width : r.lhs.length < r.rhs.length)
-    (σ : Substitution sig) : ¬Holds r f get σ := by
-  classical
-  let factors (i : α) := flatten f (σ.apply (get i))
-  have total (k : Class sig) (xs : List α) :
-      weight (multiplicity f σ get k) xs = (xs.flatMap factors).count k := by
-    induction xs with
-    | nil => rfl
-    | cons a as ih =>
-      simpa [weight,List.count_append,multiplicity,factors] using ih
-  have lower (xs : List α) : xs.length ≤ (xs.flatMap factors).length := by
-    induction xs with
-    | nil => exact Nat.le_refl _
-    | cons i is ih =>
-      have pos : 0 < (factors i).length := by
-        apply List.length_pos_iff.mpr
-        intro h
-        have eq := fold_flatten f (σ.apply (get i))
-        change fold f (factors i) = _ at eq
-        rw [h] at eq; contradiction
-      simp only [List.length_cons,List.flatMap_cons,List.length_append]; omega
-  have left (xs : List α) (atomic : ∀ i ∈ xs, AtomicACPair.Atomic f (get i)) :
-      (xs.flatMap factors).length = xs.length := by
-    induction xs with
-    | nil => rfl
-    | cons a as ih =>
-      rw [List.flatMap_cons,show factors a = [_] from atomic a List.mem_cons_self σ]
-      simp [ih (fun i hi => atomic i (List.mem_cons_of_mem _ hi))]
-  intro h
-  have pairs : (r.lhs.flatMap factors).Perm (r.rhs.flatMap factors) := List.perm_iff_count.mpr fun k =>
-    (total k r.lhs).symm.trans ((h k).trans (total k r.rhs))
-  have bound := lower r.rhs
-  rw [← pairs.length_eq,left r.lhs atoms] at bound
-  omega
-
-/-- A width clash detected in any two conjuncts refutes the whole input.
-Only returned words with actual singleton images may count as rigid operands. -/
-theorem cancel_refutes {run} (ok : CommonCancellation.Correct run) {pivot target : Row UInt64}
-    {f : sig.ACSym} {get : UInt64 → Term sig} {p : Problem sig} {a b : Equation sig}
-    (pa : a ∈ p) (pb : b ∈ p) (ra : Represents pivot f get a) (rb : Represents target f get b)
-    (l r : List UInt64) (out : run (target.lhs ++ pivot.rhs).toArray (target.rhs ++ pivot.lhs).toArray =
-      #[l.toArray,r.toArray]) (atoms : ∀ i ∈ l ++ r, AtomicACPair.Atomic f (get i))
-    (width : l.length ≠ r.length) : ¬ p.Satisfiable := by
-  rintro ⟨σ,sol⟩
-  have hp := (ra.holds_iff σ).mpr (sol a pa)
-  have ht := (rb.holds_iff σ).mpr (sol b pb)
-  have hr := ((certificate_of_cancel ok pivot target l r out).holds_iff f get σ hp).mp ht
-  by_cases h : l.length < r.length
-  · exact impossible_width ⟨l,r⟩ f get (fun i hi => atoms i (List.mem_append_left r hi)) h σ hr
-  · exact impossible_width ⟨r,l⟩ f get (fun i hi => atoms i (List.mem_append_right l hi)) (by dsimp; omega) σ
-      (fun k => (hr k).symm)
-
-/-- Row subtraction can refute the original system without materializing a
-unit or creating a residual equation. This applies equally when several
-different syntactic operands instantiate to the same B-class. -/
-theorem refute {pivot old new : Row α} {f : sig.ACSym} {get : α → Term sig} {p e : Equation sig}
-    (cert : Certificate pivot old new) (rp : Represents pivot f get p) (re : Represents old f get e)
-    (refuted : ∀ σ, ¬ Holds new f get σ) (tail : Problem sig) : ¬Problem.Satisfiable (p :: e :: tail) := by
-  rintro ⟨σ,sol⟩
-  have ps := (rp.holds_iff σ).mpr (sol _ List.mem_cons_self)
-  have os := (re.holds_iff σ).mpr (sol _ (List.mem_cons_of_mem _ List.mem_cons_self))
-  exact refuted σ ((cert.holds_iff f get σ ps).mp os)
-
 /-- Empty rows belong to the arithmetic certificate, never to the term
 signature. One empty side and one nonempty side rule out every solution. -/
 theorem empty_side (f : sig.ACSym) (get : α → Term sig) (σ : Substitution sig) (a : α) (xs : List α) :
@@ -205,20 +126,6 @@ theorem replace {pivot old new : Row α} {f : sig.ACSym} {get : α → Term sig}
     exact ⟨hp,(rd.holds_iff σ).mp ((cert.holds_iff f get σ ((rp.holds_iff σ).mpr hp)).mp ((re.holds_iff σ).mpr he)),rest⟩
   · rintro ⟨hp,hd,rest⟩
     exact ⟨hp,(re.holds_iff σ).mp ((cert.holds_iff f get σ ((rp.holds_iff σ).mpr hp)).mpr ((rd.holds_iff σ).mpr hd)),rest⟩
-
-/-- Keeping both original equations and adding the derived one avoids losing
-any original observable variable. Extra rows can be used to prune or to
-supply an ordinary free or C decomposition early. -/
-theorem add_derived {pivot old new : Row α} {f : sig.ACSym} {get : α → Term sig} {p e d : Equation sig}
-    (cert : Certificate pivot old new) (rp : Represents pivot f get p) (re : Represents old f get e)
-    (rd : Represents new f get d) (tail : Problem sig) (σ : Substitution sig) :
-    Problem.Solves (p :: e :: tail) σ ↔ Problem.Solves (d :: p :: e :: tail) σ := by
-  constructor
-  · intro sol eq mem
-    rcases List.mem_cons.mp mem with rfl|h
-    · exact (replace cert rp re rd tail σ |>.mp sol) _ (List.mem_cons_of_mem _ List.mem_cons_self)
-    · exact sol _ h
-  · exact fun sol eq mem => sol eq (List.mem_cons_of_mem _ mem)
 
 /-- Two product equations with arbitrary shared operands P and Q. The
 second equation can be replaced by an equation involving only the four
@@ -260,10 +167,5 @@ theorem complete_of_equivalent {p q : Problem sig} {answers : List (Substitution
   covers ρ sol := by
     obtain ⟨μ,hm,δ,agree⟩ := csu.covers ρ ((same ρ).mp sol)
     exact ⟨μ,hm,δ,fun v h => agree v (observed v h)⟩
-
-theorem shared_forced_occurs (f : sig.ACSym) (p q a b c d : Term sig) (tail : Problem sig) (v : Variable) :
-    Problem.Occurs (⟨.ac f p a,.ac f q b⟩ :: ⟨.ac f p c,.ac f q d⟩ :: tail) v ↔
-    Problem.Occurs (⟨p,q⟩ :: ⟨a,b⟩ :: ⟨c,d⟩ :: tail) v := by
-  simp [Problem.Occurs,Term.Occurs]; grind
 
 end Tamarin.ACRowElimination

@@ -58,18 +58,6 @@ theorem mentions_combine {xs ys : List (Requirements s)} {row v}
   · obtain ⟨u, hu⟩ := right b hb
     exact ⟨u, List.mem_append_right _ hu⟩
 
-theorem part_of_together (xs : List (List (Requirements s))) {row}
-    (member : row ∈ together xs) {ys} (hy : ys ∈ xs) :
-    ∃ part ∈ ys, part ⊆ row := by
-  induction xs generalizing row with
-  | nil => contradiction
-  | cons y xs ih =>
-    obtain ⟨a,ha,b,hb,rfl⟩ := mem_combine.mp member
-    rcases List.mem_cons.mp hy with rfl | hm
-    · exact ⟨a, ha, List.subset_append_left ..⟩
-    · obtain ⟨v,hv,sub⟩ := ih hb hm
-      exact ⟨v, hv, sub.trans (List.subset_append_right ..)⟩
-
 theorem lookup_requirement (row : Requirements s) {v}
     (mentioned : ∃ t, (v, t) ∈ row) : ∃ u, row.lookup v = some u ∧ (v, u) ∈ row := by
   obtain ⟨t, member⟩ := mentioned

@@ -57,25 +57,6 @@ theorem pair_correct (a : Spine α) (b : Spine β) :
           simp [pair,h,hs,Spine.Related,Spine.leaves,ia.1,ia.2.1,ias.1,ias.2.1,ia.2.2,ias.2.2]
           grind
 
-def problem (qs : List (Term s × Term s)) : Problem s :=
-  qs.map fun (l,r) => ⟨l,r⟩
-
-theorem solves_iff {a b : Spine (Term s)} {qs} (h : pair a b = some qs) (σ : Substitution s) :
-    (problem qs).Solves σ ↔ a.Related (fun l r => EquivB (σ.apply l) (σ.apply r)) b := by
-  have ok := pair_correct a b
-  rw [h] at ok
-  rw [ok.2.2]
-  simp [problem,Problem.Solves]
-  grind
-
-theorem matches_iff {a b : Spine (Term s)} {qs} (h : pair a b = some qs) (σ : Substitution s) :
-    Matching.Matches (problem qs) σ ↔ a.Related (fun l r => EquivB (σ.apply l) r) b := by
-  have ok := pair_correct a b
-  rw [h] at ok
-  rw [ok.2.2]
-  simp [problem,Matching.Matches]
-  grind
-
 abbrev Rows := Array (Array UInt64)
 
 -- Postorder nodes: [i] references an algebraic leaf, [] is nil, and

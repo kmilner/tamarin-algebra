@@ -25,12 +25,6 @@ inductive Pw {α β : Type} (R : α → β → Prop) : List α → List β → P
   | nil : Pw R [] []
   | cons {a b as bs} : R a b → Pw R as bs → Pw R (a :: as) (b :: bs)
 
-theorem Pw.length_eq {α β : Type} {R : α → β → Prop} {as : List α} {bs : List β} (h : Pw R as bs) :
-    as.length = bs.length := by
-  induction h with
-  | nil => rfl
-  | cons _ _ ih => simp [ih]
-
 /-! ### Dags -/
 
 namespace Dag
@@ -91,9 +85,6 @@ theorem fit_ac {n : Nat} {f : s.ACSym} {args : List (Dag s)} :
   constructor
   · rintro ⟨⟨hl, hw⟩, hb⟩; exact ⟨hl, fun d hd => ⟨hw d hd, hb d hd⟩⟩
   · rintro ⟨hl, h⟩; exact ⟨⟨hl, fun d hd => (h d hd).1⟩, fun d hd => (h d hd).2⟩
-
-theorem fit_atom {n : Nat} {a : s.Atom} : (Dag.atom a : Dag s).Fit n := by
-  simp [Fit, Wf, Below, vars]
 
 theorem hd_eval_atom (ρ : Nat → Term s) (a : s.Atom) : hd (eval ρ (.atom a)) = .atom a := by
   rw [eval_atom]; rfl
@@ -175,10 +166,6 @@ theorem value_fresh (st : St s) : st.fresh.1.value = st.value := by
 theorem size_fresh (st : St s) : st.fresh.1.vals.size = st.vals.size + 1 := by
   simp [fresh]
 
-theorem fresh_snd (st : St s) : st.fresh.2 = st.vals.size := rfl
-
-theorem pending_fresh (st : St s) : st.fresh.1.pending = st.pending := rfl
-
 theorem sortOf_fresh (st : St s) : st.fresh.1.sortOf = st.sortOf := by
   funext i
   simp only [sortOf, fresh, Array.getD_eq_getD_getElem?, Array.getElem?_push]
@@ -188,10 +175,6 @@ theorem sortOf_fresh (st : St s) : st.fresh.1.sortOf = st.sortOf := by
 
 theorem size_bind (st : St s) (i : Nat) (v : Option (Dag s)) : (st.bind i v).vals.size = st.vals.size := by
   simp [bind]
-
-theorem sortOf_bind (st : St s) (i : Nat) (v : Option (Dag s)) : (st.bind i v).sortOf = st.sortOf := rfl
-
-theorem pending_bind (st : St s) (i : Nat) (v : Option (Dag s)) : (st.bind i v).pending = st.pending := rfl
 
 theorem value_bind_ne (st : St s) {i j : Nat} (v : Option (Dag s)) (h : j ≠ i) :
     (st.bind i v).value j = st.value j := by
@@ -213,13 +196,6 @@ theorem value_bind_le (st : St s) (i j : Nat) (v : Option (Dag s)) :
       simp only [value, bind, Array.getD_eq_getD_getElem?, Array.getElem?_setIfInBounds]
       simp [hi]
   · exact .inl (value_bind_ne st v h)
-
-theorem value_push (st : St s) (th : Theory s) (l r : Dag s) : (st.push th l r).value = st.value := rfl
-
-theorem size_push (st : St s) (th : Theory s) (l r : Dag s) :
-    (st.push th l r).vals.size = st.vals.size := rfl
-
-theorem sortOf_push (st : St s) (th : Theory s) (l r : Dag s) : (st.push th l r).sortOf = st.sortOf := rfl
 
 theorem follow_none (st : St s) {x : Nat} (h : st.value x = none) (n : Nat) : st.follow n x = x := by
   cases n with
@@ -498,15 +474,9 @@ theorem purifyC_succ (k : Nat) (st : St s) (f : s.CSym) (a b : Dag s) :
 
 theorem pHead_var (k : Nat) (st : St s) (y rep : Nat) :
     pHead r k st (.var y) rep = if st.lastVar y = rep then .fail else .ok (st, .var y) := rfl
-theorem pHead_atom (k : Nat) (st : St s) (c : s.Atom) (rep : Nat) :
-    pHead r k st (.atom c) rep = .ok (st, .atom c) := rfl
 theorem pHead_free (k : Nat) (st : St s) (g : s.FreeSym) (bs : List (Dag s)) (rep : Nat) :
     pHead r k st (.free g bs) rep = if (Dag.free g bs).ground then .ok (st, .free g bs)
       else (purifyArgs r k st bs rep).map fun q => (q.1, .free g q.2) := rfl
-theorem pHead_ac (k : Nat) (st : St s) (g : s.ACSym) (bs : List (Dag s)) (rep : Nat) :
-    pHead r k st (.ac g bs) rep = freshCsf r k st (.ac g bs) := rfl
-theorem pHead_comm (k : Nat) (st : St s) (g : s.CSym) (c d : Dag s) (rep : Nat) :
-    pHead r k st (.comm g c d) rep = freshCsf r k st (.comm g c d) := rfl
 
 theorem pLeft_cases (k : Nat) (st : St s) (a : Dag s) :
     ((∃ y, a = .var y) ∧ pLeft r k st a = .ok (st, a)) ∨
@@ -682,7 +652,6 @@ theorem varCsf_var_cases (k : Nat) (st : St s) (x y : Nat) :
     split
     · exact .inr ⟨_, _, .inr ⟨rfl, rfl⟩, Ne.symm h0, rfl⟩
     · exact .inr ⟨_, _, .inl ⟨rfl, rfl⟩, h0, rfl⟩
-
 
 /-! ### Slots and sorts only grow -/
 
@@ -901,7 +870,6 @@ theorem extK : ∀ k, ExtK r k
   | 0 => extK_zero r
   | k + 1 => extK_succ r (extK k)
 
-
 /-! ### Abstracting a term by a fresh variable binds no older slot -/
 
 /-- The slots of `st` other than `av` keep their values in `st'`. -/
@@ -1053,7 +1021,6 @@ theorem frameK : ∀ k, FrameK r k
   | 0 => frameK_zero r
   | k + 1 => frameK_succ r (frameK k)
 
-
 /-! ### Well-formedness -/
 
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
@@ -1152,15 +1119,6 @@ theorem wf_pLeft {k : Nat} (ih : WfK r k) {st st1 : St s} {a a' : Dag s} (b : Bo
   · cases h1; exact ⟨b, ha, Nat.le_refl _⟩
   · exact ⟨(wf_freshCsf r ih b ha h1).1, (wf_freshCsf r ih b ha h1).2,
       (ext_freshCsf r (extK r k) h1).1⟩
-
-theorem wf_pRight {k : Nat} (ih : WfK r k) {st1 st2 : St s} {a c a' b' : Dag s} (b1 : Bounded st1)
-    (ha' : a'.Fit st1.vals.size) (hc : c.Fit st1.vals.size) (h3 : pRight r k st1 a c a' = .ok (st2, b')) :
-    Bounded st2 ∧ b'.Fit st2.vals.size ∧ st1.vals.size ≤ st2.vals.size := by
-  rcases pRight_cases r k st1 a c a' with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> rw [e] at h3
-  · cases h3; exact ⟨b1, ha', Nat.le_refl _⟩
-  · cases h3; exact ⟨b1, hc, Nat.le_refl _⟩
-  · exact ⟨(wf_freshCsf r ih b1 hc h3).1, (wf_freshCsf r ih b1 hc h3).2,
-      (ext_freshCsf r (extK r k) h3).1⟩
 
 theorem wfK_succ {k : Nat} (ih : WfK r k) : WfK r (k + 1) where
   csf {st st' l rt} b hl hr h := by
@@ -1341,7 +1299,6 @@ theorem wfK_succ {k : Nat} (ih : WfK r k) : WfK r (k + 1) where
 theorem wfK : ∀ k, WfK r k
   | 0 => wfK_zero r
   | k + 1 => wfK_succ r (wfK k)
-
 
 /-! ### Soundness -/
 
@@ -1689,7 +1646,6 @@ theorem soundK_succ {k : Nat} (ih : SoundK r k) : SoundK r (k + 1) where
 theorem soundK : ∀ k, SoundK r k
   | 0 => soundK_zero r
   | k + 1 => soundK_succ r (soundK k)
-
 
 /-! ### Completeness -/
 

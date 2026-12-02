@@ -218,25 +218,6 @@ theorem product_cons {f : s.ACSym} (t : Term s) {ts : List (Term s)} (h : ts ≠
   obtain ⟨u, us, rfl⟩ := List.exists_cons_of_ne_nil h
   rfl
 
-/-- A product of a list that contains a product of a nonempty list equals the
-product of the spliced list. -/
-theorem product_splice (f : s.ACSym) (xs ys zs : List (Term s)) (hy : ys ≠ []) :
-    EquivB (product f (xs ++ product f ys :: zs)) (product f (xs ++ ys ++ zs)) := by
-  -- move the inner product to the front on both sides
-  have left : (xs ++ product f ys :: zs).Perm (product f ys :: (xs ++ zs)) :=
-    List.perm_middle
-  have right : (xs ++ ys ++ zs).Perm (ys ++ (xs ++ zs)) := by
-    simpa [List.append_assoc] using (List.perm_append_comm (l₁ := xs) (l₂ := ys)).append_right zs
-  refine .trans (product_perm f left) (.trans ?_ (product_perm f right).symm)
-  cases hrest : xs ++ zs with
-  | nil =>
-    simp only [List.append_nil]
-    obtain ⟨y, ys', rfl⟩ := List.exists_cons_of_ne_nil hy
-    exact .refl _
-  | cons r rs =>
-    have step := product_append f (ts := ys) (us := r :: rs) hy (by simp)
-    exact .trans (.refl _) step.symm
-
 theorem fold_map_congr {α : Type} (f : s.ACSym) {t u : Term s} (h : EquivB t u) (l : List α)
     (g k : α → Term s) (hs : ∀ x ∈ l, EquivB (g x) (k x)) :
     EquivB (ACRepresentation.fold f t (l.map g)) (ACRepresentation.fold f u (l.map k)) := by

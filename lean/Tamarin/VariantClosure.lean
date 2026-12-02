@@ -95,49 +95,6 @@ private theorem projected (p : Point s n) (query : Fin n → Term s) (i : Fin n)
   have mem := (observed query v).mpr ⟨_,List.mem_ofFn.mpr ⟨i,rfl⟩,hv⟩
   exact (p.row _).project_key (fun k => p.assignment.sorted k.val) ⟨v,mem⟩
 
-/-- Coverage from a closed family that subsumes the seed of an expansion. The
-descent is that of `VariantSaturation`; it starts at the member that subsumes
-the seed, so the seed itself need not belong to the family. -/
-theorem covers (g : VariantSaturation.Expansion rules query)
-    (canonical : CanonicalPresentation (ruleRoot rules)) (live : Point s n → Prop)
-    (valid : ∀ p, live p → VariantSaturation.Sound rules query p)
-    (closed : ∀ p, live p → ∀ c ∈ g.next p,
-      ∃ q, live q ∧ (q.row (keysOf query)).Subsumes (c.row (keysOf query)))
-    (start : ∃ q, live q ∧ (q.row (keysOf query)).Subsumes (g.seed.row (keysOf query)))
-    (ρ : Substitution s) (norm : Normalized (ruleRoot rules) ρ) (out : Fin n → Term s)
-    (forms : ∀ i, NormalForm (ruleRoot rules) (ρ.apply (query i)) (out i)) :
-    ∃ p, live p ∧ ∃ δ, Fits (p.row (keysOf query)) (fun i => ρ.image i.val) out δ := by
-  let keys := keysOf query
-  have go (k : Nat) : ∀ p, live p → ∀ δ : Substitution s,
-      (∀ i : Key keys, EquivB (ρ.image i.val) (δ.apply (p.assignment.image i.val))) →
-      g.measure (fun i => δ.apply (p.value i)) = k →
-      ∃ q, live q ∧ ∃ η, Fits (q.row keys) (fun i => ρ.image i.val) out η := by
-    induction k using Nat.strongRecOn with
-    | ind k smaller =>
-      intro p hp δ inputs rank
-      rcases g.progress p (valid p hp) δ (fun i => (normal_equiv _ (inputs i)).mp (norm i.val)) with
-        normal | ⟨c,hc,η,same,less⟩
-      · exact ⟨p,hp,δ,inputs,
-          VariantSaturation.endpoint canonical p (valid p hp) ρ δ out forms inputs normal⟩
-      · obtain ⟨q,hq,θ,fit⟩ := closed p hp c hc
-        have values (i) : EquivB (η.apply (c.value i)) ((η.compose θ).apply (q.value i)) := by
-          rw [Substitution.apply_compose]
-          exact (fit.values i).subst η.image
-        have eq := g.invariant _ _ values
-        apply smaller _ (eq ▸ rank ▸ less) q hq (η.compose θ) _ rfl
-        intro i
-        rw [Substitution.apply_compose]
-        exact (inputs i).trans ((same i).trans ((fit.inputs i).subst η.image))
-  obtain ⟨first,hfirst,θ,fit⟩ := start
-  apply go _ first hfirst (ρ.compose θ) _ rfl
-  intro i
-  have image : EquivB (.var i.val) (θ.apply (first.assignment.image i.val)) := by
-    have at_seed := fit.inputs i
-    change EquivB (g.seed.assignment.image i.val) _ at at_seed
-    rwa [g.identity _ i.property] at at_seed
-  rw [Substitution.apply_compose]
-  exact image.subst ρ.image
-
 theorem mapM_ofFn {α β : Type} (f : α → Option β) {n : Nat} {g : Fin n → α} {ys : List β}
     (h : (List.ofFn g).mapM f = some ys) :
     ∃ k : Fin n → β, ys = List.ofFn k ∧ ∀ i, f (g i) = some (k i) := by

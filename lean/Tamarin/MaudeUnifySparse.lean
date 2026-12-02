@@ -85,8 +85,6 @@ def Sparse.of (cols : Vector (Vector Int m) n) : Sparse cols :=
   ⟨Vector.ofFn (entries cols), fun r => by simp, Vector.ofFn (column cols), fun i => by simp,
     List.finRange m, rfl, List.finRange n, rfl⟩
 
-
-
 /-- `le` over the listed coordinates, stopping at the first where `g` is above `p`. -/
 def leL (coords : List (Fin n)) (g p : Vector Nat n) : Bool := coords.all fun i => decide (g[i] ≤ p[i])
 

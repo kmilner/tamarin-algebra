@@ -17,18 +17,6 @@ structure SymbolEncoding (α : Type) where
   decode_encode : ∀ a, decode (encode a) = some a
   encode_decode : ∀ id a, decode id = some a → encode a = id
 
-theorem SymbolEncoding.injective {α : Type} (c : SymbolEncoding α) :
-    Function.Injective c.encode := by
-  intro a b h
-  have := congrArg c.decode h
-  simpa only [c.decode_encode, Option.some.injEq] using this
-
-theorem SymbolEncoding.rejects_unassigned {α : Type} (c : SymbolEncoding α)
-    (id : Nat) (h : ∀ a, c.encode a ≠ id) : c.decode id = none := by
-  cases hd : c.decode id with
-  | none => rfl
-  | some a => exact False.elim (h a (c.encode_decode id a hd))
-
 structure SignatureEncoding (sig : Signature) where
   free : SymbolEncoding sig.FreeSym
   comm : SymbolEncoding sig.CSym
@@ -130,11 +118,6 @@ theorem decode_encode (c : SignatureEncoding sig) (t : Term sig) :
     simp [encode, decode, c.free.decode_encode, ih, vector_some]
   | comm f a b ha hb => simp [encode, decode, c.comm.decode_encode, ha, hb]
   | ac f a b ha hb => simp [encode, decode, c.ac.decode_encode, ha, hb]
-
-theorem encode_injective (c : SignatureEncoding sig) : Function.Injective (encode c) := by
-  intro a b h
-  have := congrArg (decode c) h
-  simpa only [decode_encode, Option.some.injEq] using this
 
 /-- Checked decoding for a caller-declared sort. Failure is a representation
 error, never a proof that a unification problem has no solutions. -/

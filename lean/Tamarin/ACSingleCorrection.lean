@@ -46,20 +46,6 @@ theorem test_iff {p : Int × Int} {rs : Constraints} (hp : p ∈ rs) (nz : p.2 �
         _ = _ := by rw [h,Int.mul_right_comm]
     exact Int.eq_of_mul_eq_mul_right bz cancel
 
-theorem run_iff (rs : Constraints) :
-    run rs = true ↔ ∃ a b : Nat, 0 < a ∧ 0 < b ∧ Holds rs a b := by
-  cases found : rs.find? (fun r => r.2 != 0) with
-  | none =>
-    simp only [run,found,true_iff]
-    refine ⟨1,1,by decide,by decide,?_⟩
-    intro r hr
-    have h := List.find?_eq_none.mp found r hr
-    simp_all
-  | some p =>
-    have mem := List.mem_of_find?_eq_some found
-    have nz := List.find?_some found
-    simpa [run,found] using (test_iff mem (by simpa using nz))
-
 end Ratio
 
 def correction (j : Fin n) (a b : Nat) : Vec n := fun i => if i = j then a else b
@@ -128,13 +114,5 @@ theorem run_sound (rs : List (Row n)) (b : Bool) (h : run rs = some b) : b = tru
       simp only [correction]
       split <;> assumption
     · contradiction
-
-theorem run_complete (rs : List (Row n)) (within : Within rs) : (run rs).isSome := by
-  cases find : (rs.map prepare).find? (fun r => r.2 != 0) with
-  | none => simp [run,find]
-  | some p =>
-    have nz := List.find?_some find
-    have yes := (any_iff (List.mem_of_find?_eq_some find) (by simpa using nz)).mpr within
-    simp only [run,find,yes,ite_true,Option.isSome_some]
 
 end Tamarin.ACFeasibility.SingleCorrection

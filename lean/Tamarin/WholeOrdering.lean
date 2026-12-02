@@ -38,21 +38,4 @@ instance : LawfulBEq Tree where
 
 end Tree
 
-theorem order_perm (xs : List Tree) : (order xs).Perm xs := List.mergeSort_perm ..
-
-theorem order_eq_of_perm {xs ys : List Tree} (h : xs.Perm ys) : order xs = order ys := by
-  let le := fun (a b : Tree) => decide (a.key ≤ b.key)
-  have trans (a b c : Tree) : le a b = true → le b c = true → le a c = true := by
-    simp only [le, decide_eq_true_eq]
-    exact Std.le_trans
-  have total (a b : Tree) : (le a b || le b a) = true := by
-    simpa only [le, Bool.or_eq_true, decide_eq_true_eq] using List.le_total a.key b.key
-  apply List.Perm.eq_of_pairwise (le := fun a b => le a b = true)
-  · intro a b _ _ ha hb
-    apply Tree.key_injective
-    exact List.le_antisymm (of_decide_eq_true ha) (of_decide_eq_true hb)
-  · exact List.pairwise_mergeSort trans total xs
-  · exact List.pairwise_mergeSort trans total ys
-  · exact (order_perm xs).trans (h.trans (order_perm ys).symm)
-
 end Tamarin.Whole

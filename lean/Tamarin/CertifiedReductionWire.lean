@@ -66,19 +66,6 @@ theorem choose_exact {s : Signature} [DecidableEq s.FreeSym] [DecidableEq s.CSym
       change (match ReferenceReduction.successors rs t with | [] => some t | x :: _ => CheckedReduction.choose rs k x) = some u at ok
       simpa [e] using ok
 
-/-- With a certified table every reply is the unique normal form or a request
-for more depth. On a canonical table every depth that bounds all rewrite paths
-from the term produces the normal form: the request for more depth cannot be
-made at such a depth. The bound is on the rewrite relation, not on any search. -/
-structure Correct (kernel : CheckedReductionWire.Kernel) : Prop where
-  malformed : ∀ ds ns es root n, TableWire.input ds ns es #[root] = none → kernel ds ns es root n = #[#[0]]
-  valid : ∀ ds ns es root n d t rs, TableWire.input ds ns es #[root] = some ⟨d,rs,[t]⟩ →
-    CertifiedTableWire.Certified rs →
-    GeneralReductionWire.Answer d rs t (kernel ds ns es root n) ∨ kernel ds ns es root n = #[#[3]]
-  completes : ∀ ds ns es root d t rs, TableWire.input ds ns es #[root] = some ⟨d,rs,[t]⟩ →
-    ReferenceReduction.Bound rs → CanonicalPresentation (ruleRoot rs) → ∀ n : UInt64,
-      CheckedReduction.Within rs n.toNat t → GeneralReductionWire.Answer d rs t (kernel ds ns es root n)
-
 /-- Either way the result is an irreducible reduct of the input. -/
 theorem path_sound {s : Signature} [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym]
     [DecidableEq s.Atom] {rs : Problem s} (bound : ReferenceReduction.Bound rs) {fuel : Nat}
@@ -114,49 +101,6 @@ theorem path_reply {s : Signature} [DecidableEq s.FreeSym] [DecidableEq s.CSym] 
   exact ⟨⟨red,normal,fun k hk => Term.checkSort_sound _ _ (SortClash.check_equiv same k ▸
       Term.checkSort_complete (reference.normalForm.2.2 k hk))⟩,
       fun other form => (reference.unique other form).trans same⟩
-
-/-- On a canonical presentation every depth beyond the rewrite height of the
-term ends the path. -/
-theorem path_completes {s : Signature} [DecidableEq s.FreeSym] [DecidableEq s.CSym]
-    [DecidableEq s.ACSym] [DecidableEq s.Atom] {rs : Problem s} (bound : ReferenceReduction.Bound rs)
-    (can : CanonicalPresentation (ruleRoot rs)) (t : Term s) (n : Nat)
-    (enough : ReductionHeight.height bound can.terminating t < n) : ∃ u, path rs n t = some u := by
-  have settled := CheckedReduction.settled_of_height bound can n t enough
-  have some_ : ∃ u, CheckedReduction.choose rs n t = some u := by
-    cases found : CheckedReduction.choose rs n t with
-    | some u => exact ⟨u,rfl⟩
-    | none =>
-      rcases CheckedReduction.decides_settled bound settled with ⟨u,ok⟩ | clash
-      · simp [CheckedReduction.run,found] at ok
-      · simp [CheckedReduction.ambiguous,found] at clash
-  obtain ⟨w,chosen⟩ := some_
-  exact path_some chosen
-
-private theorem answer {ds ns es root} {d : TotalUnifyWire.Dictionary} {t u : Term d.sig} {rs : Problem d.sig}
-    (decoded : TableWire.input ds ns es #[root] = some ⟨d,rs,[t]⟩)
-    (bound : ReferenceReduction.Bound rs) (can : CanonicalPresentation (ruleRoot rs)) (k : Nat)
-    (found : path rs k t = some u) :
-    GeneralReductionWire.Answer d rs t (CheckedReductionWire.emit u) := by
-  have reply := path_reply bound can found
-  exact ⟨u,CheckedReductionWire.decodes_emit decoded bound reply,reply,
-    fun extra => SignatureExtension.reduction extra rs bound t u reply⟩
-
-theorem correct : Correct run where
-  malformed := fun _ _ _ _ _ h => by simp [run,h]
-  valid := by
-    intro ds ns es root n d t rs decoded ⟨scope,can,_⟩
-    obtain ⟨bound,localCan⟩ := SignatureExtension.reflect_canonical TableAmbient.atoms rs scope can
-    cases found : path rs n.toNat t with
-    | none => exact .inr (by simp [run,decoded,found])
-    | some u =>
-      have out : run ds ns es root n = CheckedReductionWire.emit u := by simp [run,decoded,found]
-      exact .inl (out ▸ answer decoded bound localCan _ found)
-  completes := by
-    intro ds ns es root d t rs decoded bound can n tree
-    obtain ⟨_,chosen⟩ := CheckedReduction.choose_of_within bound _ _ tree
-    obtain ⟨u,found⟩ := path_some chosen
-    have out : run ds ns es root n = CheckedReductionWire.emit u := by simp [run,decoded,found]
-    exact out ▸ answer decoded bound can _ found
 
 end Tamarin.CertifiedReductionWire
 

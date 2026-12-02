@@ -189,10 +189,6 @@ private theorem power_sorts {b e : Term sig} (typed : HasSort (s.power b e) .msg
   exact ⟨by simpa [s.powInput,leftIx] using arg (leftIx s rfl),
     by simpa [s.powInput,rightIx] using arg (rightIx s rfl)⟩
 
-private theorem power_typed {b e : Term sig} (hb : HasSort b .msg) (he : HasSort e .msg) :
-    HasSort (s.power b e) .msg := by
-  rw [← s.powSort]; apply HasSort.free; intro i; rw [s.powInput]; split <;> assumption
-
 /-- In a normal form the base is plain, and the exponent is either
 the unit (the plain base itself) or the unique explicit power argument. -/
 private theorem normal_view (pow : PowerBucket T)
@@ -278,77 +274,6 @@ theorem unique (pow : PowerBucket T) (inv : Balance.Inventory E)
   intro k
   obtain ⟨n,hn⟩ := domain k
   exact (reduces pow inv k nu.1 n hn).trans (reduces pow inv k nv.1 n hn).symm
-
-/-- The exponent list is in inner-to-outer order. The nonempty product
-uses the same association as the AC argument-vector interpretation. -/
-abbrev tower (s : Symbols sig) (base first : Term sig) (rest : List (Term sig)) :=
-  rest.foldl s.power (s.power base first)
-
-theorem flatten (T : Table s) {b e : Term sig} (rest : List (Term sig))
-    (hb : HasSort b .msg) (he : HasSort e .msg) (hs : ∀ t ∈ rest, HasSort t .msg) :
-    Reduces (ruleRoot T.rules) (tower s b e rest) (s.power b (ACRepresentation.fold s.mul e rest)) := by
-  induction rest generalizing b e with
-  | nil => exact .basis (.refl _)
-  | cons r rs ih =>
-    have hr := hs r List.mem_cons_self
-    have tail := fun t h => hs t (List.mem_cons_of_mem _ h)
-    have hp : HasSort (ACRepresentation.fold s.mul r rs) .msg :=
-      s.mulSort ▸ ACRepresentation.fold_hasSort _ _ _ (s.mulSort ▸ hr) (fun t h => s.mulSort ▸ tail t h)
-    refine (ih (power_typed hb he) hr tail).trans ?_
-    let env (i : Fin 3) := if i = 0 then b else if i = 1 then e else ACRepresentation.fold s.mul r rs
-    have typed : ∀ i, HasSort (env i) .msg := by
-      intro i; unfold env; split <;> first | assumption | split <;> assumption
-    exact T.fire .tower env typed
-
-theorem defined_tower (s : Symbols sig) (R : Root sig) {b e : Term sig} (rest : List (Term sig))
-    (nb : Normal R b) (ne : Normal R e) (ns : ∀ t ∈ rest, Normal R t) :
-    Defined s R (tower s b e rest) := by
-  have fold (rs : List (Term sig)) (t : Term sig) (input : Defined s R t)
-      (normal : ∀ x ∈ rs, Normal R x) : Defined s R (rs.foldl s.power t) := by
-    induction rs generalizing t with
-    | nil => exact input
-    | cons x xs ih =>
-      exact ih _ (defined_power input (fun k => Balance.defined s R k (normal x List.mem_cons_self)))
-        (fun y h => normal y (List.mem_cons_of_mem _ h))
-  exact fold _ _ (defined_power (defined_normal s R nb) (fun k => Balance.defined s R k ne)) ns
-
-theorem tower_typed (s : Symbols sig) {b e : Term sig} (rest : List (Term sig))
-    (hb : HasSort b .msg) (he : HasSort e .msg) (hs : ∀ t ∈ rest, HasSort t .msg) :
-    HasSort (tower s b e rest) .msg ∧ (tower s b e rest).rootSort = .msg := by
-  induction rest generalizing b e with
-  | nil => exact ⟨power_typed hb he,s.powSort⟩
-  | cons r rs ih => exact ih (power_typed hb he) (hs r List.mem_cons_self) (fun t h => hs _ (List.mem_cons_of_mem _ h))
-
-private theorem sorted_flat (s : Symbols sig) {b e : Term sig} (rest : List (Term sig))
-    (hb : HasSort b .msg) (he : HasSort e .msg) (hs : ∀ t ∈ rest, HasSort t .msg) :
-    HasSort (s.power b (ACRepresentation.fold s.mul e rest)) .msg :=
-  power_typed hb (s.mulSort ▸ ACRepresentation.fold_hasSort _ _ _ (s.mulSort ▸ he) (fun t h => s.mulSort ▸ hs t h))
-
-theorem from_flat {b e : Term sig} (rest : List (Term sig))
-    (hb : HasSort b .msg) (he : HasSort e .msg) (hs : ∀ t ∈ rest, HasSort t .msg) {v}
-    (nf : NormalForm (ruleRoot T.rules) (s.power b (ACRepresentation.fold s.mul e rest)) v) :
-    NormalForm (ruleRoot T.rules) (tower s b e rest) v := by
-  refine ⟨(flatten T rest hb he hs).trans nf.1,nf.2.1,?_⟩
-  intro k h
-  exact .widen (nf.2.2 .msg (sorted_flat s rest hb he hs)) ((tower_typed s rest hb he hs).2 ▸ Term.rootSort_le h)
-
-/-- A computed flat normal form reconstructs every normal result of the
-original tower. Different rewrite orders at intermediate powers are allowed. -/
-theorem normalForm_iff_flat (pow : PowerBucket T) (inv : Balance.Inventory E)
-    (unit : Normal (ruleRoot T.rules) s.product.one) {b e : Term sig} (rest : List (Term sig))
-    (hb : HasSort b .msg) (he : HasSort e .msg) (hs : ∀ t ∈ rest, HasSort t .msg)
-    (nb : Normal (ruleRoot T.rules) b) (ne : Normal (ruleRoot T.rules) e)
-    (ns : ∀ t ∈ rest, Normal (ruleRoot T.rules) t)
-    (existsFlat : ∃ v, NormalForm (ruleRoot T.rules) (s.power b (ACRepresentation.fold s.mul e rest)) v)
-    (u : Term sig) : NormalForm (ruleRoot T.rules) (tower s b e rest) u ↔
-      NormalForm (ruleRoot T.rules) (s.power b (ACRepresentation.fold s.mul e rest)) u := by
-  refine ⟨?_,from_flat rest hb he hs⟩
-  intro nf
-  obtain ⟨v,hv⟩ := existsFlat
-  have same := unique pow inv unit (tower_typed s rest hb he hs).1 (defined_tower s _ rest nb ne ns)
-    (from_flat rest hb he hs hv) nf
-  refine ⟨hv.1.trans (.basis same),nf.2.1,fun k sorted =>
-    Term.checkSort_sound _ _ ((SortClash.check_equiv same k) ▸ Term.checkSort_complete (hv.2.2 k sorted))⟩
 
 end
 end Tamarin.Rewriting.DHTower.Spine

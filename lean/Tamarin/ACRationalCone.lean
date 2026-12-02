@@ -262,21 +262,4 @@ theorem last_row_iff (r : Row n) (rs : List (Row n)) (gs : List (Vec n))
       exact List.sum_pos_iff_exists_pos_nat.mpr ⟨_,List.mem_ofFn.mpr ⟨j,rfl⟩,
         Nat.mul_pos hg ((PositiveWitness.positive_iff_enabled p j).mpr hj)⟩
 
-theorem covers_iff {rs : List (Row n)} {gs : List (Vec n)} (basis : ScaleCorrect rs gs) :
-    coversCoordinates gs = true ↔ ∃ x, SystemHolds rs x ∧ ∀ i, 0 < x i := by
-  simp only [coversCoordinates, decide_eq_true_eq]
-  constructor
-  · intro h
-    refine ⟨mix gs.get (fun _ => 1),basis.sound _ ⟨_,rfl⟩,?_⟩
-    intro i
-    obtain ⟨v,mem,pos⟩ := h i
-    obtain ⟨j,rfl⟩ := List.get_of_mem mem
-    exact List.sum_pos_iff_exists_pos_nat.mpr ⟨_,List.mem_ofFn.mpr ⟨j,rfl⟩,by simpa using pos⟩
-  · rintro ⟨x,sol,pos⟩ i
-    obtain ⟨a,ha,c,hc⟩ := basis.complete x sol
-    have live : 0 < mix gs.get c i := by rw [hc]; exact Nat.mul_pos ha (pos i)
-    obtain ⟨t,mem,ht⟩ := List.sum_pos_iff_exists_pos_nat.mp live
-    obtain ⟨j,rfl⟩ := List.mem_ofFn.mp mem
-    exact ⟨_,List.get_mem _ j,Nat.pos_of_mul_pos_right ht⟩
-
 end Tamarin.ACBasis.Cone

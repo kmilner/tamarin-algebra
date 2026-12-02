@@ -93,7 +93,6 @@ theorem merge_ok (A B : Array Nat) :
       (lift.merge A B (A.size + B.size + 1) 0 0 0 #[] #[]).2.toList, x < A.size + B.size :=
   merge_spec A B _ 0 0 #[] #[] (Nat.zero_le _) (Nat.zero_le _) rfl rfl (by simp) (by simp) (by omega)
 
-
 /-! ### The images of the variant's variables -/
 
 /-- The images that the fold of `lift` pushes. -/
@@ -190,7 +189,6 @@ theorem exists_val (cN oN : Nat → Nat) (n b : Nat) (injc : ∀ o o', o < n →
     rw [dite_eq_right_of_eq_false (eq_false hn), dite_eq_left_of_eq_true (eq_true h)]
     have := Classical.choose_spec h
     rw [injo _ _ this.1 hq this.2]
-
 
 theorem nodup_map_on {α β : Type} {f : α → β} :
     ∀ {l : List α}, (∀ x ∈ l, ∀ z ∈ l, f x = f z → x = z) → l.Nodup → (l.map f).Nodup

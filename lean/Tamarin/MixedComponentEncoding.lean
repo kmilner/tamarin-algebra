@@ -382,20 +382,6 @@ private theorem defined_flat (k : Term s → Nat) (obs : List Variable) (V : Nat
 
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.Atom] in
 omit [Interrupt] in
-private theorem direct_shape {e : Equation s} {f : s.ACSym} (h : direct e = some f) :
-    (∃ a b, e.lhs = .ac f a b) ∧ ∃ c d, e.rhs = .ac f c d := by
-  unfold direct at h
-  split at h
-  · next g a b g' c d hl hr =>
-    split at h
-    · next same =>
-      obtain rfl := Option.some.inj h
-      exact ⟨⟨a, b, hl⟩, ⟨c, d, same ▸ hr⟩⟩
-    · cases h
-  · cases h
-
-omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.Atom] in
-omit [Interrupt] in
 private theorem named_subterms {e : Equation s} {u : Term s} (h : u ∈ named e) :
     u ∈ subterms e.lhs ∨ u ∈ subterms e.rhs := by
   unfold named at h
@@ -506,15 +492,6 @@ private def flat (p : Problem s) : Compiled p where
           rw [slot_sides p e he] at lhs
           exact lhs.trans rhs.symm
         exact fromLeft.symm.trans (ea.trans (roots.trans (eb.symm.trans fromRight)))
-
-/-- An input-side sufficient condition. It inspects the constraints in the
-complete joint AC frontier and does not require a successful unifier result. -/
-def ConstructorFrontier (p : Problem s) : Prop :=
-  let q := purify p
-  let compiled := (flat p).problem
-  let obs := observationsOn compiled q (watched compiled q (inventory p))
-  ∀ c ∈ (ComponentSearch.frontier (s := uniform s) (heads (s := s) q) compiled obs).val,
-    ComponentSearch.ConstructorDecided c obs
 
 /-- Slots of input variables of a proper subsort, with that sort. -/
 private def narrowOf (q : System s) (p : Problem s) : List (Variable × SortId) :=
@@ -731,36 +708,5 @@ def branch (p : Problem s) (candidates : List (SlotPair s)) : Option (Stage p ca
   | none =>
     if (flat p).problem.length = (binary p).problem.length then none
     else branchOn p candidates (binary p)
-
-theorem branch_closed (p : Problem s) (candidates : List (SlotPair s)) (closed : ConstructorFrontier p) :
-    ∃ stage, branch p candidates = some stage ∧ stage.reopen = [] := by
-  let q := purify p
-  let compiled := (flat p).problem
-  let key (z : SlotPair s) := (slot (q.slot z.1),slot (q.slot z.2))
-  let es : Thunk (List (SlotPair s)) :=
-    Thunk.mk fun _ => candidates.filter fun z =>
-      z.1 ∈ watched compiled q (inventory p) && z.2 ∈ watched compiled q (inventory p)
-  obtain ⟨ans,hr,clean⟩ := ComponentSearch.analyze_closed (s := uniform s) key es
-    (heads (s := s) q) compiled (observationsOn compiled q (watched compiled q (inventory p)))
-    (banOf (s := s) (narrowOf q p))
-    (ban_observed p compiled) closed
-  have empty : minimal (ans.filterMap Sum.getRight?) = [] := by
-    apply List.eq_nil_iff_forall_not_mem.mpr
-    intro zs hz
-    have := minimal_mem _ zs hz
-    simp [List.mem_filterMap,Sum.getRight?_eq_some_iff,clean] at this
-  have first : ∃ stage, branchOn p candidates (flat p) = some stage ∧ stage.reopen = [] := by
-    unfold branchOn
-    dsimp only
-    split
-    next none =>
-      change (ComponentSearch.analyze key es _ compiled _ _ _).val = _ at none
-      rw [hr] at none; contradiction
-    next as same =>
-      change (ComponentSearch.analyze key es _ compiled _ _ _).val = _ at same
-      rw [hr] at same; cases same
-      exact ⟨_,rfl,empty⟩
-  obtain ⟨stage,hs,none⟩ := first
-  exact ⟨stage,by simp [branch,hs],none⟩
 
 end Tamarin.MixedUnification.ComponentEncoding

@@ -13,17 +13,6 @@ abbrev Key (keys : List Variable) := {v : Variable // v ∈ keys}
 def Row.Sorted (row : Row sig (Key keys) A) : Prop :=
   ∀ i, HasSort (row.input i) i.val.sort
 
-theorem Row.Sorted.join {B : Type} {l : Row sig (Key keys) A} (hl : l.Sorted)
-    (r : Row sig (Key keys) B) (μ : Substitution sig) : (join l r μ).Sorted :=
-  fun i => (hl i).subst μ.image μ.sorted
-
-theorem Row.Relabels.sorted {l r : Row sig (Key keys) A} (label : l.Relabels r)
-    (sorted : l.Sorted) : r.Sorted := by
-  obtain ⟨π,inputs,_⟩ := label
-  intro i
-  have h := (sorted i).subst (π.subst sig).image (π.subst sig).sorted
-  exact Term.checkSort_sound _ _ (SortClash.check_equiv (inputs i) _ ▸ Term.checkSort_complete h)
-
 def Row.project (row : Row sig (Key keys) A) (typed : row.Sorted) : Substitution sig where
   image v := if h : v ∈ keys then row.input ⟨v,h⟩ else .var v
   support := keys
@@ -147,7 +136,6 @@ theorem Exact.packedRepresentatives {op : A → Term sig} {rows : List (Row sig 
       have un := (cert t inc).unique _ hs.1
       exact (un u nu).trans (un v nv).symm
 
-
 theorem Exact.packed {op : A → Term sig} {rows : List (Row sig (Key keys) A)}
     (family : Exact R Subtype.val op rows) (vars : Normalized R Substitution.identity)
     (typed : ∀ r ∈ rows, r.Sorted) (normal : ∀ r ∈ rows, r.IsNormal R)
@@ -160,48 +148,5 @@ theorem Exact.packed {op : A → Term sig} {rows : List (Row sig (Key keys) A)}
       ∀ answer ∈ packRows rows typed slots, answer.Reconstructible R (slots.map (packedInput op)) :=
   family.packedRepresentatives vars typed normal slots used scope id
     (fun t h => StableVariants.stableRepresentative (stable t h)) unique
-
-/-- Opening each joint row in a fresh range also protects variables in stable
-slots that mention several projected images. This needs the finite list of
-keys to be precisely the caller's visible variables. -/
-theorem Row.packedRepresentative_safe (r : Row sig (Key keys) A) (typed : r.Sorted) (op : A → Term sig)
-    (slots : List (Sum A (Term sig))) (avoid : List Variable)
-    (n : Term sig → Term sig) (localVars : ∀ t, .inr t ∈ slots → ∀ v, (n t).Occurs v → t.Occurs v)
-    (scope : ∀ v, v ∈ keys ↔ Observed (slots.map (packedInput op)) v)
-    (fresh : ∀ w, r.Uses w → w ∉ keys ++ avoid) :
-    let a := r.pack typed slots n
-    a.Safe (slots.map (packedInput op)) avoid ∧ ∀ v, a.subst.apply (a.subst.image v) = a.subst.image v := by
-  let σ := r.project typed
-  have outside (v) (notKey : v ∉ keys) : σ.image v = .var v := by simp [σ,Row.project,notKey]
-  have free {v w} (key : v ∈ keys) (occ : (σ.image v).Occurs w) : w ∉ keys ++ avoid := by
-    have same := r.project_key typed (⟨v,key⟩ : Key keys)
-    exact fresh w (.inl ⟨⟨v,key⟩,same ▸ occ⟩)
-  constructor
-  · constructor
-    · intro v absent; exact outside v fun h => absent ((scope v).mp h)
-    · intro v obs w occ
-      exact .inr (fun bad => free ((scope v).mpr obs) occ (List.mem_append_right _ bad))
-    · intro t mem w occ
-      obtain ⟨slot,inc,rfl⟩ := List.mem_map.mp mem
-      cases slot with
-      | inl i => exact .inr (fun bad => fresh w (.inr ⟨i,occ⟩) (List.mem_append_right _ bad))
-      | inr t =>
-        obtain ⟨v,hv,hw⟩ := σ.occurs_in_image (n t) w occ
-        have key := (scope v).mpr ⟨_,List.mem_map_of_mem (f := packedInput op) inc,localVars t inc v hv⟩
-        exact .inr (fun bad => free key hw (List.mem_append_right _ bad))
-  · intro v
-    change σ.apply (σ.image v) = σ.image v
-    by_cases key : v ∈ keys
-    · exact (Term.subst_eq_of_agree _ Term.var _ (fun w occ =>
-        outside w fun present => free key occ (List.mem_append_left _ present))).trans (Term.subst_id _)
-    · rw [outside v key]; exact outside v key
-
-theorem Row.packed_safe (r : Row sig (Key keys) A) (typed : r.Sorted) (op : A → Term sig)
-    (slots : List (Sum A (Term sig))) (avoid : List Variable)
-    (scope : ∀ v, v ∈ keys ↔ Observed (slots.map (packedInput op)) v)
-    (fresh : ∀ w, r.Uses w → w ∉ keys ++ avoid) :
-    let a := r.pack typed slots
-    a.Safe (slots.map (packedInput op)) avoid ∧ ∀ v, a.subst.apply (a.subst.image v) = a.subst.image v :=
-  r.packedRepresentative_safe typed op slots avoid id (fun _ _ _ h => h) scope fresh
 
 end Tamarin.Rewriting.VariantJoin

@@ -847,24 +847,6 @@ def collect {ι α : Type} (run : ι → Option (List α)) (xs : List ι) :
         obtain ⟨x, hx, eq⟩ := back a mem
         exact ⟨x, hx, a, eq, ya⟩⟩
 
-theorem collect_completes {ι α : Type} (run : ι → Option (List α)) (xs : List ι)
-    (h : ∀ i ∈ xs, (run i).isSome) : (collect run xs).isSome := by
-  have total : ∀ (ys : List ι) (done : List (List α)), (∀ i ∈ ys, (run i).isSome) →
-      (gather run ys done).isSome := by
-    intro ys
-    induction ys with
-    | nil => intro done _; rfl
-    | cons y ys ih =>
-      intro done hy
-      obtain ⟨a,ha⟩ := Option.isSome_iff_exists.mp (hy y List.mem_cons_self)
-      simp only [gather, ha]
-      exact ih _ (fun i hi => hy i (List.mem_cons_of_mem _ hi))
-  obtain ⟨parts,hp⟩ := Option.isSome_iff_exists.mp (total xs [] h)
-  unfold collect
-  split
-  · next none => rw [hp] at none; cases none
-  · rfl
-
 abbrev Certified (p : Problem s) := {r : Option (List (UnifierSorts.Template s)) //
   ∀ rows, r = some rows → UnifierSorts.CompleteTemplates p rows}
 
@@ -886,10 +868,5 @@ def refineWith (p : Problem s) (run : ∀ c : Problem s, Certified c) : Certifie
       refine ⟨θ,sub hθ,μ,?_⟩
       rintro v ⟨e,he,hv⟩
       exact agree v ⟨e,children.property.1 c hc e he,hv⟩
-
-theorem refineWith_completes (p : Problem s) (run : ∀ c : Problem s, Certified c)
-    (h : ∀ c ∈ (refineProblem p).val, (run c).val.isSome) : (refineWith p run).val.isSome := by
-  obtain ⟨as,ha⟩ := Option.isSome_iff_exists.mp (collect_completes _ _ h)
-  simp [refineWith,ha]
 
 end Tamarin.MixedUnification.RigidBranches

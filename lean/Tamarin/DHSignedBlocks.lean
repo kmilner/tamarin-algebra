@@ -278,31 +278,6 @@ theorem Blocks.instantiate [DecidableEq sig.ACSym] {s : Symbols sig} {R : Root s
     | exact .refl _
     | exact .free _ _ _ (fun j => Fin.elim0 (s.oneArity ▸ j))
 
-
-/-- For normalized caller images, simultaneous equality of all observed normal
-forms is equivalent to realization by one finite branch of shared factor bags. -/
-theorem normalForms_blocks [DecidableEq sig.ACSym] {s : Symbols sig} {T : Table s} {E : ExtraTable T}
-    (inventory : Balance.Inventory E) (env : Fin n → Term sig) (system : List (Constraint n))
-    (basis : (Fin n → Bool) → List (Vec n))
-    (valid : ∀ d, BasisCorrect (system.map (row d)) (basis d))
-    (typed : ∀ i, HasSort (env i) .msg) (normalized : ∀ i, Normal (ruleRoot T.rules) (env i))
-    (value : Expr n → Term sig)
-    (normal : ∀ eq ∈ system, ∀ e, e = eq.1 ∨ e = eq.2 →
-      NormalForm (ruleRoot T.rules) (e.term s env) (value e)) :
-    (∀ eq ∈ system, EquivB (value eq.1) (value eq.2)) ↔
-      ∃ signs mag, (∀ k i, Balance.read s (ruleRoot T.rules) k (env i) = some (signed (signs k) (mag k) i)) ∧
-        Nonempty (Blocks (α := Cancellation.Class sig) basis signs mag) := by
-  classical
-  constructor
-  · intro equal
-    obtain ⟨support,signs,mag,reads,outside⟩ := finite_normal_readings E env typed normalized
-    obtain ⟨b,_⟩ := (blocks_iff basis signs mag support outside).mpr
-      ((normalForms_iff inventory env system signs mag reads basis valid value typed normal).mp equal)
-    exact ⟨signs,mag,reads,⟨b⟩⟩
-  · rintro ⟨signs,mag,reads,⟨b⟩⟩
-    exact (normalForms_iff inventory env system signs mag reads basis valid value typed normal).mpr
-      (fun k => ⟨_,b.counts k⟩)
-
 private theorem factor_of_reading [DecidableEq sig.ACSym] {s : Symbols sig} {T : Table s}
     (E : ExtraTable T) {t : Term sig} (typed : HasSort t .msg) (normal : Normal (ruleRoot T.rules) t)
     {k z} (reading : Balance.read s (ruleRoot T.rules) k t = some z) (nonzero : z ≠ 0) :

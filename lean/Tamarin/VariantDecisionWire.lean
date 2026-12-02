@@ -78,24 +78,6 @@ theorem decision {s : Signature} [DecidableEq s.FreeSym] [DecidableEq s.CSym] [D
     · exact .inr (.inr (.inl ⟨rfl,h⟩))
     · exact .inr (.inr (.inr ⟨rfl,h⟩))
 
-/-- The replies of the packet checker decide closedness of the decoded
-family over all ambient names. -/
-def Decides (kernel : Kernel) : Prop :=
-  ∀ ds ns es roots family d rs q members, input ds ns es roots family = some ⟨d,rs,q,members⟩ →
-    Decision (TableAmbient.liftRules rs) (q.map TableAmbient.liftTerm)
-      (members.map (SignatureExtension.liftSubst TableAmbient.atoms))
-      fun fuel work => kernel ds ns es roots family fuel work
-
-theorem decides : Decides run := by
-  intro ds ns es roots family d rs q members decoded
-  have same : (fun fuel work => run ds ns es roots family fuel work) = fun fuel work =>
-      reply (check (TableAmbient.liftRules rs) (q.map TableAmbient.liftTerm)
-        (members.map (SignatureExtension.liftSubst TableAmbient.atoms)) fuel.toNat work.toNat) := by
-    funext fuel work
-    simp only [run,decoded]
-  rw [same]
-  exact decision _ _ _
-
 end Tamarin.VariantCheckWire
 
 namespace Tamarin.SessionVariantCheckWire

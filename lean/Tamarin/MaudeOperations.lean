@@ -56,20 +56,6 @@ structure VerifiedReducer (R : Root sig) where
   reduce : Term sig → Term sig
   correct : ∀ t, ReductionReply R t (reduce t)
 
-/-- The total driver may still use a bounded result type internally. Its
-completion proof discharges the stopped branch for every input. -/
-def VerifiedReducer.ofNormalizer {R : Root sig} (n : Normalizer R (fun _ => True))
-    (unique : ∀ t u v, NormalForm R t u → NormalForm R t v → EquivB u v) :
-    VerifiedReducer R where
-  reduce t := match n.run t with
-    | .complete u => u
-    | .stopped _ u => u
-  correct t := by
-    obtain ⟨u, hu⟩ := n.completes t trivial
-    have nf := n.correct t trivial
-    rw [hu] at nf ⊢
-    exact ⟨nf, fun v hv => unique t v u hv nf⟩
-
 /-- The algebraic family required of plain get variants on an explicitly
 coherent presentation, together with Tamarin's
 freshness and substitution-only decoding obligations for each returned row. -/
@@ -85,13 +71,6 @@ theorem VariantReply.singleton_iff {R : Root sig} {q avoid} {a : Variant sig} :
   ⟨fun h => ⟨h.complete, h.safe a (by simp), h.reconstructible a (by simp)⟩,
     fun ⟨hc, hs, hr⟩ => ⟨hc, List.cons_ne_nil _ _, fun _ ha => List.mem_singleton.mp ha ▸ hs,
       fun _ ha => List.mem_singleton.mp ha ▸ hr⟩⟩
-
-/-- A reducer for the same equations suffices to recover the printed values
-from the bindings Tamarin actually retains, even with repeated observations. -/
-theorem VariantReply.recover {R : Root sig} {q avoid rows} (h : VariantReply R q avoid rows)
-    (r : VerifiedReducer R) {a} (ha : a ∈ rows) :
-    Aligned EquivB (q.map (fun t => r.reduce (a.subst.apply t))) a.values :=
-  h.reconstructible a ha _ (aligned_map _ q _ (fun t _ => (r.correct (a.subst.apply t)).normalForm))
 
 /-- Canonical reduction implies the local decoding obligation for every sound
 row, including those returned by independently implemented variant searches. -/

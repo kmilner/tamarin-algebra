@@ -586,40 +586,6 @@ private theorem pairs_complete {n} (r : Row n) (unit : ∀ i, r.pos i ≤ 1 ∧ 
       exact ⟨pair j i, (r.mem_pairs _).mpr (.inr ⟨j,pj,i,right,rfl⟩), solved _ (pair_holds r j i pj right),
         ⟨i, pair_pos_right j i⟩, pair_le j i v ne vj hi⟩
 
-theorem Row.quick_holds {n} (r : Row n) (v : Vec n) (h : v ∈ r.quick) : r.Holds v := by
-  unfold Row.quick at h
-  split at h
-  · rcases (r.mem_pairs v).mp h with ⟨i,⟨p0,n0⟩,rfl⟩ | ⟨i,hp,j,hq,rfl⟩
-    · unfold Row.Holds
-      rw [dot_spike, dot_spike, p0, n0]
-    · exact pair_holds r i j hp hq
-  · exact ((r.mem_generators v).mp h).2.1
-
-theorem Row.quick_complete {n} (r : Row n) (x : Vec n) (hx : r.Holds x) : Generates r.quick x := by
-  unfold Row.quick
-  split
-  · next unit => exact pairs_complete r (of_decide_eq_true unit) x hx
-  · exact r.complete x hx
-
-theorem intersectQuick_correct {n} (r : Row n) (rs : List (Row n)) (gs : List (Vec n))
-    (hg : BasisCorrect rs gs) : BasisCorrect (r :: rs) (intersectQuick r gs) := by
-  intro x
-  rw [intersectQuick, lift_generates]
-  constructor
-  · intro h
-    obtain ⟨c, hc⟩ := (hg x).mp (fun q hq => h q (List.mem_cons_of_mem _ hq))
-    exact ⟨c, (r.pullback gs.get).quick_complete c <|
-      (r.pullback_iff ..).mpr (hc ▸ h r (List.mem_cons_self ..)), hc⟩
-  · rintro ⟨c, ⟨w,hw⟩,rfl⟩ q hq
-    rcases List.mem_cons.mp hq with rfl | hr
-    · apply (q.pullback_iff ..).mp
-      rw [← hw]
-      apply (system_mix [q.pullback gs.get] _ _ _) _ (List.mem_singleton_self _)
-      intro i row hr
-      obtain rfl := List.mem_singleton.mp hr
-      exact (q.pullback gs.get).quick_holds _ (List.get_mem _ _)
-    · exact system_mix rs _ _ (mem_sol rs gs hg) q hr
-
 private theorem dot_succ {n} (p v : Vec (n+1)) :
     dot p v = p 0 * v 0 + dot (fun i => p i.succ) (fun i => v i.succ) := by
   simp only [dot, total, List.ofFn_succ, List.sum_cons]
@@ -942,16 +908,6 @@ theorem weight_eq {n} (names : Fin n → Variable)
     change total _ = _
     simp only [Nat.add_mul, total_add, List.map_cons, List.sum_cons]
     exact congr (congrArg Nat.add hs) (ih (fun v hv => live v (List.mem_cons_of_mem _ hv)))
-
-/-- The column frame accounts for every occurrence exactly once. -/
-theorem coefficients_total {n} (names : Fin n → Variable)
-    (unique : ∀ i j, names i = names j → i = j) (xs : List Variable)
-    (live : ∀ v ∈ xs, ∃ i, names i = v) : total (coefficients names xs) = xs.length := by
-  have ones (l : List Variable) : (l.map (fun _ => (1 : Nat))).sum = l.length := by
-    induction l with
-    | nil => rfl
-    | cons v tail ih => simp [ih,Nat.add_comm]
-  simpa [dot,ones] using weight_eq names unique xs live (fun _ => 1)
 
 theorem encode_iff {n} (names : Fin n → Variable) (unique : ∀ i j, names i = names j → i = j)
     (rows : List ACSystem.Row) (live : ∀ v ∈ ACSystem.variables rows, ∃ i, names i = v)

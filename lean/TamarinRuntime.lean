@@ -15,22 +15,17 @@ import Tamarin.UnifyFamilyCheck
 import Tamarin.UnifyChecked
 import Tamarin.TheoryMaudeVariants
 import Tamarin.MaudeVariantsFast
+import TamarinRuntime.UnifierSelfNames
 -- No export names these, but build.rs links the TamarinRuntime modules that Lake reaches
 -- through this library's own imports, and each of these (with what it imports) is otherwise
 -- reached only through a module of Tamarin/ in the runtime's import closure:
--- ForcedOperandClasses (with ACForcedCoordinates) through Tamarin.ForcedOperandClasses, and
--- the others through the reference and specification modules that still import the code
--- of the retired variant solvers' proposers.
-import TamarinRuntime.ForcedOperandClasses
+-- ACForcedCoordinates (with ACSpanCertificate) through Tamarin.ForcedOperandClasses,
+-- ACFeasibility through Tamarin.ACFeasibility, SignedGraph through Tamarin.DHSignedMatrix and
+-- Whole through Tamarin.WholeOrdering.
+import TamarinRuntime.ACForcedCoordinates
 import TamarinRuntime.ACFeasibility
-import TamarinRuntime.OperandUnification
-import TamarinRuntime.Candidate
-import TamarinRuntime.FactorCheck
-import TamarinRuntime.ACSubgroups
-import TamarinRuntime.OpenMatchSelect
 import TamarinRuntime.SignedGraph
-import TamarinRuntime.SortedMatch
-import TamarinRuntime.UnifierSelfNames
+import TamarinRuntime.Whole
 
 /-!
 Fixed native export wrapper. Cargo builds this target without the proof/audit

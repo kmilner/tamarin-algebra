@@ -40,11 +40,6 @@ theorem mem_rows {s : Symbols sig} {r : Equation sig} :
     · exact ⟨.extract,h⟩
   · rintro ⟨k,rfl⟩; exact a.row_mem s k
 
-theorem owns_row [DecidableEq sig.FreeSym] [DecidableEq sig.CSym]
-    {s : Symbols sig} {r : Equation sig} (h : r ∈ a.rows s) : a.owns (head r.lhs) := by
-  obtain ⟨k,rfl⟩ := a.mem_rows.mp h
-  cases k <;> simp [row,Bilinear.Rule.equation,Operators.point,head,headModel,Model.eval,owns]
-
 def inventory [DecidableEq sig.FreeSym] [DecidableEq sig.CSym] (s : Symbols sig) (rs : Problem sig)
     (present : ∀ r ∈ a.rows s, r ∈ rs)
     (only : ∀ r ∈ rs, a.owns (head r.lhs) → r ∈ a.rows s)

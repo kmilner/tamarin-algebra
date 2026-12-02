@@ -125,7 +125,6 @@ theorem rebuild_step {R : Root (Sig y)} {t node : D y} {path : List Nat} (hat : 
     exact Dag.product_map_congr f others _ _ fun d hd =>
       inst_equiv agree d fun i hi => sub d (hp.symm.subset (List.mem_cons_of_mem _ hd)) i hi
 
-
 /-! ### A redex of a reducible instance -/
 
 /-- `TheoryMaudeVariants.ProductsSorted`: every AC product of the term whose

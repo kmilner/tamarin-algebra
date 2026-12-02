@@ -76,8 +76,4 @@ noncomputable def protectedProduct (tab : ProtectedTable E) : Product s (ruleRoo
     simp [multiplicity,DHProduct.Ops.mul,Symbols.product,flatten_ac,plus]
   exact Option.some.inj ((tab.inventory.reduces j path.reduces _ readXY).symm.trans (typed_read nu j))
 
-/-- Specialize the operation to a table containing exactly the DH rules. -/
-noncomputable def kindProduct (tab : ExactTable E) : Product s (ruleRoot T.rules) :=
-  protectedProduct tab.protectedTable
-
 end Tamarin.Rewriting.DHPeer.ChurchRosser

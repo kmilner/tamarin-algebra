@@ -7,8 +7,6 @@ its own image, including when further AC factors surround that context. -/
 namespace Tamarin.FiniteOccurs
 variable {sig : Signature}
 
-def Proper (v : Variable) (t : Term sig) := t.Occurs v ∧ t ≠ .var v
-
 /-- A reassociation of binary AC nodes preserves the number of nodes. -/
 private def nodeModel (sig : Signature) : Model sig where
   Carrier := Nat
@@ -52,24 +50,5 @@ theorem occurs_nodes (subst : Variable → Term sig) (v : Variable) (t : Term si
     rcases occurs with ha | hb
     · have := (ia ha).1; omega
     · have := (ib hb).1; omega
-
-theorem proper_nodes {x : Variable} {a : Term sig} (h : Proper x a) (σ : Substitution sig) :
-    nodes (σ.image x) < nodes (σ.apply a) := (occurs_nodes σ.image x a h.1).2 h.2
-
-theorem not_equiv {x : Variable} {a : Term sig} (h : Proper x a) (σ : Substitution sig) :
-    ¬ EquivB (σ.image x) (σ.apply a) := by
-  intro e; exact Nat.ne_of_lt (proper_nodes h σ) (nodes_equiv e)
-
-theorem not_equiv_ac {x : Variable} {a : Term sig} (h : Proper x a) (σ : Substitution sig)
-    (f : sig.ACSym) (r : Term sig) : ¬ EquivB (σ.image x) (.ac f (σ.apply a) r) := by
-  intro e
-  have he := nodes_equiv e
-  change nodes (σ.image x) = nodes (σ.apply a) + nodes r + 1 at he
-  have := proper_nodes h σ
-  omega
-
-theorem not_equiv_ac_swap {x : Variable} {a : Term sig} (h : Proper x a) (σ : Substitution sig)
-    (f : sig.ACSym) (r : Term sig) : ¬ EquivB (σ.image x) (.ac f r (σ.apply a)) :=
-  fun e => not_equiv_ac h σ f r (e.trans (.ac_swap f r (σ.apply a)))
 
 end Tamarin.FiniteOccurs

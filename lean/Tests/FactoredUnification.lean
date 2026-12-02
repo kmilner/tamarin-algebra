@@ -1,5 +1,6 @@
 import Std.Data.HashMap.Lemmas
 import TamarinRuntime
+import Tamarin.FactoredAC
 
 namespace Tamarin.FactoredUnificationTests
 open FactoredUnification
@@ -66,64 +67,6 @@ example : Factoring (original (sig := sig)) residual factor ∧
     have hz : EquivB (.var z) (δ.image y) :=
       agrees z ⟨⟨.var z, .var z⟩, List.mem_cons_of_mem _ (List.mem_singleton_self _), Or.inl rfl⟩
     exact (by decide : y ≠ z) (((hy.trans hz.symm).occurs_iff y).mp rfl)
-
--- Free and AC heads share an ID. The graph includes two uses of the same
--- child, an independent atom, and an incompatible variable sort.
-private def decls : Array UInt64 := #[2,7,2,2,2,2, 4,7,2,2,2,2]
-private def graph : Array (Array UInt64) := #[
-  #[0,0,2], #[0,1,2], #[1,0,2], #[1,1,2],
-  #[2,7,0,0], #[2,7,1,1], #[4,7,0,2], #[4,7,1,2], #[4,7,1,3], #[0,3,1]]
-private def accepts := FactorCheck.run decls graph
-
--- Expose the two identical free children, bind x = y once and propagate it
--- through AC. Swapping or repeating an entire residual equation is harmless.
-#guard accepts #[4,5,6,8] #[0,1] #[8,7,7,8]
-#guard !accepts #[4,5,6,8] #[0,1] #[]
-#guard !accepts #[4,5,6,8] #[0,1] #[7,8,2,3]
-#guard !accepts #[4,5,6,8] #[0,1] #[6,8]
-#guard !accepts #[4,5] #[0,1,0,1] #[]
-#guard !accepts #[0,1,1,0] #[0,1,1,0] #[]
-#guard !accepts #[6,7] #[0,1] #[]
-#guard !accepts #[0,6] #[0,6] #[]
-#guard !accepts #[9,1] #[9,1] #[]
-#guard !accepts #[2,3] #[2,3] #[]
-
--- Invalid indices in each root list and malformed rows invalidate the whole
--- certificate, including malformed rows shared by reflexive roots.
-#guard !accepts #[0,20] #[] #[]
-#guard !accepts #[0,1] #[0,20] #[]
-#guard !accepts #[0,1] #[] #[20,1]
-#guard !FactorCheck.run decls (graph.push #[2,7,10,10]) #[10,10] #[] #[]
-#guard !FactorCheck.run decls (graph.push #[2,7,1]) #[10,10] #[] #[]
-#guard !FactorCheck.run decls (graph.push #[4,99,1,1]) #[] #[] #[]
-
--- Exhaust the empty and singleton systems on two Msg variables and two
--- distinct rigid atoms. Independently evaluate each accepted certificate
--- under all four assignments of those atoms to the variables.
-private def systems : List (List (Nat × Nat)) :=
-  [] :: (List.range 4).flatMap fun i => (List.range 4).map fun j => [(i,j)]
-
-private def roots (qs : List (Nat × Nat)) : Array UInt64 :=
-  (qs.flatMap fun (i,j) => [i.toUInt64, j.toUInt64]).toArray
-
-private def holds (env : Nat → Bool) (qs : List (Nat × Nat)) : Bool :=
-  qs.all fun (i,j) => env i == env j
-
-private def factorPreserves (p bs q : List (Nat × Nat)) (a b : Bool) : Bool :=
-  let env := fun i => match i with | 0 => a | 1 => b | 2 => false | _ => true
-  let bound := fun i => match bs with
-    | [(key,rhs)] => if i == key then env rhs else env i
-    | _ => env i
-  (!(holds env q) || holds bound p) &&
-    (!(holds env p) || (holds env q && holds env bs))
-
-private def finiteAudit : Bool :=
-  let ns := graph.extract 0 4
-  systems.all fun p => systems.all fun bs => systems.all fun q =>
-    !FactorCheck.run #[] ns (roots p) (roots bs) (roots q) ||
-      [false,true].all fun a => [false,true].all fun b => factorPreserves p bs q a b
-
-#guard finiteAudit
 
 namespace Production
 open ACSystem Homogeneous Whole WholeProblem FactoredAC

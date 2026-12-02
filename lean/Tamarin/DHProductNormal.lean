@@ -207,40 +207,4 @@ theorem clean_of_normal [DecidableEq s.ACSym] {a : Ops s} {R : Root s}
   clean_of_blocked T typed (fun _ _ sub out =>
     ((subgroup_normal_iff a.mult e).mp normal).2 _ out rfl sub) nonunit
 
-/-- A fresh factor with no counterpart inside an inverse leaves the signed
-product irreducible. Distinct variable names alone would not imply this
-absence in a concrete normalized instance. -/
-theorem Clean.extend [DecidableEq s.ACSym] {a : Ops s} {e r : Term s}
-    (c : Clean a (Cancellation.flatten a.mult e)) (atom : Cancellation.flatten a.mult r = [classOf r])
-    (unit : ¬EquivB r a.one) (inv : ∀ n, ¬EquivB r (a.inv n))
-    (clear : ¬ Opposite a e r) : Clean a (Cancellation.flatten a.mult (a.mul e r)) := by
-  classical
-  let xs := Cancellation.flatten a.mult e
-  let k := classOf r
-  have ne (n) : classOf (a.inv n) ≠ k := fun eq => inv n (Quotient.exact eq).symm
-  change Clean a (Cancellation.flatten a.mult (.ac a.mult e r))
-  rw [flatten_ac,atom]
-  change Clean a (xs ++ [k])
-  constructor
-  · intro h
-    rcases List.mem_append.mp h with h|h
-    · exact c.noUnit h
-    · exact unit (Quotient.exact (List.mem_singleton.mp h)).symm
-  · intro n m rest perm
-    have p := ((List.perm_append_comm (l₁ := [k]) (l₂ := xs)).trans perm).erase k
-    have hn : ¬ (classOf (a.inv n) == k) = true := fun eq => ne n (of_decide_eq_true eq)
-    have hm : ¬ (classOf (a.inv m) == k) = true := fun eq => ne m (of_decide_eq_true eq)
-    exact c.oneInverse n m (rest.erase k) (by simpa [List.erase_cons,hn,hm] using p)
-  · intro n hinv u hu matched
-    have original : classOf (a.inv n) ∈ xs := (List.mem_append.mp hinv).resolve_right
-      (fun h => ne n (List.mem_singleton.mp h))
-    rcases List.mem_append.mp matched with old | new
-    · exact c.disjoint n original u hu old
-    · obtain rfl := List.mem_singleton.mp new
-      change classOf (a.inv n) ∈ Cancellation.flatten a.mult e at original
-      rw [classes] at original hu
-      obtain ⟨neg,hm,h⟩ := List.mem_map.mp original
-      obtain ⟨factor,hk,eq⟩ := List.mem_map.mp hu
-      exact clear ⟨neg,hm,n,Quotient.exact h,factor,hk,Quotient.exact eq⟩
-
 end Tamarin.Rewriting.DHProduct

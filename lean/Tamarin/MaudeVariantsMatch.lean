@@ -228,11 +228,6 @@ def mtop (c : MC) (nv : Nat) (lhs t : D y) : Option (Sb y × List (D y)) :=
     if f == g && acFits ps ts then mac c matchFuel f ps ts σ0 true (fun σ rest => some (σ, rest)) else none
   | _, _ => if quick lhs t then mt c matchFuel lhs t σ0 (fun σ => some (σ, [])) else none
 
-/-- Whether the patterns (with `nv` slots) match their subjects
-simultaneously, without extension. -/
-def mtPairs (c : MC) (nv : Nat) (ps ts : List (D y)) : Bool :=
-  (mtList c matchFuel ps ts (Array.replicate nv none) (fun σ => some σ)).isSome
-
 end
 
 /-! ### Subsumption of tuples

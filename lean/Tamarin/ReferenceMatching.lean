@@ -79,32 +79,6 @@ private theorem branches_iff (σ : Substitution s) (pattern subject : Term s) :
       obtain ⟨row,member,sat⟩ := (combine_iff σ _ _).mpr ⟨(ia l).mpr hl,(ib r).mpr hr⟩
       exact ⟨row,List.mem_flatMap.mpr ⟨(l,r),split,member⟩,sat⟩
 
-private theorem mentions (p t : Term s) {row} (hr : row ∈ branches p t)
-    {v} (hv : p.Occurs v) : ∃ u, (v,u) ∈ row := by
-  induction p generalizing t row with
-  | var w =>
-    obtain rfl := hv
-    obtain rfl := List.mem_singleton.mp hr
-    exact ⟨_,List.mem_singleton_self _⟩
-  | atom => contradiction
-  | free f xs ih =>
-    cases t <;> simp only [branches, List.not_mem_nil] at hr
-    split at hr
-    · obtain ⟨i,occ⟩ := hv
-      obtain ⟨part,hp,sub⟩ := part_of_together _ hr (List.mem_ofFn.mpr ⟨i,rfl⟩)
-      obtain ⟨u,hu⟩ := ih i _ hp occ
-      exact ⟨u,sub hu⟩
-    · contradiction
-  | comm f a b ia ib =>
-    cases t <;> simp only [branches, List.not_mem_nil] at hr
-    split at hr
-    · rcases List.mem_append.mp hr with member | member <;>
-        exact mentions_combine member (hv.imp (fun av _ hit => ia _ hit av) (fun bv _ hit => ib _ hit bv))
-    · contradiction
-  | ac f a b ia ib =>
-    obtain ⟨⟨l, r⟩, _, member⟩ := List.mem_flatMap.mp hr
-    exact mentions_combine member (hv.imp (fun av _ hit => ia l hit av) (fun bv _ hit => ib r hit bv))
-
 /-- When the left-hand variables are rigid, their required images must be
 the same variables. The same decomposition thus decides ordinary B-equality.
 This is the specification used to justify `equal`; it is never run. -/

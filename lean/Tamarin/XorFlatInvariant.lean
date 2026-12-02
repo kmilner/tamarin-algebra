@@ -152,7 +152,6 @@ theorem reduces_kept {a b : Term sig} (red : Reduces T.R a b) (pure : T.PureFrom
     exact T.kept pure (normal_reduces_equiv (.comm _ l r) (T.pure_normal pure rfl))
 
 abbrev Pure (t : Term sig) := T.PureFrom (fun a => HasSort a .fresh) t
-abbrev Preserved (a b : Term sig) := T.PreservedFrom (fun t => HasSort t .fresh) a b
 
 end
 end Tamarin.Rewriting.FreshXor.Flat.Table

@@ -31,16 +31,6 @@ def RowPaths (rs : Problem s) (r : Equation s) : Prop :=
   ∃ k, ∀ σ : Substitution s, Normalized (ruleRoot rs) σ → ∀ u,
     NormalForm (ruleRoot rs) (σ.apply r.lhs) u → Path (ruleRoot rs) k (σ.apply r.lhs) u
 
-theorem ResultRow.application {rs : Problem s} {r : Equation s} (row : ResultRow rs r) :
-    Application r.lhs := by
-  cases src : r.lhs <;> simp_all [ResultRow,Row,Application]
-
-theorem ResultRow.not_ac {rs : Problem s} {r : Equation s} (row : ResultRow rs r) (f : s.ACSym) :
-    head r.lhs ≠ .ac f := by
-  cases src : r.lhs <;> simp_all [ResultRow,Row,head,headModel,Model.eval]
-
-def Presentation (rs : Problem s) := ∀ r ∈ rs, Row r
-
 private theorem subterm_inherit {P : Term s → Prop} (t : Term s)
     (free : ∀ f xs i, P (xs i) → P (.free f xs))
     (comm : ∀ f a b, P a ∨ P b → P (.comm f a b))
@@ -63,47 +53,6 @@ private theorem subterm_inherit {P : Term s → Prop} (t : Term s)
       · first | exact comm _ _ _ (.inl (l _ ha h)) | exact ac _ _ _ (.inl (l _ ha h))
       · first | exact comm _ _ _ (.inr (r _ hb h)) | exact ac _ _ _ (.inr (r _ hb h))
 
-theorem bound {rs : Problem s} (cls : Presentation rs) : ReferenceReduction.Bound rs := by
-  intro r hr v hv
-  have inside (t u : Term s) (hu : u ∈ subterms t) (occ : u.Occurs v) : t.Occurs v :=
-    subterm_inherit (P := fun z => z.Occurs v) t (fun _ _ i h => ⟨i,h⟩)
-      (fun _ _ _ => id) (fun _ _ _ => id) u hu occ
-  have row := cls r hr
-  cases h : r.lhs <;> simp only [Row,h] at row <;> try contradiction
-  case free f xs =>
-    rcases row with g | ⟨i,sub⟩
-    · exact (g v hv).elim
-    · exact ⟨i,inside _ _ sub hv⟩
-  case comm f a b =>
-    rcases row with g | sub | sub
-    · exact (g v hv).elim
-    · exact Or.inl (inside _ _ sub hv)
-    · exact Or.inr (inside _ _ sub hv)
-
-/-- Adding the caller's extra names or symbols preserves every eligible row. -/
-theorem extend {rs : Problem s} (cls : Presentation rs) (extra : Signature) :
-    Presentation (SignatureExtension.query extra rs) := by
-  let embed := SignatureExtension.embed (s := s) extra
-  have sub {u t : Term s} (mem : u ∈ subterms t) : embed u ∈ subterms (embed t) := by
-    apply subterm_inherit (P := fun t => embed u ∈ subterms (embed t)) t _ _ _ u mem
-    · cases u <;> simp [embed,SignatureExtension.embed,subterms]
-    · intro f xs i h
-      exact List.mem_cons_of_mem _ (List.mem_flatten.mpr ⟨_,List.mem_ofFn.mpr ⟨i,rfl⟩,h⟩)
-    · intro f a b h; exact List.mem_cons_of_mem _ (List.mem_append.mpr h)
-    · intro f a b h; exact List.mem_cons_of_mem _ (List.mem_append.mpr h)
-  intro r hr
-  obtain ⟨e,he,rfl⟩ := List.mem_map.mp hr
-  have ground (g : e.rhs.Ground) : (embed e.rhs).Ground :=
-    fun v h => g v ((SignatureExtension.embed_occurs ..).mp h)
-  have row := cls e he
-  cases h : e.lhs <;> simp only [Row,h] at row <;> try contradiction
-  case free f xs =>
-    simp only [Row,SignatureExtension.embed]
-    exact row.imp ground (fun ⟨i,hi⟩ => ⟨i,sub hi⟩)
-  case comm f a b =>
-    simp only [Row,SignatureExtension.embed]
-    exact row.imp ground (fun h => h.imp sub sub)
-
 variable [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom]
 variable {rs : Problem s} (scope : ReferenceReduction.Bound rs)
     (can : CanonicalPresentation (ruleRoot rs))
@@ -115,15 +64,6 @@ def accepts (rules : Problem s) : Bool := rules.all fun r =>
   | .free _ xs => ground || (List.finRange _).any fun i => (subterms (xs i)).contains r.rhs
   | .comm _ a b => ground || ((subterms a).contains r.rhs || (subterms b).contains r.rhs)
   | _ => false
-
-theorem accepts_iff (rules : Problem s) : accepts rules ↔ Presentation rules := by
-  have ground (t : Term s) : t.variables.isEmpty ↔ t.Ground := by
-    simp [List.isEmpty_iff, List.eq_nil_iff_forall_not_mem,Term.Ground,Term.mem_variables]
-  unfold accepts Presentation
-  rw [List.all_eq_true]
-  apply forall_congr'; intro r
-  apply forall_congr'; intro _
-  cases src : r.lhs <;> simp [Row,src,ground]
 
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
 /-- A subterm of a normal argument remains normal after the same substitution
@@ -269,49 +209,6 @@ theorem comm_paths_bound (apps : ∀ r ∈ rs, Application r.lhs) (f : s.CSym)
   · exact (na _ step).elim
   · exact (nb _ step).elim
 
-theorem free_result_bound (apps : ∀ r ∈ rs, Application r.lhs) (f : s.FreeSym)
-    (rows : ∀ r ∈ rs, head r.lhs = .free f → ResultRow rs r) :
-    ∃ k, ∀ xs, (∀ i, Normal (ruleRoot rs) (xs i)) → ∃ u,
-      Path (ruleRoot rs) k (.free f xs) u ∧ Normal (ruleRoot rs) u :=
-  free_paths_bound scope can apps f (fun r hr hd => .inl (rows r hr hd))
-
-theorem comm_result_bound (apps : ∀ r ∈ rs, Application r.lhs) (f : s.CSym)
-    (rows : ∀ r ∈ rs, head r.lhs = .comm f → ResultRow rs r) :
-    ∃ k, ∀ a b, Normal (ruleRoot rs) a → Normal (ruleRoot rs) b → ∃ u,
-      Path (ruleRoot rs) k (.comm f a b) u ∧ Normal (ruleRoot rs) u :=
-  comm_paths_bound scope can apps f (fun r hr hd => .inl (rows r hr hd))
-
-theorem free_bound (apps : ∀ r ∈ rs, Application r.lhs) (f : s.FreeSym)
-    (rows : ∀ r ∈ rs, head r.lhs = .free f → Row r) :
-    ∃ k, ∀ xs, (∀ i, Normal (ruleRoot rs) (xs i)) → ∃ u,
-      Path (ruleRoot rs) k (.free f xs) u ∧ Normal (ruleRoot rs) u :=
-  free_result_bound scope can apps f (fun r hr hd => .inl (rows r hr hd))
-
-theorem comm_bound (apps : ∀ r ∈ rs, Application r.lhs) (f : s.CSym)
-    (rows : ∀ r ∈ rs, head r.lhs = .comm f → Row r) :
-    ∃ k, ∀ a b, Normal (ruleRoot rs) a → Normal (ruleRoot rs) b → ∃ u,
-      Path (ruleRoot rs) k (.comm f a b) u ∧ Normal (ruleRoot rs) u :=
-  comm_result_bound scope can apps f (fun r hr hd => .inl (rows r hr hd))
-
-/-- A canonical table of free/C rules with subterm, ground or constructor
-results has finite variants on all tuples, including open kind-level inputs. -/
-theorem finiteResultVariants (cls : ∀ r ∈ rs, ResultRow rs r) :
-    FiniteVariantProperty (ruleRoot rs) := by
-  have apps := fun r hr => (cls r hr).application
-  apply finiteVariantProperty_of_operators scope can
-  refine ⟨fun f => free_result_bound scope can apps f (fun r hr _ => cls r hr),
-    fun f => comm_result_bound scope can apps f (fun r hr _ => cls r hr),?_⟩
-  intro f
-  have inert : Head.ac f ∉ ruleHeads rs := by
-    rintro member
-    obtain ⟨r,hr,hd⟩ := List.mem_map.mp member
-    exact (cls r hr).not_ac f hd
-  exact ⟨0,fun a b na nb => ⟨_,.basis (.refl _),constructor_node_normal rs apps (.ac f a b) inert ⟨na,nb⟩⟩⟩
-
 omit scope can
-
-theorem finiteVariants (can : CanonicalPresentation (ruleRoot rs)) (cls : Presentation rs) :
-    FiniteVariantProperty (ruleRoot rs) :=
-  finiteResultVariants (bound cls) can (fun r hr => .inl (cls r hr))
 
 end Tamarin.SubtermVariants

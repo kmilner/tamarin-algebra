@@ -129,7 +129,6 @@ theorem tsize_eval (ρ : Nat → Term s) (d : Dag s) (wf : d.Wf) (x : Nat) (hx :
       exact tsize_product_lt f _ _ (List.mem_map_of_mem hd) (by simpa using wf.1)
     exact ⟨by omega, fun _ => by omega⟩
 
-
 /-! ### Sorts -/
 
 namespace FinishProofs
@@ -607,7 +606,6 @@ theorem FinishProofs.getD_setIfInBounds {α : Type} (a : Array α) {i : Nat} (v 
   · subst h; simp [hi]
   · simp [h, Ne.symm h]
 
-
 theorem Binds.through {st : St s} {ρ : Nat → Term s} (m : Binds st ρ) (j : Nat) :
     EquivB (Dag.through ρ st.value j) (ρ j) := by
   unfold Dag.through
@@ -914,7 +912,6 @@ theorem mem_vars_renameOut (names : Array Nat) (d : Dag s) {j : Nat} (h : j ∈ 
     obtain ⟨a, ha, rfl⟩ := he
     obtain ⟨x, hx, rfl⟩ := ih a ha hj
     exact ⟨x, by rw [Dag.vars_ac, List.mem_flatMap]; exact ⟨a, ha, hx⟩, rfl⟩
-
 
 /-! ### Soundness and completeness of the sort bounds -/
 

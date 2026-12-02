@@ -2251,18 +2251,6 @@ theorem mapM_some_map {α β : Type} (f : α → Option β) (g : α → β) (xs 
     rw [List.mapM_cons, h a List.mem_cons_self, ih fun x hx => h x (List.mem_cons_of_mem _ hx)]
     rfl
 
-theorem mapM_some_all {α β : Type} (f : α → Option β) (P : β → Prop) (xs : List α)
-    (h : ∀ x ∈ xs, ∃ y, f x = some y ∧ P y) : ∃ ys, xs.mapM f = some ys ∧ ∀ y ∈ ys, P y := by
-  induction xs with
-  | nil => exact ⟨[], rfl, fun y hy => (nomatch hy)⟩
-  | cons a l ih =>
-    obtain ⟨y, hy, py⟩ := h a List.mem_cons_self
-    obtain ⟨ys, hys, pys⟩ := ih fun x hx => h x (List.mem_cons_of_mem _ hx)
-    refine ⟨y :: ys, by rw [List.mapM_cons, hy, hys]; rfl, fun z hz => ?_⟩
-    rcases List.mem_cons.mp hz with rfl | hz
-    · exact py
-    · exact pys z hz
-
 theorem getD_of_lt {α : Type} (a : Array α) (i : Nat) (d : α) (h : i < a.size) : a.getD i d = a[i] := by
   rw [Array.getD_eq_getD_getElem?, getElem?_pos a i h]
   rfl

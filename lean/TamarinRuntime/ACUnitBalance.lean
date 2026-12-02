@@ -31,14 +31,6 @@ def enumerateWith {n α} (r : Row n) (one : Fin n → α) (two : Fin n → Fin n
 abbrev block {n} (r : Row n) := blockWith r (fun i => spike i 1) pair
 abbrev enumerate {n} (r : Row n) := enumerateWith r (fun i => spike i 1) pair
 
-/-- The published bounds on subsequent stages can be checked before
-allocating the candidates whenever their lifts are known to be minimal. -/
-def count {k} (r : Row k) : Nat :=
-  let ids := List.finRange k
-  let positive := ids.countP (fun i => 0 < r.pos i)
-  let negative := ids.countP (fun i => 0 < r.neg i)
-  k - (positive+negative) + positive*negative
-
 /-- A private positive coordinate for every basis vector certifies that
 the lift reflects componentwise inequalities. -/
 def separates {k n} (gs : Vector (Vec n) k) : Bool :=
