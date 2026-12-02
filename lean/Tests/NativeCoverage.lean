@@ -1,9 +1,9 @@
-import Tamarin.Cancellation
-import Tamarin.ConstructorReduction
-import Tamarin.DHPeer
-import Tamarin.MatchingFree
-import Tamarin.SortCheck
-import Tamarin.VariablePermutation
+import Tamarin.Core.Cancellation
+import Tamarin.Rewrite.Tables.ConstructorReduction
+import Tamarin.Theory.DH.DHPeer
+import Tamarin.Match.MatchingFree
+import Tamarin.Core.SortCheck
+import Tamarin.Core.VariablePermutation
 
 /-! Generate well-sorted algebra requests directly from the specification. Each
 line carries its active theory, operation, expectation and postfix term(s).

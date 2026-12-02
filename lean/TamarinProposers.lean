@@ -1,19 +1,19 @@
 import Tamarin
-import Tamarin.ReductionSignatureExtension
-import Tamarin.CheckedReductionPacket
-import Tamarin.DHConstructorWireData
-import Tamarin.DHWireData
-import Tamarin.TablePresentation
-import Tamarin.CertifiedReductionWire
-import Tamarin.VariantCheckWire
-import Tamarin.SessionTableWire
-import Tamarin.VariantDecisionWire
-import Tamarin.TotalUnifyPacket
-import Tamarin.TotalMatchPacket
-import Tamarin.SignatureExtension
-import Tamarin.MatchingSignatureExtension
-import Tamarin.UnavailableSort
-import Tamarin.VariantSortRestriction
+import Tamarin.Theory.ReductionSignatureExtension
+import Tamarin.Wire.CheckedReductionPacket
+import Tamarin.Wire.Fixtures.DHConstructorWireData
+import Tamarin.Wire.Fixtures.DHWireData
+import Tamarin.Rewrite.Tables.TablePresentation
+import Tamarin.Wire.CertifiedReductionWire
+import Tamarin.Wire.VariantCheckWire
+import Tamarin.Wire.SessionTableWire
+import Tamarin.Wire.VariantDecisionWire
+import Tamarin.Wire.TotalUnifyPacket
+import Tamarin.Wire.TotalMatchPacket
+import Tamarin.Theory.SignatureExtension
+import Tamarin.Theory.MatchingSignatureExtension
+import Tamarin.Variants.UnavailableSort
+import Tamarin.Variants.VariantSortRestriction
 
 /-!
 # Theorems that are not part of the contract

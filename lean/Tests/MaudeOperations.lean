@@ -1,5 +1,5 @@
-import Tamarin.MaudeOperationRefinements
-import Tamarin.SortClash
+import Tamarin.Maude.MaudeOperationRefinements
+import Tamarin.Core.SortClash
 
 /-! The Maude probe has the single equation h(a) = b [variant]. The tuple
 for get variants observes both h(X) and X under the same substitution. -/

@@ -1,5 +1,5 @@
-import Tamarin.DefinedPatterns
-import Tamarin.TableWire
+import Tamarin.Rewrite.Tables.DefinedPatterns
+import Tamarin.Wire.TableWire
 
 namespace Tamarin.DefinedPatternsTests
 set_option maxRecDepth 8192

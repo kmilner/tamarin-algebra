@@ -1,5 +1,5 @@
 import TamarinRuntime
-import Tamarin.BilinearWireData
+import Tamarin.Wire.Fixtures.BilinearWireData
 
 /-! The `tamarin_theory_*` exports against the existing exports on the same
 packets written out by hand. -/

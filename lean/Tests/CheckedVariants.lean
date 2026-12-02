@@ -1,5 +1,5 @@
-import Tamarin.CheckedVariants
-import Tamarin.PairingRewriting
+import Tamarin.Variants.Check.CheckedVariants
+import Tamarin.Theory.Pairing.PairingRewriting
 
 namespace Tamarin.CheckedVariants.Tests
 open Rewriting

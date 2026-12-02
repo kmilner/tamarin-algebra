@@ -1,6 +1,6 @@
-import Tamarin.ACSystem
-import Tamarin.HomogeneousContract
-import Tamarin.GroundACEquality
+import Tamarin.AC.System.ACSystem
+import Tamarin.AC.Homogeneous.HomogeneousContract
+import Tamarin.Core.GroundACEquality
 
 namespace Tamarin.ACSystem.Tests
 open ACSystem

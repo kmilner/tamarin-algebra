@@ -1,5 +1,5 @@
-import Tamarin.SignatureTable
-import Tamarin.VariablePermutation
+import Tamarin.Theory.SignatureTable
+import Tamarin.Core.VariablePermutation
 
 namespace Tamarin.WordEncodingChecks
 

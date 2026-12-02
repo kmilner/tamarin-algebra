@@ -1,4 +1,4 @@
-import Tamarin.ACReferenceBranch
+import Tamarin.AC.System.ACReferenceBranch
 
 namespace Tamarin.ACReferenceTests
 open ACSystem

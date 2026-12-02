@@ -1,11 +1,11 @@
-import Tamarin.ConstructorPresentation
-import Tamarin.DHChurchRosser
-import Tamarin.DHChurchRosserProduct
-import Tamarin.DHWireData
-import Tamarin.DHWireSymbols
-import Tamarin.SubtermDecrease
-import Tamarin.TablePresentation
-import Tamarin.TableWire
+import Tamarin.Rewrite.Tables.ConstructorPresentation
+import Tamarin.Theory.DH.DHChurchRosser
+import Tamarin.Theory.DH.DHChurchRosserProduct
+import Tamarin.Wire.Fixtures.DHWireData
+import Tamarin.Wire.DHWireSymbols
+import Tamarin.Rewrite.Tables.SubtermDecrease
+import Tamarin.Rewrite.Tables.TablePresentation
+import Tamarin.Wire.TableWire
 
 /-! Extend the captured DH packet with the equations from native_mixed_subterms.spthy
 and one extra ground definition. Node references 0, 1, 5 are x, y, and the DH unit. -/

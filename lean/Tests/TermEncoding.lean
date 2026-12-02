@@ -1,5 +1,5 @@
-import Tamarin.SignatureTable
-import Tamarin.ACRepresentation
+import Tamarin.Theory.SignatureTable
+import Tamarin.Core.ACRepresentation
 
 namespace Tamarin.TermEncodingChecks
 

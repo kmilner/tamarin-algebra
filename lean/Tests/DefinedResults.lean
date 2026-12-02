@@ -1,6 +1,6 @@
-import Tamarin.DefinedPatterns
-import Tamarin.SubtermVariants
-import Tamarin.TableWire
+import Tamarin.Rewrite.Tables.DefinedPatterns
+import Tamarin.Variants.SubtermVariants
+import Tamarin.Wire.TableWire
 
 namespace Tamarin.DefinedResultsTests
 open Rewriting

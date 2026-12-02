@@ -1,4 +1,4 @@
-import Tamarin.ACColumnSupport
+import Tamarin.AC.Feasibility.ACColumnSupport
 
 open Tamarin Tamarin.ACBasis Tamarin.ACFeasibility Tamarin.ACFeasibility.ColumnSupport
 

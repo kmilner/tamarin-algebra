@@ -1,4 +1,4 @@
-import Tamarin.ACFeasibility
+import Tamarin.AC.Feasibility.ACFeasibility
 import TamarinRuntime
 
 open Tamarin Tamarin.ACBasis Tamarin.ACFeasibility

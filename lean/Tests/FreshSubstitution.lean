@@ -1,4 +1,4 @@
-import Tamarin.FreshSubstitution
+import Tamarin.Core.FreshSubstitution
 
 namespace Tamarin.FreshSubstitutionChecks
 

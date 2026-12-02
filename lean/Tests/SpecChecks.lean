@@ -1,5 +1,5 @@
-import Tamarin.Unification
-import Tamarin.Models
+import Tamarin.Core.Unification
+import Tamarin.Core.Models
 
 /-!
 # Checks of the specification

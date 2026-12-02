@@ -1,9 +1,9 @@
-import Tamarin.ACEquationExtensions
-import Tamarin.CompleteNarrowing
-import Tamarin.FoldingNarrowing
-import Tamarin.MaudeOperationRefinements
-import Tamarin.Pairing
-import Tamarin.UnifierSorts
+import Tamarin.AC.System.ACEquationExtensions
+import Tamarin.Variants.Narrowing.CompleteNarrowing
+import Tamarin.Variants.Narrowing.FoldingNarrowing
+import Tamarin.Maude.MaudeOperationRefinements
+import Tamarin.Theory.Pairing.Pairing
+import Tamarin.Unify.Answers.UnifierSorts
 
 namespace Tamarin.ReferenceCommands.Tests
 open Rewriting

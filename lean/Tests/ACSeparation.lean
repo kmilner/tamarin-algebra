@@ -1,4 +1,4 @@
-import Tamarin.ACSeparation
+import Tamarin.AC.Feasibility.ACSeparation
 
 open Tamarin Tamarin.ACBasis Tamarin.ACFeasibility
 

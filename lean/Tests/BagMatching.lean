@@ -1,4 +1,4 @@
-import Tamarin.ReferenceMatching
+import Tamarin.Match.ReferenceMatching
 
 namespace Tamarin.BagMatchingTests
 open ReferenceMatching ACRepresentation

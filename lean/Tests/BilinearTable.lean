@@ -1,7 +1,7 @@
-import Tamarin.BilinearTableWire
-import Tamarin.DHWireSymbols
-import Tamarin.DHWireData
-import Tamarin.TablePresentation
+import Tamarin.Wire.BilinearTableWire
+import Tamarin.Wire.DHWireSymbols
+import Tamarin.Wire.Fixtures.DHWireData
+import Tamarin.Rewrite.Tables.TablePresentation
 
 namespace Tamarin.BilinearTableTests
 

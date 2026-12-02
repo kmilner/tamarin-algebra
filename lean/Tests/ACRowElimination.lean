@@ -1,6 +1,6 @@
-import Tamarin.ACRowElimination
-import Tamarin.FiniteOccurs
-import Tamarin.MatchingFree
+import Tamarin.AC.System.ACRowElimination
+import Tamarin.Core.FiniteOccurs
+import Tamarin.Match.MatchingFree
 
 /-! Two PFS packet shapes. All terms below may have arbitrary normalized
 or reducible images. These are ordinary unification equations modulo B. -/

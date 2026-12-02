@@ -1,4 +1,4 @@
-import Tamarin.ACWeightedBudget
+import Tamarin.AC.Basis.ACWeightedBudget
 
 namespace Tamarin.ACBasis.WeightedComposition.Tests
 

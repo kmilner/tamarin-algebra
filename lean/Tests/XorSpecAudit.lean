@@ -1,5 +1,5 @@
 import TamarinProposers
-import Tamarin.XorFlatNormal
+import Tamarin.Theory.Xor.XorFlatNormal
 
 namespace Tamarin.XorSpecAudit
 open Rewriting

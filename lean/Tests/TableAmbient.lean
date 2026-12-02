@@ -1,5 +1,5 @@
-import Tamarin.TableAmbient
-import Tamarin.CheckedVariants
+import Tamarin.Rewrite.Tables.TableAmbient
+import Tamarin.Variants.Check.CheckedVariants
 
 namespace Tamarin.TableAmbient.Tests
 open Rewriting

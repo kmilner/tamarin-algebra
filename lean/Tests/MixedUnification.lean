@@ -1,4 +1,4 @@
-import Tamarin.MixedUnification
+import Tamarin.Unify.Mixed.MixedUnification
 
 namespace Tamarin.MixedUnificationTests
 open MixedUnification

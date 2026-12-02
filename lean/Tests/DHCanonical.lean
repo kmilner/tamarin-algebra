@@ -1,6 +1,6 @@
-import Tamarin.DHChurchRosser
-import Tamarin.DHChurchRosserProduct
-import Tamarin.CheckedReduction
+import Tamarin.Theory.DH.DHChurchRosser
+import Tamarin.Theory.DH.DHChurchRosserProduct
+import Tamarin.Rewrite.Tables.CheckedReduction
 
 namespace Tamarin.Rewriting.DHPeer.CanonicalTests
 open Builtin

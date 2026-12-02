@@ -1,8 +1,8 @@
-import Tamarin.VariableElimination
-import Tamarin.Models
-import Tamarin.FreshSubstitution
-import Tamarin.FlatAC
-import Tamarin.GroundConjunction
+import Tamarin.Core.VariableElimination
+import Tamarin.Core.Models
+import Tamarin.Core.FreshSubstitution
+import Tamarin.AC.System.FlatAC
+import Tamarin.Core.GroundTerms
 
 /-!
 Adversarial checks of the boundary between mathematical unifiers and callers.

@@ -1,4 +1,4 @@
-import Tamarin.DHSignedVariantFamily
+import Tamarin.Theory.DH.DHSignedVariantFamily
 
 /-! A DH table with a deliberately nonconfluent unrelated operator. Repeated
 opaque factors compare modulo B, even when their children have opposite orders. -/

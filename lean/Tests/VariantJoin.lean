@@ -1,9 +1,9 @@
-import Tamarin.VariantJoinLeaf
-import Tamarin.VariantJoinPacked
-import Tamarin.VariantJoinAmbient
-import Tamarin.Reflexive
-import Tamarin.VariableElimination
-import Tamarin.RootNormalForms
+import Tamarin.Variants.Join.VariantJoinLeaf
+import Tamarin.Variants.Join.VariantJoinPacked
+import Tamarin.Variants.Join.VariantJoinAmbient
+import Tamarin.Core.Reflexive
+import Tamarin.Core.VariableElimination
+import Tamarin.Rewrite.RootNormalForms
 
 /-! A real rewrite at a unary free head distinguishes equality of input
 images from irreducibility of specialized output terms. -/

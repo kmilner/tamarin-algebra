@@ -25,7 +25,7 @@ Reduction and variants operate on the combined user and builtin equation table. 
 a range-restricted canonical presentation, reduction reaches the unique normal form.
 Variant generation additionally requires the finite variant property. Both reference
 drivers retry unfinished stages while the budget and result fit the numeric interface.
-[Active-table reference](Tamarin/CompleteNarrowing.lean) · [Export contracts](TamarinCI.lean)
+[Active-table reference](Tamarin/Variants/Narrowing/CompleteNarrowing.lean) · [Export contracts](TamarinCI.lean)
 
 **Layout.**
 
@@ -106,19 +106,19 @@ The acceptance target is `MaudeOperations.Reference sig rules` for the module Ta
 The upstream Haskell and Rust adapters issue the same four algebra commands. Installation probes
 and module initialization are separate. Rules and enabled builtins determine the active theory,
 including DH, bilinear pairing, multiset, natural numbers, XOR and user-declared free or AC symbols.
-[Whole-module contract](Tamarin/MaudeOperations.lean) · [Reference assembly](Tamarin/FoldingNarrowing.lean#L161) · [Upstream command builders](https://github.com/tamarin-prover/tamarin-prover/blob/573a43953195d83e62fdbe32fc98253031bca60f/lib/term/src/Term/Maude/Process.hs#L194) · [Rust adapter](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_proc.rs) · [Module printer](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_print.rs) · [Active equations](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_sig.rs) · [Upstream signature](https://github.com/tamarin-prover/tamarin-prover/blob/573a43953195d83e62fdbe32fc98253031bca60f/lib/term/src/Term/Maude/Signature.hs#L187)
+[Whole-module contract](Tamarin/Maude/MaudeOperations.lean) · [Reference assembly](Tamarin/Variants/Narrowing/FoldingNarrowing.lean#L161) · [Upstream command builders](https://github.com/tamarin-prover/tamarin-prover/blob/573a43953195d83e62fdbe32fc98253031bca60f/lib/term/src/Term/Maude/Process.hs#L194) · [Rust adapter](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_proc.rs) · [Module printer](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_print.rs) · [Active equations](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_sig.rs) · [Upstream signature](https://github.com/tamarin-prover/tamarin-prover/blob/573a43953195d83e62fdbe32fc98253031bca60f/lib/term/src/Term/Maude/Signature.hs#L187)
 
 The basis B consists of the declared free, binary commutative (C) and associative-commutative (AC)
 symbols. Pure AC preserves multiplicities and has no unit. The command domain includes arity-correct
 applications at Maude's kind level. A ground natural-number sum containing a public name can match
 itself modulo AC even though it has no Tamarin sort. A `Msg` variable cannot bind to that sum.
-[Algebra](Tamarin/Algebra.lean) · [Lean regression proofs](Tests/MaudeOperations.lean) · [Maude 3.5.1 regression queries](Tests/check_maude_operations.py)
+[Algebra](Tamarin/Core/Algebra.lean) · [Lean regression proofs](Tests/MaudeOperations.lean) · [Maude 3.5.1 regression queries](Tests/check_maude_operations.py)
 
 | Command | Required answer | Lean and Maude 3.5.1 sources |
 | --- | --- | --- |
-| `unify` | A finite family of sort-respecting substitutions that solve the whole conjunction modulo B. Every solution, including a nonground one, factors through one answer using one substitution on all query variables. A complete empty family proves impossibility. | [Unification](Tamarin/Unification.lean) · [Maude unification](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Mixfix/unify.cc) |
-| `match` | All assignments to the bindable pattern variables, up to B on their images. The subject and any pattern variables frozen by the caller stay rigid. A Boolean query asks whether an assignment exists. | [Matching](Tamarin/Matching.lean) · [Maude pattern and subject search](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Mixfix/match.cc#L42-L127) |
-| `reduce` | A reachable, irreducible result for the input, including open terms, using the active rewrite equations modulo B. On a convergent, sort-preserving presentation, all normal forms agree modulo B. | [Rewriting](Tamarin/Rewriting.lean) · [Maude reduction](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Mixfix/execute.cc#L245-L269) |
+| `unify` | A finite family of sort-respecting substitutions that solve the whole conjunction modulo B. Every solution, including a nonground one, factors through one answer using one substitution on all query variables. A complete empty family proves impossibility. | [Unification](Tamarin/Core/Unification.lean) · [Maude unification](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Mixfix/unify.cc) |
+| `match` | All assignments to the bindable pattern variables, up to B on their images. The subject and any pattern variables frozen by the caller stay rigid. A Boolean query asks whether an assignment exists. | [Matching](Tamarin/Match/Matching.lean) · [Maude pattern and subject search](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Mixfix/match.cc#L42-L127) |
+| `reduce` | A reachable, irreducible result for the input, including open terms, using the active rewrite equations modulo B. On a convergent, sort-preserving presentation, all normal forms agree modulo B. | [Rewriting](Tamarin/Rewrite/Rewriting.lean) · [Maude reduction](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Mixfix/execute.cc#L245-L269) |
 | `get variants` | A finite covering family of normalized substitutions and values. A single further substitution explains every binding and position in a packed query modulo B, without another reduction. Rust retains the bindings and must be able to recover the values by substituting and reducing. | [Reconstruction](TamarinProposers.lean) · [Packed rule queries](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-theory/src/tools/rule_variants.rs) · [Rust reply parser](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_parse.rs) · [Maude initialization](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Higher/variantSearch.cc#L215-L295) · [Printed rows and incomplete search](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Mixfix/getVariants.cc#L119-L174) |
 
 Maude reduces the initial variant and narrows with executable equations marked `[variant]`.
@@ -131,7 +131,7 @@ User tables receive no general coherence completion in the printer. With the bar
 The Lean contract requires this solution. Lean proves that adding the remainder rule preserves
 every contextual rewrite and the full variant contract. It also exposes every such rewrite at
 the whole root of a well-sorted AC product. Comparisons with Maude variant enumeration assume coherence of the actual emitted table.
-[Conservative equation extensions](Tamarin/ACEquationExtensions.lean) · [Maude’s explicit coherence requirement](https://maude.lcc.uma.es/maude31-manual-html/maude-manualch21.html) · [Pinned Maude probe](Tests/check_maude_operations.py) · [Active tables](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_sig.rs) · [Equation emission](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_print.rs)
+[Conservative equation extensions](Tamarin/AC/System/ACEquationExtensions.lean) · [Maude’s explicit coherence requirement](https://maude.lcc.uma.es/maude31-manual-html/maude-manualch21.html) · [Pinned Maude probe](Tests/check_maude_operations.py) · [Active tables](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_sig.rs) · [Equation emission](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_print.rs)
 
 Tamarin uses plain `get variants`, which permits redundant answers. Tamarin requires convergent user theories with the
 finite variant property and leaves these conditions unchecked. The total reference must establish
@@ -177,7 +177,7 @@ Twelve of the thirteen theory exports are, by definition, the functions `totalUn
 declaration words and are no exports; what `TamarinCI.lean` proves of them directly is a set of
 private lemmas of the theory statements, not contract. The thirteenth, `tamarin_theory_maude_variants`,
 is the search `TheoryMaudeVariants.run`, which takes the theory itself, under the caller's `poll`;
-its statements follow from what [`TheoryMaudeVariantsContract`](Tamarin/TheoryMaudeVariantsContract.lean)
+its statements follow from what [`TheoryMaudeVariantsContract`](Tamarin/Maude/TheoryVariants/TheoryMaudeVariantsContract.lean)
 proves of that search.
 
 No correctness statement names a search, a classifier or a reference procedure; only a behaviour
@@ -193,7 +193,7 @@ There coverage is guarded by the corpus and the benchmarks.
 **Checking a proposed family of unifiers.** `tamarin_theory_unify_check` lets the caller use a
 family it computed itself, such as the family Maude prints for a request in Maude's order and with
 Maude's names, as the answer of a proved backend
-([`UnifyFamilyCheck`](Tamarin/UnifyFamilyCheck.lean)). A member is read as the substitution that
+([`UnifyFamilyCheck`](Tamarin/Unify/Total/UnifyFamilyCheck.lean)). A member is read as the substitution that
 sends each variable of the shared order `vs` to the term of its row and every other variable to
 itself, applied simultaneously: a variable bound to itself, a range with variables of the query,
 and a range variable with the identity of a query variable are read as written, and no idempotence
@@ -214,13 +214,13 @@ the others are tried in order after it. [Tests](Tests/TheoryUnifyCheck.lean)
 
 A caller that asks for the family of `tamarin_theory_unify` and for the check of a family it
 proposed for the same query can ask `tamarin_theory_unify_checked` instead, which lists `P` once
-for both ([`UnifyChecked`](Tamarin/UnifyChecked.lean)). It hints, for each member of `P`, a
+for both ([`UnifyChecked`](Tamarin/Unify/Total/UnifyChecked.lean)). It hints, for each member of `P`, a
 proposed member whose rows are those of the member up to the numbering of their variables, else
 one of the same shape; the verdict of the check does not depend on the hints (`check_hints`).
 [Tests](Tests/TheoryUnifyChecked.lean)
 
 The class of `theoryCertify_subterm` is stated on the decoded table alone
-([`Tamarin/SubtermTable.lean`](Tamarin/SubtermTable.lean)):
+([`Tamarin/Rewrite/Tables/SubtermTable.lean`](Tamarin/Rewrite/Tables/SubtermTable.lean)):
 
 - every left side is a free application whose arguments contain no operator that heads a left
   side (constructor patterns, with free, C and AC constructors, names and repeated variables);
@@ -252,7 +252,7 @@ which are stated for the default instance, hold for the instance an export build
 is given no instance (the matchers, the certifier, every proposer) runs as
 before and is compiled without the questions. The variant checker hands its instance to every unification,
 matching and reduction it runs, and asks itself before every member, every narrowing successor
-and every choice of a product. [Combinators and proofs](Tamarin/Interrupt.lean)
+and every choice of a product. [Combinators and proofs](Tamarin/Core/Interrupt.lean)
 
 Inside Lean the stopping branch is dead: a function on `Unit` has one value. It exists for the C
 bridge, whose `poll` is a closure that starts to reply `true` when the Rust caller's request is
@@ -278,8 +278,8 @@ an error. The three searches that listed a whole family (`tamarin_fold_variants`
 measurement on the whole corpus in which, with the contract export made to give up on every
 request, none of them answered a request.
 
-*The generator of Maude's listings* ([`MaudeVariantsSearch`](Tamarin/MaudeVariantsSearch.lean),
-[request](Tamarin/MaudeVariantsExport.lean)) is the search behind the contract export
+*The generator of Maude's listings* ([`MaudeVariantsSearch`](Tamarin/Maude/Variants/MaudeVariantsSearch.lean),
+[request](Tamarin/Maude/Variants/MaudeVariantsExport.lean)) is the search behind the contract export
 `tamarin_theory_maude_variants`: what Maude 3.5.1 lists for `get variants` on the module the
 Maude backend writes, its folding variant narrowing on the port of Maude's unifier, under the
 caller's ranks, with Maude's order of the variants, of their bindings and Maude's numbering of
@@ -296,7 +296,7 @@ is checked, not proved.
 
 The search runs, with every yes of its matcher checked (`Theory.checked`: a subsumption, a redex
 or a rewrite step is used only once its assignment, instantiated, is the subject), behind the
-contract export `tamarin_theory_maude_variants` ([`TheoryMaudeVariants`](Tamarin/TheoryMaudeVariants.lean)),
+contract export `tamarin_theory_maude_variants` ([`TheoryMaudeVariants`](Tamarin/Maude/TheoryVariants/TheoryMaudeVariants.lean)),
 which takes the theory and observations of `theory_variant_check` with the module's equations and
 writes its family as that check's family. It gives up (`#[#[3, r]]`) when the fuel or the work runs
 out, and unless the module's equations and the table's rules are instances of each other, an
@@ -316,16 +316,16 @@ coherent (reason `2`), and lists Maude's bindings on the other 4,557.
 
 Its four statements (`theoryMaudeVariants_foreign`, `_malformed`, `_correct`, `_interrupted`, in the
 table above) are proved from what
-[`TheoryMaudeVariantsContract`](Tamarin/TheoryMaudeVariantsContract.lean) proves of the search: a
+[`TheoryMaudeVariantsContract`](Tamarin/Maude/TheoryVariants/TheoryMaudeVariantsContract.lean) proves of the search: a
 family closed by descent is a complete set of variants
-([`MaudeVariantsClosure`](Tamarin/MaudeVariantsClosure.lean)); the checked answers of the matcher and
-the generator's reductions are sound ([`MaudeVariantsSemantics`](Tamarin/MaudeVariantsSemantics.lean));
+([`MaudeVariantsClosure`](Tamarin/Maude/Variants/MaudeVariantsClosure.lean)); the checked answers of the matcher and
+the generator's reductions are sound ([`MaudeVariantsSemantics`](Tamarin/Maude/Variants/MaudeVariantsSemantics.lean));
 everything the search offered is an instance of a retained, narrowed and listed variant
-([`MaudeVariantsSearchProofs`](Tamarin/MaudeVariantsSearchProofs.lean)); one narrowing step finds a
+([`MaudeVariantsSearchProofs`](Tamarin/Maude/Variants/MaudeVariantsSearchProofs.lean)); one narrowing step finds a
 step for every reducible instance of a variant that keeps its bindings normal
-([`MaudeVariantsNarrowProofs`](Tamarin/MaudeVariantsNarrowProofs.lean)); and the family the export
+([`MaudeVariantsNarrowProofs`](Tamarin/Maude/Variants/MaudeVariantsNarrowProofs.lean)); and the family the export
 writes is read back by the check as those variants over the table's signature
-([`TheoryMaudeVariantsProof`](Tamarin/TheoryMaudeVariantsProof.lean)). So a family it lists needs no
+([`TheoryMaudeVariantsProof`](Tamarin/Maude/TheoryVariants/TheoryMaudeVariantsProof.lean)). So a family it lists needs no
 run of `theory_variant_check`. Both native backends ask this export first. Native uses its family
 as it is. Proved-only uses it as it is on a table the certifier accepted and has the checker check
 it on any other table. Where the export does not answer, both stop the session with an error.
@@ -347,7 +347,7 @@ certifier accepted (and on native on any table), and on proved-only on any other
 
 ### The theory of a Tamarin file
 
-[`Tamarin/Theory.lean`](Tamarin/Theory.lean) fixes the signature and the builtin rewrite rules in
+[`Tamarin/Theory/Theory.lean`](Tamarin/Theory/Theory.lean) fixes the signature and the builtin rewrite rules in
 the specification instead of taking them from the caller. A `Theory.Signature` is what the theory
 file says: the five equational builtins (`dh`, `xor`, `bp`, `mset`, `nat`; `bp` needs `dh`), the
 arities of the other free symbols (user functions and the symbols of the rule-carrying builtins
@@ -463,8 +463,8 @@ the private lemma `theoryMaudeVariants_quiet`.
   the export's code (`Executable.maudeUnifyFor` in `TamarinRuntime.lean`) calls the fast one and
   the private lemma `maudeUnify_quiet` of `TamarinCI.lean` is re-proved from the equation, or a
   `@[csimp]` equation `@f = @fFast` for one reference function `f`, which changes compiled code
-  only and needs no other change. [`MaudeUnifyFast`](Tamarin/MaudeUnifyFast.lean) is an example
-  of the first kind, [`MaudeVariantsFast`](Tamarin/MaudeVariantsFast.lean) (`run_eq_runFast`) of the
+  only and needs no other change. [`MaudeUnifyFast`](Tamarin/Maude/Unify/MaudeUnifyFast.lean) is an example
+  of the first kind, [`MaudeVariantsFast`](Tamarin/Maude/Variants/MaudeVariantsFast.lean) (`run_eq_runFast`) of the
   second.
 - **Keep** every theorem of `TamarinCI.lean` stated as it is; only proofs may change.
 - **The gate** is, from `lean/`: `lake build TamarinCI TamarinRuntime TamarinProposers`;
@@ -645,7 +645,7 @@ Unequal widths or a wrapper opposite an algebraic leaf give an empty answer fami
 Tamarin’s variable sorts are all strictly below TOP, so a wrapper cannot be a variable
 image. Every algebraic leaf must still belong to the module. The packet supports wrappers
 at command coordinates; the general kernel can decline synthetic Rust terms with a wrapper
-beneath an algebraic operator. [Packed command contract](Tamarin/PackedConjunction.lean)
+beneath an algebraic operator. [Packed command contract](Tamarin/Unify/Total/PackedConjunction.lean)
 
 One AC row holds references to all its children, including repeated occurrences. Lean checks arities, child sorts and backward references. The graph export decides
 identity and closed clashes. For homogeneous AC queries, Lean counts occurrences in those same
@@ -659,7 +659,7 @@ bounded solver in front of it. The total export accepts arity-correct kind-level
 row per input variable per answer, with term constructors in postfix order. Lean proves
 that the family covers substitutions containing additional symbols from the caller’s
 signature. The exhaustive search can be expensive for large answer families.
-[Packet contract](Tamarin/TotalUnifyPacket.lean) · [Signature extension](Tamarin/SignatureExtension.lean) · [Rust reader](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/lean_unification/whole/total.rs)
+[Packet contract](Tamarin/Wire/TotalUnifyPacket.lean) · [Signature extension](Tamarin/Theory/SignatureExtension.lean) · [Rust reader](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/lean_unification/whole/total.rs)
 
 **Names of the range.** The variables in the range of an answer are numbered by the
 unifier in the space of request rows, and the caller reads the range of an answer as fresh:
@@ -686,13 +686,13 @@ get one target at one sort, where the label of a query variable of that sort mea
 variable's row; otherwise the whole family gets the default names. For a family with one arm
 the proposal can also come from Lean: `tamarin_propose_unifier_names`, a proposer, is told which
 query variables each range variable is the whole image of and how often it occurs, and gives each
-range variable the names the Maude backend composes from the unifier of its own free unifier ([Proposer](TamarinRuntime/UnifierSelfNames.lean)), and
+range variable the names the Maude backend composes from the unifier of its own free unifier ([Proposer](TamarinRuntime/Unify/UnifierSelfNames.lean)), and
 `tamarin_lean_self_name_unifiers` in the C bridge passes that proposal to
 `tamarin_name_unifiers` unchanged. The tables are therefore those of the contract export for
 that proposal, and nothing is assumed about the proposer. Arms with a variable of
 the sort of natural numbers get no table when the caller's module lacks that sort
-([Sort restriction](Tamarin/UnavailableSort.lean)).
-[Tables, reading and proof](Tamarin/UnifierNames.lean) · [Renaming preserves a complete family](Tamarin/CallerFreshening.lean) · [Packet tests](Tests/UnifierNames.lean)
+([Sort restriction](Tamarin/Variants/UnavailableSort.lean)).
+[Tables, reading and proof](Tamarin/Unify/Answers/UnifierNames.lean) · [Renaming preserves a complete family](Tamarin/Unify/Answers/CallerFreshening.lean) · [Packet tests](Tests/UnifierNames.lean)
 
 The general matcher adds the IDs of bindable pattern variables to the same packet. It
 returns literal subject-variable IDs on the right side of a binding. For reduction and
@@ -703,8 +703,8 @@ The default checked variant fallback attempts four narrowing layers, charging th
 and AC choices before expansion. Both table fallbacks check preservation of declared sorts. It checks every pair of overlapping terminal rows,
 including a row paired with an independently renamed copy of itself. A stopped search
 returns status 2. A malformed packet has a separate failure status.
-[Matching export](Tamarin/TotalMatchWire.lean) · [Table input](Tamarin/TableWire.lean) ·
-[Variant packing and name scope](Tamarin/TableAmbient.lean)
+[Matching export](Tamarin/Wire/TotalMatchWire.lean) · [Table input](Tamarin/Wire/TableWire.lean) ·
+[Variant packing and name scope](Tamarin/Rewrite/Tables/TableAmbient.lean)
 
 For an operand query of 2–64 equations, Lean selected row indices (the proposer
 `tamarin_operand_refine`, removed with the variant solvers) using the original
@@ -725,7 +725,7 @@ clash, free decomposition, C alignment or AC cancellation. When cancellation and
 bindings leave open AC equations, Rust batches equations at one head and calls the same
 homogeneous solver through the operand export. It reserves names locally from the original query,
 pending terms and accumulated bindings, including witnesses confined to another variable’s image.
-[Worklist semantics](Tamarin/ResidualSearch.lean) ·
+[Worklist semantics](Tamarin/Unify/ResidualSearch.lean) ·
 [Rust encoder](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/lean_unification/whole.rs) ·
 [Fixed graph wire format](TamarinWire.lean) ·
 [C bridge](../native/lean_unification.c)
@@ -737,7 +737,7 @@ children after renaming. The projection theorem permits this reordering modulo B
 identity outside the original domain and allows identical projected answers to be returned once. Other answers can reuse
 slot numbers. Rust’s substitution adapter checks that a uniform index shift fits, using gaps in the
 caller’s scope when necessary. The whole-problem export takes no freshness argument.
-[Caller freshening theorem](Tamarin/CallerFreshening.lean) ·
+[Caller freshening theorem](Tamarin/Unify/Answers/CallerFreshening.lean) ·
 [Rust allocator](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/subst_vfresh.rs)
 
 The factor check (formerly the proposer export `tamarin_check_factors`, removed with the variant
@@ -754,7 +754,7 @@ it. The solver's equation store runs the Rust free unifier first on every backen
 and `native` it decides with it, and on `proved-only` it only proposes a split of the request,
 which is kept where its compositions are the proved total unifier's family or
 `tamarin_theory_unify_check` accepts them.
-[Factoring laws](Tamarin/FactoredUnification.lean)
+[Factoring laws](Tamarin/Unify/FactoredUnification.lean)
 
 For completed homogeneous answers, Lean tags each row with its column and renumbers witness slots
 in first-use order across all arms. Projection succeeds even for a complete clash (zero arms).
@@ -772,16 +772,16 @@ remain trusted.
 
 CI compares proof runs against Maude because branch order and redundant instances can affect
 Tamarin’s proof search even when two answer sets cover the same solutions.
-[Reference encoding](Tamarin/TermEncoding.lean) ·
-[Fresh substitution representation](Tamarin/FreshSubstitution.lean) ·
+[Reference encoding](Tamarin/Wire/TermEncoding.lean) ·
+[Fresh substitution representation](Tamarin/Core/FreshSubstitution.lean) ·
 [Proof comparisons](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-prover/tests/lean_unification.rs)
 
 ## Coverage and remaining work
 
 | Operation | Native coverage today | Remaining completeness work |
 | --- | --- | --- |
-| Ordinary free/C/AC unification | Enumeration and existence queries go to the complete solver of `tamarin_theory_unify` and `tamarin_theory_unify_exists`, and `tamarin_name_unifiers` names the range. On `native` they go, after the Maude backend's Rust free unifier, to the port of Maude's unifier (`tamarin_theory_maude_unify`) first. Nested packed equations share one substitution. The solver accepts mixtures of free, commutative and AC heads, including kind-level inputs. | Check Rust representation and observable answer ordering across the protocol corpus. [Solver contract](Tamarin/TotalUnifyPacket.lean) |
-| Directional matching | The complete matcher answers enumeration, existence and first-match queries, including caller-designated rigid variables. For source refinement every backend selects the least restored binding map, including on ambiguous matches. | [Matcher contract](Tamarin/TotalMatchPacket.lean) |
+| Ordinary free/C/AC unification | Enumeration and existence queries go to the complete solver of `tamarin_theory_unify` and `tamarin_theory_unify_exists`, and `tamarin_name_unifiers` names the range. On `native` they go, after the Maude backend's Rust free unifier, to the port of Maude's unifier (`tamarin_theory_maude_unify`) first. Nested packed equations share one substitution. The solver accepts mixtures of free, commutative and AC heads, including kind-level inputs. | Check Rust representation and observable answer ordering across the protocol corpus. [Solver contract](Tamarin/Wire/TotalUnifyPacket.lean) |
+| Directional matching | The complete matcher answers enumeration, existence and first-match queries, including caller-designated rigid variables. For source refinement every backend selects the least restored binding map, including on ambiguous matches. | [Matcher contract](Tamarin/Wire/TotalMatchPacket.lean) |
 | Reduction | On a table the certifier accepted, `tamarin_theory_reduce` returns the unique normal form. On any other table, protocol sessions take the irreducible reduct of `tamarin_theory_path_reduce` and count it as assumed; raw sessions report the uncertified table. A finite stage suffices on every range-restricted, sort-preserving canonical table, including proper AC subproducts. | The packet must decode and the final numeric budget must cover the rewrite height. [Export and driver proofs](TamarinCI.lean) |
 | Variants | `tamarin_theory_maude_variants` lists Maude's family first; it is used without a check on native (on an uncertified table that rests on the author's premise that the equations are convergent, `CanonicalPresentation` in the statement), and on proved-only on a certified table. On proved-only on any other table its family is used only after `tamarin_theory_variant_check` accepted it; a rejected or undecided family fails the session, and so does a request the export does not answer. Each accepted substitution reconstructs unique values even without assuming confluence. | The stages and bindings must fit the interface. Raw library sessions still offer certificate-only admission. [Export and driver proofs](TamarinCI.lean) |
 
@@ -792,25 +792,25 @@ stage covers every path from this input and all reachable normal endpoints prese
 sorts, it must return the unique normal form or report a conflict between inequivalent
 normal forms. This obligation applies even when other terms in the module have divergent
 rewrites. A replacement reducer may establish either outcome earlier.
-[Progress specification](Tamarin/CheckedReductionPacket.lean) · [Semantic depth bound](Tamarin/CheckedReduction.lean)
+[Progress specification](Tamarin/Wire/CheckedReductionPacket.lean) · [Semantic depth bound](Tamarin/Rewrite/Tables/CheckedReduction.lean)
 
 A table-wide certificate applies to every arity-correct input, including kind-level contexts. The
 first admitted class defines nullary free symbols by ground terms built from constructors. Multiple
 definitions of one symbol must agree modulo C/AC, every right side must preserve the declared sort,
 and every active rule must qualify. The checked Rust path can encode declared nullary symbols in rules. It still
-defers tables containing query-local literal names in rule buckets. [Class and normalizer](Tamarin/ConstantDefinitions.lean) · [Public regression](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/native_backend/checked_reduction.rs)
+defers tables containing query-local literal names in rule buckets. [Class and normalizer](Tamarin/Rewrite/Tables/ConstantDefinitions.lean) · [Public regression](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/native_backend/checked_reduction.rs)
 
 For destructor tables, every left side has a defined free head over constructor patterns.
 All rules with the same head return a subterm at a common path through free constructors.
 Patterns can test repeated variables or contain C/AC constructors. This admits pairing projections
 and symmetric decryption. On an arity-correct but ill-sorted input the matcher still checks
-the sorts of rule variables. [Table admission and reduction](Tamarin/DestructorTable.lean)
+the sorts of rule variables. [Table admission and reduction](Tamarin/Rewrite/Tables/DestructorTable.lean)
 
 The reference search `GeneralVariants.run`, a library procedure with no export, accepted an
 arbitrary range-restricted table, including user equations mixed with builtins, and reached a
 complete family at a finite budget on a sort-preserving, terminating and confluent presentation
 with the finite variant property modulo C/AC. Nothing used it, and it was removed.
-[Table classifier](Tamarin/CertifiedTable.lean) · [Promotion contract](Tamarin/CertifiedTableWire.lean)
+[Table classifier](Tamarin/Rewrite/Tables/CertifiedTable.lean) · [Promotion contract](Tamarin/Wire/CertifiedTableWire.lean)
 
 For a canonical table, it suffices to give each operator a bound on **one** normalization
 path when its arguments are already normal. These bounds compose for the whole query,
@@ -827,14 +827,14 @@ for a single rule's left side in the entire table. Agreement on every overlap gi
 normal form for each normalized instance. The finite family also bounds the path to that
 form. This works for defined calls in a result, such as `decode(box(x)) → check(x)`, and
 for calls nested in a pattern, such as `inspect(check(x)) → x`. Search can defer if it
-cannot certify the family within its budget. [Rule check](Tamarin/DefinedPatterns.lean) ·
-[Uniform bound](Tamarin/OperatorVariantBounds.lean) · [Whole-table proof](Tamarin/PresentationComponents.lean)
+cannot certify the family within its budget. [Rule check](Tamarin/Rewrite/Tables/DefinedPatterns.lean) ·
+[Uniform bound](Tamarin/Variants/OperatorVariantBounds.lean) · [Whole-table proof](Tamarin/Theory/PresentationComponents.lean)
 
 For a user-declared AC symbol with the single law `join(x,e) → x`, Lean checks that `e`
 is an irreducible message constant. Two normal message operands take at most one rewrite.
 In a flattened product containing a Node, a unit can still cancel against a message
 elsewhere in the product. With only the Node and the unit, neither factor can reduce.
-[AC unit proof](Tamarin/UserAC.lean) · [Sort and subproduct tests](Tests/UserAC.lean)
+[AC unit proof](Tamarin/Theory/UserAC.lean) · [Sort and subproduct tests](Tests/UserAC.lean)
 
 For XOR, two normal operands need at most two rewrites at the XOR head. This bound
 applies even when each contains many common factors, since the repeated variable can
@@ -848,8 +848,8 @@ For bilinear pairing, the point action uses the DH product bound and the commuta
 uses the DH power bound. A single component proof works for multiple maps sharing a
 point action. The same rule matcher recognizes renamed equations for XOR and bilinear
 pairing, and termination weights can be inferred from the oriented equations.
-[Composition criterion](Tamarin/PresentationComponents.lean) · [Bilinear bounds](Tamarin/BilinearOperatorPaths.lean) ·
-[Production packet](Tamarin/BilinearWireData.lean)
+[Composition criterion](Tamarin/Theory/PresentationComponents.lean) · [Bilinear bounds](Tamarin/Theory/Bilinear/BilinearOperatorPaths.lean) ·
+[Production packet](Tamarin/Wire/Fixtures/BilinearWireData.lean)
 
 Arbitrary user extensions require a whole-table argument. For example, the two rules
 `f(s(x)) → g(x)` and `g(x) → f(x)` each take at most one root step above normal arguments
@@ -869,13 +869,13 @@ Ordinary unification and narrowing now use the same Lean sort check on the origi
 The separate natural-sum sort-profile packet has been retired. `proved-only` preserves the empty
 identity binding for reflexive kind-level sums. Independent unification components keep their
 own solver so a conjunction with few answers can finish without enumerating partitions across
-components. [Sort checks](Tamarin/NarrowingClash.lean) · [General packet regression](Tests/TotalUnifyPacket.lean) · [Public regressions](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/native_backend.rs)
+components. [Sort checks](Tamarin/Unify/NarrowingClash.lean) · [General packet regression](Tests/TotalUnifyPacket.lean) · [Public regressions](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/native_backend.rs)
 
 A clash reported by a Rust free unifier was checked by the proposer export
 `tamarin_factor_refutes`, removed with the variant joins that called it: Lean replays free decomposition, sort checks, variable elimination, and occurs checks on the
 equations before factoring. A confirmed clash rules out solutions in the caller's full signature.
 An inconclusive replay leaves the original equations open.
-[Refutation contract](Tamarin/TotalUnifyWire.lean) · [Unfactored Maude comparison](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/lean_unification_integration_tests.rs)
+[Refutation contract](Tamarin/Unify/Total/TotalUnifyWire.lean) · [Unfactored Maude comparison](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/lean_unification_integration_tests.rs)
 
 The atom case of `X + a = Y + b` took its completeness and freshness proof from the
 general compound-offset theorem; that specialization had no remaining user and was removed.
@@ -893,7 +893,7 @@ one-sort signature also admits kind-level input terms. Projection restores sourc
 caller freshness. A child whose equations, followed through the variables they bind, never
 equate two different terms that are not variables is a solved form, as in Maude's
 `buildSolution`: its one answer is read from the bindings and checked on the child's
-equations, and only the other children are purified and reconstructed. [Purification](Tamarin/MixedReconstruction.lean) · [AC frontier](Tamarin/MixedComponentSearch.lean) · [Sort transfer](Tamarin/MixedComponentEncoding.lean)
+equations, and only the other children are purified and reconstructed. [Purification](Tamarin/Unify/Mixed/MixedReconstruction.lean) · [AC frontier](Tamarin/Unify/Mixed/MixedComponentSearch.lean) · [Sort transfer](Tamarin/Unify/Mixed/MixedComponentEncoding.lean)
 
 For `X + a = Y + b`, the reference returns the exact swap and the family with a common
 nonempty remainder. A second AC operator can force two previously distinct sums to agree.
@@ -906,13 +906,13 @@ slots. Every source solution induces one such partition by equality modulo B. Wi
 AC operator supplies one simultaneous solution. A singleton local witness reconnects to its
 original slot. Other witnesses stay private to their operator. The solver assembles the
 definitions and checks each candidate on the original equations. Partition counts can grow
-rapidly with the number of slots. [Partition proof](Tamarin/MixedSlotPartitions.lean) · [Combination proof](Tamarin/MixedCombination.lean)
+rapidly with the number of slots. [Partition proof](Tamarin/Unify/Mixed/MixedSlotPartitions.lean) · [Combination proof](Tamarin/Unify/Mixed/MixedCombination.lean)
 
 CI requires the public entry point to return a complete, sorted family with caller-fresh
 parameters for every input, including kind-level trees. An empty family proves that the
-conjunction has no sorted unifier. [Mixed driver](Tamarin/MixedUnification.lean) · [Coverage theorem (unpinned)](TamarinProposers.lean) · [Executable cases](Tests/MixedUnification.lean)
+conjunction has no sorted unifier. [Mixed driver](Tamarin/Unify/Mixed/MixedUnification.lean) · [Coverage theorem (unpinned)](TamarinProposers.lean) · [Executable cases](Tests/MixedUnification.lean)
 
-[Sort refinement](Tamarin/UnifierSorts.lean) · [Maude sort assignment](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Higher/unificationProblem.cc#L306-L442) · [Homogeneous reference](Tamarin/ACReference.lean) · [Source-level AC step](Tamarin/ACReferenceBranch.lean) · [Maude dependency cycle](https://github.com/maude-lang/Maude/blob/eee00f5b0bea3a7da2b9e9f5bf1e83ce3cd1fa9f/src/ACU_Theory/ACU_UnificationSubproblem2.cc#L173-L210) · [Reopening same-head bindings](https://github.com/maude-lang/Maude/blob/eee00f5b0bea3a7da2b9e9f5bf1e83ce3cd1fa9f/src/ACU_Theory/ACU_UnificationSubproblem2.cc#L277-L343) · [Residual search contract](Tamarin/ResidualSearch.lean)
+[Sort refinement](Tamarin/Unify/Answers/UnifierSorts.lean) · [Maude sort assignment](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Higher/unificationProblem.cc#L306-L442) · [Homogeneous reference](Tamarin/AC/System/ACReference.lean) · [Source-level AC step](Tamarin/AC/System/ACReferenceBranch.lean) · [Maude dependency cycle](https://github.com/maude-lang/Maude/blob/eee00f5b0bea3a7da2b9e9f5bf1e83ce3cd1fa9f/src/ACU_Theory/ACU_UnificationSubproblem2.cc#L173-L210) · [Reopening same-head bindings](https://github.com/maude-lang/Maude/blob/eee00f5b0bea3a7da2b9e9f5bf1e83ce3cd1fa9f/src/ACU_Theory/ACU_UnificationSubproblem2.cc#L277-L343) · [Residual search contract](Tamarin/Unify/ResidualSearch.lean)
 
 The matcher reads an AC subject as the bag of its flattened operands. Each rigid pattern
 operand removes one subject operand, and the bindable variables of the same application
@@ -928,7 +928,7 @@ once modulo B. A first-answer search with the same order backs the existence and
 first-match entry points without listing the remaining answers. Kind-level narrowing splits
 a product only to set unsorted factors aside. The variant folder checks bindings and values together before
 dropping a subsumed row. The source-level probes exercise both the reference and Maude.
-[Bag matcher proof](Tamarin/BagMatching.lean) · [First-answer search](Tamarin/BagSearch.lean) · [Bag matcher tests](Tests/BagMatching.lean) · [Single-path reduction on certified tables](Tamarin/CertifiedReductionWire.lean) · [AC partition proof](Tamarin/ACSplits.lean) · [Maude AC equation application](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/ACU_Theory/ACU_Symbol.cc#L91-L112) · [Maude variant folding](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Higher/variantFolder.cc#L173-L217) · [Executable reference tests](Tests/ReferenceCommands.lean)
+[Bag matcher proof](Tamarin/Match/BagMatching.lean) · [First-answer search](Tamarin/Match/BagSearch.lean) · [Bag matcher tests](Tests/BagMatching.lean) · [Single-path reduction on certified tables](Tamarin/Wire/CertifiedReductionWire.lean) · [AC partition proof](Tamarin/AC/System/ACSplits.lean) · [Maude AC equation application](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/ACU_Theory/ACU_Symbol.cc#L91-L112) · [Maude variant folding](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Higher/variantFolder.cc#L173-L217) · [Executable reference tests](Tests/ReferenceCommands.lean)
 
 **Variant certificates.** A proposed family of variants is checked instead of searched for.
 Each proposed substitution is completed with the normal forms of the instantiated query.
@@ -954,7 +954,7 @@ to them. The instances found group by group then join into one. Four exponentiat
 seven variants each give 2401 members and one test on seven members per exponentiation. How the split is
 chosen is not part of the proof; a family for which it fails takes the closure test on all
 of its members.
-[Checker and proof](Tamarin/VariantCertificate.lean) · [Closure test](Tamarin/VariantClosure.lean) · [Products](Tamarin/VariantFactoring.lean) · [Guessed matching](Tamarin/GuessedMatching.lean) · [Closed families and acceptance](Tamarin/VariantClosed.lean) · [Wire contract](Tamarin/VariantCheckWire.lean) · [Decision contract](Tamarin/VariantDecisionWire.lean) · [Packet tests](Tests/CheckedCommandPackets.lean)
+[Checker and proof](Tamarin/Variants/Check/VariantCertificate.lean) · [Closure test](Tamarin/Variants/Check/VariantClosure.lean) · [Products](Tamarin/Variants/Check/VariantFactoring.lean) · [Guessed matching](Tamarin/Match/GuessedMatching.lean) · [Closed families and acceptance](Tamarin/Variants/Check/VariantClosed.lean) · [Wire contract](Tamarin/Wire/VariantCheckWire.lean) · [Decision contract](Tamarin/Wire/VariantDecisionWire.lean) · [Packet tests](Tests/CheckedCommandPackets.lean)
 
 **Single-path reduction.** On a certified table one rewrite path determines the unique
 normal form. The path is local: a rewrite at a node is taken before its arguments are
@@ -964,7 +964,7 @@ further only at its root; the outermost path then confirms the result in one tra
 finishes it. The same path is available for a table that is only range restricted, with a
 weaker guarantee: the reply is an irreducible reduct that keeps the sorts of the input,
 and nothing says it is the only one.
-[Local normalizer](Tamarin/ReferenceReduction.lean) · [Wire contracts](Tamarin/CertifiedReductionWire.lean)
+[Local normalizer](Tamarin/Rewrite/ReferenceReduction.lean) · [Wire contracts](Tamarin/Wire/CertifiedReductionWire.lean)
 
 **Reduction and variant references.** With an empty rule table, the total reducer returns
 its input and the total variant generator returns the identity family for every tuple and
@@ -976,8 +976,8 @@ requires a representative of every live successor, and replays every normal row.
 must preserve all untouched slots and input images. Rejection leaves the query unresolved.
 This certificate checks individual concrete steps. The total reference follows Maude’s
 separate strategy of normalizing the seed and newly narrowed tuples before comparing variants.
-[Tuple closure proof](Tamarin/TupleNarrowingFrontier.lean) · [Certified checker](Tamarin/ReferenceVariantFrontier.lean) · [Maude expansion and reduction](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Higher/variantSearch.cc#L397-L490)
-[Reference instances](Tamarin/MaudeOperationRefinements.lean) · [Pairing table correspondence](Tamarin/PairingRewriting.lean#L37) · [Export theorem (unpinned)](TamarinProposers.lean)
+[Tuple closure proof](Tamarin/Variants/Narrowing/TupleNarrowingFrontier.lean) · [Certified checker](Tamarin/Variants/Check/ReferenceVariantFrontier.lean) · [Maude expansion and reduction](https://github.com/maude-lang/Maude/blob/7269fc720072a2cd8b7222736721ba26dd3752b2/src/Higher/variantSearch.cc#L397-L490)
+[Reference instances](Tamarin/Maude/MaudeOperationRefinements.lean) · [Pairing table correspondence](Tamarin/Theory/Pairing/PairingRewriting.lean#L37) · [Export theorem (unpinned)](TamarinProposers.lean)
 
 **Termination of variant search.** A local narrower must prove that each branch replays one
 rewrite and that some branch covers every concrete step exposed by specializing a symbolic term.
@@ -992,9 +992,9 @@ standardizes each rule apart and uses the total ordinary unifier. Positional nar
 preserves untouched siblings, tuple values and input images under one shared substitution.
 For a proper AC subproduct, the narrower can retain whole unsorted factors in their source
 context and abstract the remaining sorted factors with a fresh variable. This covers kind-level
-inputs as well as well-sorted products. [Position proof](Tamarin/TablePositions.lean) ·
-[AC remainder proof](Tamarin/KindACNarrowing.lean) · [Four-command assembly](Tamarin/CompleteNarrowing.lean)
-[Local root search](Tamarin/TableNarrowing.lean) · [Local obligations and command implementation](Tamarin/FoldingNarrowing.lean) · [Finite variant property to finite search](Tamarin/VariantSaturation.lean) · [Breadth-first loop](Tamarin/VariantLayers.lean) · [Rewrite heights](Tamarin/ReductionHeight.lean) · [Freshening](Tamarin/VariantFreshening.lean)
+inputs as well as well-sorted products. [Position proof](Tamarin/Rewrite/Tables/TablePositions.lean) ·
+[AC remainder proof](Tamarin/Variants/Narrowing/KindACNarrowing.lean) · [Four-command assembly](Tamarin/Variants/Narrowing/CompleteNarrowing.lean)
+[Local root search](Tamarin/Variants/Narrowing/TableNarrowing.lean) · [Local obligations and command implementation](Tamarin/Variants/Narrowing/FoldingNarrowing.lean) · [Finite variant property to finite search](Tamarin/Variants/Check/VariantSaturation.lean) · [Breadth-first loop](Tamarin/Variants/Check/VariantLayers.lean) · [Rewrite heights](Tamarin/Rewrite/ReductionHeight.lean) · [Freshening](Tamarin/Variants/VariantFreshening.lean)
 
 ### Specification-generated coverage
 
@@ -1017,7 +1017,7 @@ succeeds without collecting the exponentially large family.
 [Public regressions](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/native_backend/paged_bag_matches.rs)
 
 The test checks that wrapping a term in hash wraps its normal form in the same hash.
-This follows from the [free constructor reduction theorem](Tamarin/ConstructorReduction.lean).
+This follows from the [free constructor reduction theorem](Tamarin/Rewrite/Tables/ConstructorReduction.lean).
 Packed queries consisting of ground or constructor-only slots in these two presentations must
 admit the identity substitution. A ground slot may rewrite before its value is reconstructed.
 This needs a unique normal value modulo C/AC for that slot (the Lean proof of that
@@ -1071,11 +1071,11 @@ separately exercise ordering and proof search.
   not collect the family. Tests check the Boolean answer on the wide input and the entire family
   on smaller ones. No export returns matches in pages, and the page contract that nothing used was
   removed.
-  [AC feasibility](Tamarin/ACFeasibility.lean) · [Public matching tests](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/native_backend/paged_bag_matches.rs)
+  [AC feasibility](Tamarin/AC/Feasibility/ACFeasibility.lean) · [Public matching tests](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/native_backend/paged_bag_matches.rs)
 - **Shared variables.** An ordinary unifier must account for earlier bindings and residual equations
   together. For tuple variants such as `[fst(x), snd(x)]`, both values and the caller's image of
   `x` must share one substitution. Reopening witnesses and combining independent answer families
-  can change which assignments survive. [Variant joins](Tamarin/VariantJoinFamily.lean) · [Joint projection model](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-prover/tests/fixtures/native_joint_projections.spthy)
+  can change which assignments survive. [Variant joins](Tamarin/Variants/Join/VariantJoinFamily.lean) · [Joint projection model](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-prover/tests/fixtures/native_joint_projections.spthy)
 - **Theory-specific equations.** Cancellation requires the active equations and unit for the AC
   head. DH products use signed multiplicities, and bilinear variants reconstruct point and scalar
   values together. The public corpus exercises builtin and user-declared cancellation, received
@@ -1125,7 +1125,7 @@ lake env leanchecker --fresh TamarinCI
 lake env lean --run Tests/ExportAudit.lean --sources . --unpinned TamarinProposers
 lake env lean Tests/ACRowElimination.lean
 lake env lean Tests/FactoredUnification.lean
-lake env lean Tests/GraphUnification.lean
+lake env lean Tests/ACProbes.lean
 lake env lean Tests/StableDH.lean
 lake env lean Tests/DHProductUnique.lean
 lake env lean Tests/VariantJoin.lean

@@ -1,5 +1,5 @@
 import TamarinRuntime
-import Tamarin.CheckedReductionPacket
+import Tamarin.Wire.CheckedReductionPacket
 
 namespace Tamarin.CheckedReduction.Tests
 private abbrev reduce := CheckedReductionWire.run

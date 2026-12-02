@@ -1,31 +1,31 @@
-import Tamarin.CertifiedTableWire
-import Tamarin.RefutedTable
-import Tamarin.TheoryWire
-import Tamarin.CertifiedReductionWire
-import Tamarin.SessionTableWire
-import Tamarin.TotalMatchWire
-import Tamarin.TotalUnifyExists
-import Tamarin.TotalUnifyFast
-import Tamarin.TheoryWireFast
-import Tamarin.UnifierNames
-import Tamarin.PackedConjunction
-import Tamarin.MaudeUnifyExport
-import Tamarin.MaudeUnifyFast
-import Tamarin.UnifyFamilyCheck
-import Tamarin.UnifyChecked
-import Tamarin.TheoryMaudeVariants
-import Tamarin.MaudeVariantsFast
-import TamarinRuntime.UnifierSelfNames
+import Tamarin.Wire.CertifiedTableWire
+import Tamarin.Rewrite.Tables.RefutedTable
+import Tamarin.Wire.TheoryWire
+import Tamarin.Wire.CertifiedReductionWire
+import Tamarin.Wire.SessionTableWire
+import Tamarin.Wire.TotalMatchWire
+import Tamarin.Unify.Total.TotalUnifyExists
+import Tamarin.Unify.Total.TotalUnifyFast
+import Tamarin.Wire.TheoryWireFast
+import Tamarin.Unify.Answers.UnifierNames
+import Tamarin.Unify.Total.PackedConjunction
+import Tamarin.Maude.Unify.MaudeUnifyExport
+import Tamarin.Maude.Unify.MaudeUnifyFast
+import Tamarin.Unify.Total.UnifyFamilyCheck
+import Tamarin.Unify.Total.UnifyChecked
+import Tamarin.Maude.TheoryVariants.TheoryMaudeVariants
+import Tamarin.Maude.Variants.MaudeVariantsFast
+import TamarinRuntime.Unify.UnifierSelfNames
 -- No export names these, but build.rs links the TamarinRuntime modules that Lake reaches
 -- through this library's own imports, and each of these (with what it imports) is otherwise
 -- reached only through a module of Tamarin/ in the runtime's import closure:
--- ACForcedCoordinates (with ACSpanCertificate) through Tamarin.ForcedOperandClasses,
--- ACFeasibility through Tamarin.ACFeasibility, SignedGraph through Tamarin.DHSignedMatrix and
--- Whole through Tamarin.WholeProblem.
-import TamarinRuntime.ACForcedCoordinates
-import TamarinRuntime.ACFeasibility
-import TamarinRuntime.SignedGraph
-import TamarinRuntime.Whole
+-- ACForcedCoordinates (with ACSpanCertificate) through Tamarin.AC.Homogeneous.ForcedOperandClasses,
+-- ACFeasibility through Tamarin.AC.Feasibility.ACFeasibility, SignedGraph through Tamarin.Theory.DH.DHSignedMatrix and
+-- Whole through Tamarin.Wire.WholeProblem.
+import TamarinRuntime.AC.Basis.ACForcedCoordinates
+import TamarinRuntime.AC.Feasibility.ACFeasibility
+import TamarinRuntime.Theory.DH.SignedGraph
+import TamarinRuntime.Wire.Trees
 
 /-!
 Fixed native export wrapper. Cargo builds this target without the proof/audit

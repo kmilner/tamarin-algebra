@@ -1,5 +1,5 @@
 import TamarinRuntime
-import Tamarin.UnifierNames
+import Tamarin.Unify.Answers.UnifierNames
 
 /-! The tables of the naming export and the reading of a reply of the unifier
 through them, on packets. -/

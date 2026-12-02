@@ -665,7 +665,7 @@ fn main() {
         let paths: Vec<_> = objects.lines().collect();
         assert_eq!(paths.len(), targets.len(), "missing Lean reference object");
         // ar and rustc identify members by basename. For example both
-        // Tamarin.ACBasis and TamarinRuntime.ACBasis compile to ACBasis.c.o.
+        // Tamarin.AC.Basis.ACBasis and TamarinRuntime.AC.Basis.ACBasis compile to ACBasis.c.o.
         let mut ar = Command::new("ar");
         ar.arg("qs").arg(&runtime_archive);
         for (target, object) in targets.iter().zip(paths) {

@@ -85,7 +85,7 @@ static void *wrap_rows(lean_object *rows) {
     return outer;
 }
 
-/* Interruption of a long search (lean/Tamarin/Interrupt.lean).
+/* Interruption of a long search (lean/Tamarin/Core/Interrupt.lean).
 
    The exports wrapped with an interrupt_watch take a function `poll : Unit -> Bool` and ask it
    before each step of their searches. Their theorems are about a `poll` that is a function, so one
@@ -227,7 +227,7 @@ void *tamarin_lean_apply_names(const whole_word_slice *tables, size_t table_coun
 }
 
 /* The tamarin_lean_theory_* functions take the theory of a Tamarin file
-   (lean/Tamarin/Theory.lean) instead of declaration words: flags (dh 1, xor 2, bp 4, mset 8,
+   (lean/Tamarin/Theory/Theory.lean) instead of declaration words: flags (dh 1, xor 2, bp 4, mset 8,
    nat 16), the arities of the other free symbols (ids 16, 17, ...) and the number of user AC
    symbols (ids 16, 17, ...). Lean derives the declarations of every symbol from them. The rows
    and rules of a table are the user rules only, with node indices from 0; the rules of the
@@ -252,7 +252,7 @@ void *tamarin_lean_theory_unify(uint64_t flags, whole_word_slice free, uint64_t 
 extern lean_object *tamarin_theory_maude_unify(lean_object *, uint64_t, lean_object *, uint64_t,
                                                lean_object *, uint64_t, lean_object *, lean_object *);
 
-/* The port of Maude's unification algorithm (lean/Tamarin/MaudeUnifyExport.lean) on the packet of
+/* The port of Maude's unification algorithm (lean/Tamarin/Maude/Unify/MaudeUnifyExport.lean) on the packet of
    tamarin_lean_theory_unify, under the rank rows ranks: the ranks of the free, C and AC symbols by
    id (rows 0, 1, 2), of the operator of the name constants of each sort by sort code (row 3), and
    the variable symbol ranks (row 4) and sort indices (row 5) of the error sort at 0 and of each sort
@@ -277,7 +277,7 @@ extern lean_object *tamarin_theory_unify_check(lean_object *, uint64_t, lean_obj
                                                lean_object *);
 
 /* Whether a proposed family of unifiers of the packet of tamarin_lean_theory_unify is a complete
-   set of unifiers (lean/Tamarin/UnifyFamilyCheck.lean). The family rows are those of a reply of
+   set of unifiers (lean/Tamarin/Unify/Total/UnifyFamilyCheck.lean). The family rows are those of a reply of
    tamarin_lean_theory_maude_unify after its status row: for each member an empty row, then one
    binding row per query variable, all members in one order. hints[j], when present, is the index of
    the member to try first for the member j of the family tamarin_lean_theory_unify replies; it
@@ -303,7 +303,7 @@ extern lean_object *tamarin_theory_unify_checked(lean_object *, uint64_t, lean_o
 
 /* The reply of tamarin_lean_theory_unify_check on the family, with hints the export computes
    itself, followed by the reply of tamarin_lean_theory_unify, from one run of the total unifier
-   (lean/Tamarin/UnifyChecked.lean, theoryUnifyChecked_eq). The first row is the check's reply, which
+   (lean/Tamarin/Unify/Total/UnifyChecked.lean, theoryUnifyChecked_eq). The first row is the check's reply, which
    is one row; the rows after it are the unifier's reply. NULL when the call was interrupted: see
    interrupt_watch. */
 void *tamarin_lean_theory_unify_checked(uint64_t flags, whole_word_slice free, uint64_t ac,
@@ -442,10 +442,10 @@ extern lean_object *tamarin_theory_maude_variants(lean_object *, uint64_t, lean_
                                                   lean_object *, lean_object *);
 
 /* Maude's variants of the observations of tamarin_lean_theory_variant_check
-   (lean/Tamarin/TheoryMaudeVariants.lean): the table words and observations of that call; the
+   (lean/Tamarin/Maude/TheoryVariants/TheoryMaudeVariants.lean): the table words and observations of that call; the
    rank rows of tamarin_lean_theory_maude_unify and a row 6 with the ranks of list, cons and nil;
    fuel, which bounds every recursion of the search and its number of layers; and the equations
-   of the Maude module (lean/Tamarin/MaudeVariantsExport.lean) as the rows of
+   of the Maude module (lean/Tamarin/Maude/Variants/MaudeVariantsExport.lean) as the rows of
    tamarin_lean_theory_maude_unify (module), where a row {5, children...} stands for the
    arguments of a fact, with the left and right side of each equation in module order (sides). {1, n}, then n rows that extend extra, then one family row per variant
    in Maude's order, as the family of tamarin_lean_theory_variant_check; a variant's variable k

@@ -1,4 +1,4 @@
-import Tamarin.CertifiedTableWire
+import Tamarin.Wire.CertifiedTableWire
 
 namespace Tamarin.UserACTests
 

@@ -1,8 +1,8 @@
 import TamarinRuntime
-import Tamarin.ConstructorRowOverlaps
-import Tamarin.ConstructorPresentation
-import Tamarin.SubtermDecrease
-import Tamarin.SubtermVariants
+import Tamarin.Rewrite.Tables.ConstructorRowOverlaps
+import Tamarin.Rewrite.Tables.ConstructorPresentation
+import Tamarin.Rewrite.Tables.SubtermDecrease
+import Tamarin.Variants.SubtermVariants
 
 namespace Tamarin.CheckedCommandPacketTests
 

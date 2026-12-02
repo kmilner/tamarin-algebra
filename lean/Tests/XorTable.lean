@@ -1,4 +1,4 @@
-import Tamarin.XorTableWire
+import Tamarin.Wire.XorTableWire
 
 namespace Tamarin.XorTableTests
 

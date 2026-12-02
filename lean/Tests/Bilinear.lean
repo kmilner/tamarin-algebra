@@ -1,4 +1,4 @@
-import Tamarin.BilinearPowerSpine
+import Tamarin.Theory.Bilinear.BilinearPowerSpine
 
 /-! Reify the three equations from Rust's `bp_rules()` independently of the
 Lean BP schema. The point nesting rule uses the reverse variable order, the

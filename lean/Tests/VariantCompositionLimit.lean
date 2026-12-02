@@ -1,4 +1,4 @@
-import Tamarin.OperatorVariantBounds
+import Tamarin.Variants.OperatorVariantBounds
 
 /-! f(s(X)) -> g(X) and g(X) -> f(X) each have bounded variants in
 isolation. Together they consume arbitrarily long prefixes in an input

@@ -1,5 +1,5 @@
-import Tamarin.ACTwoRowFeasibility
-import TamarinRuntime.ACColumnSupport
+import Tamarin.AC.Feasibility.ACTwoRowFeasibility
+import TamarinRuntime.AC.Feasibility.ACColumnSupport
 
 open Tamarin Tamarin.ACBasis Tamarin.ACFeasibility TwoRow
 

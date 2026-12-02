@@ -1,5 +1,5 @@
 import TamarinProposers
-import Tamarin.Reflexive
+import Tamarin.Core.Reflexive
 
 namespace Tamarin.Pairing.Tests
 open Tamarin.Pairing

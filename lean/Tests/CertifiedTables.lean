@@ -1,11 +1,11 @@
-import Tamarin.CertifiedTable
-import Tamarin.CertifiedTableWire
-import Tamarin.DHConstructorWireData
-import Tamarin.DHWireData
-import Tamarin.XorConstructorWireData
-import Tamarin.JointGroupWireData
-import Tamarin.BilinearWireData
-import Tamarin.TheoryWire
+import Tamarin.Rewrite.Tables.CertifiedTable
+import Tamarin.Wire.CertifiedTableWire
+import Tamarin.Wire.Fixtures.DHConstructorWireData
+import Tamarin.Wire.Fixtures.DHWireData
+import Tamarin.Wire.Fixtures.XorConstructorWireData
+import Tamarin.Wire.Fixtures.JointGroupWireData
+import Tamarin.Wire.Fixtures.BilinearWireData
+import Tamarin.Wire.TheoryWire
 
 namespace Tamarin.CertifiedTableTests
 set_option maxRecDepth 8192

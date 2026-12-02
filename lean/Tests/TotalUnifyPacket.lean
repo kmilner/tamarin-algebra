@@ -1,5 +1,5 @@
 import TamarinRuntime
-import Tamarin.TotalUnifyPacket
+import Tamarin.Wire.TotalUnifyPacket
 
 namespace Tamarin.TotalUnifyWireTests
 
