@@ -1,6 +1,6 @@
-import Tamarin.AC.System.ACReferenceBranch
+import TamarinAlgebra.AC.System.ACReferenceBranch
 
-namespace Tamarin.ACReferenceTests
+namespace TamarinAlgebra.ACReferenceTests
 open ACSystem
 
 private abbrev sig : Signature where
@@ -57,4 +57,4 @@ private def children :=
         match e.lhs with | .var w => w.id > 40 | _ => false
   | _ => false
 
-end Tamarin.ACReferenceTests
+end TamarinAlgebra.ACReferenceTests

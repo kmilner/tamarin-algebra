@@ -1,8 +1,8 @@
-import Tamarin.Theory.DH.DHSignedVariantFamily
+import TamarinAlgebra.Theory.DH.DHSignedVariantFamily
 
 /-! A DH table with a deliberately nonconfluent unrelated operator. Repeated
 opaque factors compare modulo B, even when their children have opposite orders. -/
-namespace Tamarin.DHProductUniquenessTests
+namespace TamarinAlgebra.DHProductUniquenessTests
 open Rewriting Rewriting.DHPeer Rewriting.ConstructorVariants
 
 private inductive F where | pow | inv | one | neutral | ambiguous
@@ -257,4 +257,4 @@ private def kind : Term' → Nat
 #guard (((SignedMatrix.referenceFamily (n := 2) s [(.inv (.input 0),1)]).map
   (fun r => 10 * kind (r 0) + kind (r 1))).mergeSort) == [0,12,21,33]
 
-end Tamarin.DHProductUniquenessTests
+end TamarinAlgebra.DHProductUniquenessTests

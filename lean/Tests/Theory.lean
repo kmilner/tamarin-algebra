@@ -1,9 +1,9 @@
-import TamarinRuntime
-import Tamarin.Wire.Fixtures.BilinearWireData
+import TamarinAlgebra.Runtime
+import TamarinAlgebra.Wire.Fixtures.BilinearWireData
 
 /-! The `tamarin_theory_*` exports against the existing exports on the same
 packets written out by hand. -/
-namespace Tamarin.TheoryTests
+namespace TamarinAlgebra.TheoryTests
 open Theory
 
 private def quiet : Unit → Bool := fun _ => false
@@ -155,4 +155,4 @@ private def bilinearTable : Table :=
 #guard Executable.theoryCertify 31 #[] 0 #[] #[] 0
 #guard !Executable.theoryCertify 6 #[] 0 #[] #[] 0
 
-end Tamarin.TheoryTests
+end TamarinAlgebra.TheoryTests

@@ -1,7 +1,7 @@
-import Tamarin.AC.Feasibility.ACFeasibility
-import TamarinRuntime
+import TamarinAlgebra.AC.Feasibility.ACFeasibility
+import TamarinAlgebra.Runtime
 
-open Tamarin Tamarin.ACBasis Tamarin.ACFeasibility
+open TamarinAlgebra TamarinAlgebra.ACBasis TamarinAlgebra.ACFeasibility
 
 private def row {n} (weights : Vector Int n) : Row n :=
   Row.ofWeights (fun i => weights[i].toNat) (fun i => (-weights[i]).toNat)

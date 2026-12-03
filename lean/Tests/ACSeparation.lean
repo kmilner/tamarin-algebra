@@ -1,6 +1,6 @@
-import Tamarin.AC.Feasibility.ACSeparation
+import TamarinAlgebra.AC.Feasibility.ACSeparation
 
-open Tamarin Tamarin.ACBasis Tamarin.ACFeasibility
+open TamarinAlgebra TamarinAlgebra.ACBasis TamarinAlgebra.ACFeasibility
 
 private def signed {n} (v : Vector Int n) : Row n :=
   Row.ofWeights (fun i => v[i].toNat) (fun i => (-v[i]).toNat)

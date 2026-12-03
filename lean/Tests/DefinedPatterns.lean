@@ -1,7 +1,7 @@
-import Tamarin.Rewrite.Tables.DefinedPatterns
-import Tamarin.Wire.TableWire
+import TamarinAlgebra.Rewrite.Tables.DefinedPatterns
+import TamarinAlgebra.Wire.TableWire
 
-namespace Tamarin.DefinedPatternsTests
+namespace TamarinAlgebra.DefinedPatternsTests
 set_option maxRecDepth 8192
 
 -- inspect(check(x)) -> x; check(a) -> b; inspect(b) -> a.
@@ -29,4 +29,4 @@ private def commNodes := (nodes.set! 1 #[3,1,0,0]).set! 5 #[3,1,3,3]
 #guard uniqueOuter #[2,0, 5,4, 6,3] 4 commDecls commNodes
 #guard !uniqueOuter #[2,0, 5,4, 6,7] 4 commDecls commNodes
 
-end Tamarin.DefinedPatternsTests
+end TamarinAlgebra.DefinedPatternsTests

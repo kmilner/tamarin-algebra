@@ -1,7 +1,7 @@
-import Tamarin.AC.Feasibility.ACTwoRowFeasibility
-import TamarinRuntime.AC.Feasibility.ACColumnSupport
+import TamarinAlgebra.AC.Feasibility.ACTwoRowFeasibility
+import TamarinAlgebra.Runtime.AC.Feasibility.ACColumnSupport
 
-open Tamarin Tamarin.ACBasis Tamarin.ACFeasibility TwoRow
+open TamarinAlgebra TamarinAlgebra.ACBasis TamarinAlgebra.ACFeasibility TwoRow
 
 private def signedRow {n} (weights : Vector Int n) : Row n :=
   Row.ofWeights (fun i => (weights[i]).toNat) (fun i => (-weights[i]).toNat)

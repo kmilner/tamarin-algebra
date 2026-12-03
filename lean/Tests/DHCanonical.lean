@@ -1,8 +1,8 @@
-import Tamarin.Theory.DH.DHChurchRosser
-import Tamarin.Theory.DH.DHChurchRosserProduct
-import Tamarin.Rewrite.Tables.CheckedReduction
+import TamarinAlgebra.Theory.DH.DHChurchRosser
+import TamarinAlgebra.Theory.DH.DHChurchRosserProduct
+import TamarinAlgebra.Rewrite.Tables.CheckedReduction
 
-namespace Tamarin.Rewriting.DHPeer.CanonicalTests
+namespace TamarinAlgebra.Rewriting.DHPeer.CanonicalTests
 open Builtin
 
 example : WellFounded (fun b a => StepModulo (ruleRoot rules) a b) := exactTable.terminating
@@ -33,4 +33,4 @@ private def normalizes (t expected : Term sig) := match
 #guard normalizes (mul node (mul x (inv x))) (mul node one)
 #guard normalizes (pow node one) (pow node one)
 
-end Tamarin.Rewriting.DHPeer.CanonicalTests
+end TamarinAlgebra.Rewriting.DHPeer.CanonicalTests

@@ -1,10 +1,10 @@
-import TamarinRuntime
-import Tamarin.Rewrite.Tables.ConstructorRowOverlaps
-import Tamarin.Rewrite.Tables.ConstructorPresentation
-import Tamarin.Rewrite.Tables.SubtermDecrease
-import Tamarin.Variants.SubtermVariants
+import TamarinAlgebra.Runtime
+import TamarinAlgebra.Rewrite.Tables.ConstructorRowOverlaps
+import TamarinAlgebra.Rewrite.Tables.ConstructorPresentation
+import TamarinAlgebra.Rewrite.Tables.SubtermDecrease
+import TamarinAlgebra.Variants.SubtermVariants
 
-namespace Tamarin.CheckedCommandPacketTests
+namespace TamarinAlgebra.CheckedCommandPacketTests
 
 -- The two nullary constructors can be distinct terminal values for f(x).
 private def ds : Array UInt64 := #[2,0,1,2,2, 2,1,0,2, 2,2,0,2]
@@ -21,9 +21,9 @@ private abbrev reduce := GeneralReductionWire.run
 #guard reduce ds ns #[2] 2 4 == #[#[0]]
 #guard reduce ds ns #[2,3,3,2] 2 10 == #[#[3]]
 
-end Tamarin.CheckedCommandPacketTests
+end TamarinAlgebra.CheckedCommandPacketTests
 
-namespace Tamarin.DestructorPacketTests
+namespace TamarinAlgebra.DestructorPacketTests
 -- pair/2, fst/1 and snd/1, all Msg-sorted. x and y are distinct rule variables.
 private def ds : Array UInt64 := #[2,0,2,2,2,2, 2,1,1,2,2, 2,2,1,2,2]
 private def ns : Array (Array UInt64) := #[#[0,0,2],#[0,1,2],#[2,0,0,1],#[2,1,2],#[2,2,2],#[0,2,2],#[2,1,5]]
@@ -111,20 +111,20 @@ private abbrev sessionCheck := Executable.sessionVariantCheck fun _ => false
 -- A variant image may be a name the table never mentions.
 #guard sessionCheck ds table rules (queryRows ++ #[#[1,77,0],#[2,0,7,7]]) #[6,5]
   #[#[5,5],#[5,2],#[5,8]] 16 0 == #[#[1]]
-end Tamarin.DestructorPacketTests
+end TamarinAlgebra.DestructorPacketTests
 
 -- [leaf 0, []] and [leaf 1, []] lower to one ordinary coordinate.
 -- Moving the inner empty wrapper changes the shape, even at the same outer width.
 private def spineNodes : Array (Array UInt64) :=
   #[#[],#[0],#[1],#[0,0],#[1,3],#[2,3],#[0,5]]
-#guard Tamarin.Executable.unpackConjunction spineNodes 2 4 5 == #[#[1],#[0,1]]
-#guard Tamarin.Executable.unpackConjunction spineNodes 2 4 3 == #[#[2]]
-#guard Tamarin.Executable.unpackConjunction spineNodes 2 4 6 == #[#[2]]
-#guard Tamarin.Executable.unpackConjunction spineNodes 2 0 0 == #[#[1]]
-#guard Tamarin.Executable.unpackConjunction (spineNodes.push #[2,1]) 2 4 5 == #[#[0]]
-#guard Tamarin.Executable.unpackConjunction spineNodes 1 4 5 == #[#[0]]
+#guard TamarinAlgebra.Executable.unpackConjunction spineNodes 2 4 5 == #[#[1],#[0,1]]
+#guard TamarinAlgebra.Executable.unpackConjunction spineNodes 2 4 3 == #[#[2]]
+#guard TamarinAlgebra.Executable.unpackConjunction spineNodes 2 4 6 == #[#[2]]
+#guard TamarinAlgebra.Executable.unpackConjunction spineNodes 2 0 0 == #[#[1]]
+#guard TamarinAlgebra.Executable.unpackConjunction (spineNodes.push #[2,1]) 2 4 5 == #[#[0]]
+#guard TamarinAlgebra.Executable.unpackConjunction spineNodes 1 4 5 == #[#[0]]
 
-namespace Tamarin.SubtermPacketTests
+namespace TamarinAlgebra.SubtermPacketTests
 
 -- bag is AC, and peel, check, pair, fst and snd are free. The ground RHS of
 -- check(x,x) performs a projection from a different rule bucket.
@@ -234,4 +234,4 @@ private def wideNodes := Id.run do
 #guard checkedGround #[28,3,5,3] 0 wideNodes
 #guard !checkedGround #[28,3,5,2] 2 wideNodes
 
-end Tamarin.SubtermPacketTests
+end TamarinAlgebra.SubtermPacketTests

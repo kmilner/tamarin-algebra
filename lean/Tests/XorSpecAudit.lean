@@ -1,7 +1,7 @@
-import TamarinProposers
-import Tamarin.Theory.Xor.XorFlatNormal
+import TamarinAlgebra.Proposers
+import TamarinAlgebra.Theory.Xor.XorFlatNormal
 
-namespace Tamarin.XorSpecAudit
+namespace TamarinAlgebra.XorSpecAudit
 open Rewriting
 open Pairing (signature PTerm PSubst)
 
@@ -306,4 +306,4 @@ example :
   intro normal
   cases (normal_reduces_equiv red normal).head_eq
 
-end Tamarin.XorSpecAudit
+end TamarinAlgebra.XorSpecAudit

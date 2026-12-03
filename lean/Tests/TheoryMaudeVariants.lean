@@ -1,15 +1,15 @@
-import TamarinRuntime
+import TamarinAlgebra.Runtime
 
-namespace Tamarin.TheoryMaudeVariantsTests
+namespace TamarinAlgebra.TheoryMaudeVariantsTests
 
 /-! Replies of the contract export `tamarin_theory_maude_variants`
-(`Executable.theoryMaudeVariants`, `Tamarin.TheoryMaudeVariants`), called as
+(`Executable.theoryMaudeVariants`, `TamarinAlgebra.TheoryMaudeVariants`), called as
 the C bridge calls it, with a `poll` that never says stop. The family is
 written as the family of a call of `tamarin_theory_variant_check`: `#[1, n]`,
 `n` rows that extend the call's further rows, then one row of (variable row,
 image row) pairs per variant; a variant's variable `k` has the identifier
 `2^63 + k`. `lake env lean` does not rebuild imports, so run
-`lake build TamarinRuntime` after changing the search. -/
+`lake build TamarinAlgebra.Runtime` after changing the search. -/
 
 private abbrev kernel := Executable.theoryMaudeVariants fun _ => false
 
@@ -267,4 +267,4 @@ arguments that are no signature (foreign), and a caller that says stop. -/
 #guard Executable.theoryMaudeVariants (fun _ => true) 2 xorFree 0 xorNodes xorRules (xorNodes.extract 0 4) #[0, 3]
   xorRanks fuel xorNodes xorSides == #[#[4]]
 
-end Tamarin.TheoryMaudeVariantsTests
+end TamarinAlgebra.TheoryMaudeVariantsTests

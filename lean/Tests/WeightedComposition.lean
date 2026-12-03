@@ -1,6 +1,6 @@
-import Tamarin.AC.Basis.ACWeightedBudget
+import TamarinAlgebra.AC.Basis.ACWeightedBudget
 
-namespace Tamarin.ACBasis.WeightedComposition.Tests
+namespace TamarinAlgebra.ACBasis.WeightedComposition.Tests
 
 private def row4 (a b : Nat) : Row 4 := .ofWeights
   (fun i => if i.val % 2 = 0 then a else 0) (fun i => if i.val % 2 = 1 then b else 0)
@@ -39,4 +39,4 @@ private def forced (q : Nat) : Row 2 := .ofWeights
 #guard (candidate (forced (2^128))).isNone
 #guard (candidate (Row.ofWeights (fun i : Fin 3 => i.val) (fun i => if i.val = 0 then 1 else 0))).isNone
 
-end Tamarin.ACBasis.WeightedComposition.Tests
+end TamarinAlgebra.ACBasis.WeightedComposition.Tests

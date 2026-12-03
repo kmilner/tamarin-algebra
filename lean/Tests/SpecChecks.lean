@@ -1,5 +1,5 @@
-import Tamarin.Core.Unification
-import Tamarin.Core.Models
+import TamarinAlgebra.Core.Unification
+import TamarinAlgebra.Core.Models
 
 /-!
 # Checks of the specification
@@ -8,7 +8,7 @@ These are kernel-checked theorems about the contract, not solver tests or
 claims that an AC algorithm has been verified. Negative examples use models
 independently of the inductive presentation of B.
 -/
-namespace Tamarin.SpecChecks
+namespace TamarinAlgebra.SpecChecks
 
 variable {sig : Signature}
 
@@ -142,4 +142,4 @@ theorem narrowing_solves :
   simp only [ite_true, ite_eq_right hne]
   exact .refl _
 
-end Tamarin.SpecChecks
+end TamarinAlgebra.SpecChecks

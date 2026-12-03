@@ -1,9 +1,9 @@
-import Tamarin.Variants.OperatorVariantBounds
+import TamarinAlgebra.Variants.OperatorVariantBounds
 
 /-! f(s(X)) -> g(X) and g(X) -> f(X) each have bounded variants in
 isolation. Together they consume arbitrarily long prefixes in an input
 to f. No finite covering family can represent all the normalized values. -/
-namespace Tamarin.VariantCompositionLimit
+namespace TamarinAlgebra.VariantCompositionLimit
 open Rewriting MaudeOperations ShortVariantPaths FiniteOccurs
 
 private inductive Op | f | g | s deriving DecidableEq
@@ -128,4 +128,4 @@ example : ¬ FiniteVariantProperty (ruleRoot rules) := by
   simp only [size_app,size] at lower
   omega
 
-end Tamarin.VariantCompositionLimit
+end TamarinAlgebra.VariantCompositionLimit

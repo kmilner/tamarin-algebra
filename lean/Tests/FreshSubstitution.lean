@@ -1,6 +1,6 @@
-import Tamarin.Core.FreshSubstitution
+import TamarinAlgebra.Core.FreshSubstitution
 
-namespace Tamarin.FreshSubstitutionChecks
+namespace TamarinAlgebra.FreshSubstitutionChecks
 
 private def msg : Variable := ⟨1, .msg⟩
 private def pub : Variable := ⟨1, .pub⟩
@@ -52,4 +52,4 @@ example {sig : Signature} (p : Problem sig) (avoid : List Variable)
       (FreshAnswer.freshen p avoid σ).apply t :=
   FreshAnswer.freshen_idempotent p avoid σ t
 
-end Tamarin.FreshSubstitutionChecks
+end TamarinAlgebra.FreshSubstitutionChecks

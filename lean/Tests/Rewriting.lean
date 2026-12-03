@@ -1,7 +1,7 @@
-import TamarinProposers
+import TamarinAlgebra.Proposers
 
-namespace Tamarin.Rewriting.Tests
-open Tamarin.Pairing
+namespace TamarinAlgebra.Rewriting.Tests
+open TamarinAlgebra.Pairing
 
 def a : PTerm := .atom (0, .pub)
 def b : PTerm := .atom (1, .pub)
@@ -77,4 +77,4 @@ example (x l r : Variable) (hx : x.sort = .msg) (hl : l.sort = .msg) (hr : r.sor
   obtain rfl := List.mem_singleton.mp ha
   exact nomatch values.1.head_eq
 
-end Tamarin.Rewriting.Tests
+end TamarinAlgebra.Rewriting.Tests

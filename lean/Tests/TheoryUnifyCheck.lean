@@ -1,6 +1,6 @@
-import TamarinRuntime
+import TamarinAlgebra.Runtime
 
-namespace Tamarin.TheoryUnifyCheckTests
+namespace TamarinAlgebra.TheoryUnifyCheckTests
 
 /-! The check of a proposed family of unifiers. A family is written as the rows
 of a reply of `tamarin_theory_maude_unify` after its status row: for each
@@ -110,4 +110,4 @@ family is complete, and a proposed member is no unifier. -/
 #guard check 2 free 0 #[#[1,0,0], #[1,1,0]] #[0,1] #[] #[] == #[#[1]]
 #guard check 2 free 0 #[#[1,0,0], #[1,1,0]] #[0,1] #[#[]] #[] == #[#[2, 3, 0]]
 
-end Tamarin.TheoryUnifyCheckTests
+end TamarinAlgebra.TheoryUnifyCheckTests

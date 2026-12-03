@@ -1,21 +1,25 @@
-name = "tamarin-spec"
+name = "tamarin-algebra"
 version = "0.1.0"
-defaultTargets = ["TamarinRuntime"]
+defaultTargets = ["TamarinAlgebra.Runtime"]
 
 [leanOptions]
 autoImplicit = false
 warningAsError = true
 
+# Every module is under TamarinAlgebra, so the root of this library is a prefix
+# of the roots of the three below. Lake gives a module to the last library
+# declared here that can build it: each library below owns its own modules and
+# this one owns the rest. Keep it first.
 [[lean_lib]]
-name = "Tamarin"
+name = "TamarinAlgebra"
 
 [[lean_lib]]
-name = "TamarinRuntime"
-roots = ["TamarinRuntime", "TamarinWire"]
+name = "TamarinAlgebra.Runtime"
+roots = ["TamarinAlgebra.Runtime", "TamarinAlgebra.Runtime.Wire.Whole"]
 
 [[lean_lib]]
-name = "TamarinCI"
+name = "TamarinAlgebra.CI"
 
 # Theorems outside the contract: proposer exports and library facts. Not pinned.
 [[lean_lib]]
-name = "TamarinProposers"
+name = "TamarinAlgebra.Proposers"

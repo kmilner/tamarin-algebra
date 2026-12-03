@@ -1,7 +1,7 @@
 import Std.Data.HashMap.Lemmas
-import TamarinRuntime
+import TamarinAlgebra.Runtime
 
-namespace Tamarin.FactoredUnificationTests
+namespace TamarinAlgebra.FactoredUnificationTests
 open FactoredUnification
 
 private def x : Variable := ⟨0, .msg⟩
@@ -67,4 +67,4 @@ example : Factoring (original (sig := sig)) residual factor ∧
       agrees z ⟨⟨.var z, .var z⟩, List.mem_cons_of_mem _ (List.mem_singleton_self _), Or.inl rfl⟩
     exact (by decide : y ≠ z) (((hy.trans hz.symm).occurs_iff y).mp rfl)
 
-end Tamarin.FactoredUnificationTests
+end TamarinAlgebra.FactoredUnificationTests

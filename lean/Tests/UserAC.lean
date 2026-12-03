@@ -1,6 +1,6 @@
-import Tamarin.Wire.CertifiedTableWire
+import TamarinAlgebra.Wire.CertifiedTableWire
 
-namespace Tamarin.UserACTests
+namespace TamarinAlgebra.UserACTests
 
 -- Two unrelated declared AC heads, op and plus, and two message constants.
 -- The IDs and declaration order have no relation to Tamarin's builtin groups.
@@ -36,4 +36,4 @@ private def reduce (rules : Array UInt64) (start finish : UInt64) : Bool := Id.r
 -- A single reduction may use both user-declared AC inventories.
 #guard reduce #[2,0, 5,0] 12 0
 
-end Tamarin.UserACTests
+end TamarinAlgebra.UserACTests

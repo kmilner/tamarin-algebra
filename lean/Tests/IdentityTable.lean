@@ -1,7 +1,7 @@
-import TamarinProposers
+import TamarinAlgebra.Proposers
 
-namespace Tamarin.IdentityTable.Tests
-open Tamarin.IdentityTable
+namespace TamarinAlgebra.IdentityTable.Tests
+open TamarinAlgebra.IdentityTable
 
 def empty : IdentityTable VariableKey := ⟨[], by simp⟩
 def x : VariableKey := ⟨[120], .msg, UInt64.ofNat (UInt64.size - 1)⟩
@@ -19,4 +19,4 @@ example : table.decode 1 = some y := by decide
 example : table.encode z = none := by decide
 example : (table.intern z).1.decode 0 = table.decode 0 := intern_preserves table z 0 (by decide)
 example : (table.intern z).1.decode (table.intern z).2 = some z := intern_decode table z
-end Tamarin.IdentityTable.Tests
+end TamarinAlgebra.IdentityTable.Tests

@@ -1,9 +1,9 @@
-import TamarinRuntime
-import Tamarin.Unify.Answers.UnifierNames
+import TamarinAlgebra.Runtime
+import TamarinAlgebra.Unify.Answers.UnifierNames
 
 /-! The tables of the naming export and the reading of a reply of the unifier
 through them, on packets. -/
-namespace Tamarin.UnifierNamesTests
+namespace TamarinAlgebra.UnifierNamesTests
 
 private abbrev unify := Executable.totalUnify fun _ => false
 private abbrev name := Executable.nameUnifiers
@@ -155,4 +155,4 @@ private def loneRange : Array (Array UInt64) := #[#[1,2,2,2]]
 #guard name #[1,1,2,7] loneHeads loneRange
   (propose #[1,1,2,7] loneHeads #[0,0,0,0] loneRange #[none',0,1] #[2,1]) true false == #[#[0]]
 
-end Tamarin.UnifierNamesTests
+end TamarinAlgebra.UnifierNamesTests

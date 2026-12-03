@@ -1,9 +1,9 @@
-import Tamarin.Theory.Bilinear.BilinearPowerSpine
+import TamarinAlgebra.Theory.Bilinear.BilinearPowerSpine
 
 /-! Reify the three equations from Rust's `bp_rules()` independently of the
 Lean BP schema. The point nesting rule uses the reverse variable order, the
 map uses its declared positional order, and both share all thirteen DH rules. -/
-namespace Tamarin.BilinearTests
+namespace TamarinAlgebra.BilinearTests
 open Rewriting Rewriting.ConstructorVariants Rewriting.DHPeer
 
 private inductive F where | pow | inv | one | neutral | point deriving DecidableEq
@@ -235,4 +235,4 @@ example : ¬ Nonempty (Rewriting.Bilinear.Inventory s op (erases :: rules)) := b
   have kids : x 2 = op.point (.var (bad.keys .extract 1)) (.var (bad.keys .extract 2)) := (Term.comm.inj left).2.2
   cases kids
 
-end Tamarin.BilinearTests
+end TamarinAlgebra.BilinearTests

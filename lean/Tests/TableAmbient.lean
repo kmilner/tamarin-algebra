@@ -1,7 +1,7 @@
-import Tamarin.Rewrite.Tables.TableAmbient
-import Tamarin.Variants.Check.CheckedVariants
+import TamarinAlgebra.Rewrite.Tables.TableAmbient
+import TamarinAlgebra.Variants.Check.CheckedVariants
 
-namespace Tamarin.TableAmbient.Tests
+namespace TamarinAlgebra.TableAmbient.Tests
 open Rewriting
 
 private def d : TotalUnifyWire.Dictionary := ⟨[],[]⟩
@@ -27,4 +27,4 @@ private def capture : Substitution (sig d) := Substitution.binding x unseen (.at
         | [t] => ReferenceMatching.equal (capture.apply t) unseen
         | _ => false
 
-end Tamarin.TableAmbient.Tests
+end TamarinAlgebra.TableAmbient.Tests

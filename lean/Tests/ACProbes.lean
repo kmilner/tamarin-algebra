@@ -1,9 +1,9 @@
-import Tamarin.AC.Feasibility.ACRationalProjection
-import Tamarin.AC.Feasibility.ACReducedFeasibility
-import Tamarin.AC.Feasibility.ACColumnSupport
-import TamarinRuntime
+import TamarinAlgebra.AC.Feasibility.ACRationalProjection
+import TamarinAlgebra.AC.Feasibility.ACReducedFeasibility
+import TamarinAlgebra.AC.Feasibility.ACColumnSupport
+import TamarinAlgebra.Runtime
 
-namespace Tamarin.GraphUnificationTests
+namespace TamarinAlgebra.GraphUnificationTests
 open Executable
 
 private def groupRow (k : Fin 37 → Nat) (l : Fin 37 → Nat) : ACBasis.Row 37 := .ofWeights k l
@@ -50,4 +50,4 @@ private def parity := partition (fun i => i.val % 2 == 0)
 #guard (ACBasis.RationalProjection.basis [ACBasis.Row.ofWeights
   (fun i : Fin 2 => if i.val = 0 then 2^128 else 0) (fun i => i.val)]).isNone
 
-end Tamarin.GraphUnificationTests
+end TamarinAlgebra.GraphUnificationTests

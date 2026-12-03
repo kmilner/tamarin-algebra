@@ -1,13 +1,13 @@
-import Tamarin.Rewrite.Tables.CertifiedTable
-import Tamarin.Wire.CertifiedTableWire
-import Tamarin.Wire.Fixtures.DHConstructorWireData
-import Tamarin.Wire.Fixtures.DHWireData
-import Tamarin.Wire.Fixtures.XorConstructorWireData
-import Tamarin.Wire.Fixtures.JointGroupWireData
-import Tamarin.Wire.Fixtures.BilinearWireData
-import Tamarin.Wire.TheoryWire
+import TamarinAlgebra.Rewrite.Tables.CertifiedTable
+import TamarinAlgebra.Wire.CertifiedTableWire
+import TamarinAlgebra.Wire.Fixtures.DHConstructorWireData
+import TamarinAlgebra.Wire.Fixtures.DHWireData
+import TamarinAlgebra.Wire.Fixtures.XorConstructorWireData
+import TamarinAlgebra.Wire.Fixtures.JointGroupWireData
+import TamarinAlgebra.Wire.Fixtures.BilinearWireData
+import TamarinAlgebra.Wire.TheoryWire
 
-namespace Tamarin.CertifiedTableTests
+namespace TamarinAlgebra.CertifiedTableTests
 set_option maxRecDepth 8192
 set_option maxHeartbeats 16000000
 
@@ -157,4 +157,4 @@ private def unionUD (fuel : UInt64) :=
   CertifiedTableWire.run p.ds p.ns p.es fuel
 #guard ([4,64,1024] : List UInt64).all fun fuel => !unionUD fuel
 
-end Tamarin.CertifiedTableTests
+end TamarinAlgebra.CertifiedTableTests

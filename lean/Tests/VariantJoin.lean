@@ -1,13 +1,13 @@
-import Tamarin.Variants.Join.VariantJoinLeaf
-import Tamarin.Variants.Join.VariantJoinPacked
-import Tamarin.Variants.Join.VariantJoinAmbient
-import Tamarin.Core.Reflexive
-import Tamarin.Core.VariableElimination
-import Tamarin.Rewrite.RootNormalForms
+import TamarinAlgebra.Variants.Join.VariantJoinLeaf
+import TamarinAlgebra.Variants.Join.VariantJoinPacked
+import TamarinAlgebra.Variants.Join.VariantJoinAmbient
+import TamarinAlgebra.Core.Reflexive
+import TamarinAlgebra.Core.VariableElimination
+import TamarinAlgebra.Rewrite.RootNormalForms
 
 /-! A real rewrite at a unary free head distinguishes equality of input
 images from irreducibility of specialized output terms. -/
-namespace Tamarin.VariantJoinTests
+namespace TamarinAlgebra.VariantJoinTests
 open Rewriting Rewriting.VariantJoin Rewriting.ConstructorVariants
 private abbrev sig : Signature where
   FreeSym := Unit
@@ -334,4 +334,4 @@ example (ρ : Substitution sig) (hn : Normalized R ρ) (out : Unit → T) :
     · exact h rfl
     · rcases used with ⟨_,occ⟩|⟨_,occ⟩ <;> cases occ
 
-end Tamarin.VariantJoinTests
+end TamarinAlgebra.VariantJoinTests

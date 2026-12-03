@@ -1,7 +1,7 @@
-import TamarinRuntime
-import Tamarin.Wire.TotalUnifyPacket
+import TamarinAlgebra.Runtime
+import TamarinAlgebra.Wire.TotalUnifyPacket
 
-namespace Tamarin.TotalUnifyWireTests
+namespace TamarinAlgebra.TotalUnifyWireTests
 
 private abbrev kernel := Executable.totalUnify fun _ => false
 private def decls : Array UInt64 := #[4,7,2,2,2,2,2,8,1,2,2]
@@ -66,4 +66,4 @@ private def heavy : Array (Array UInt64) :=
 #guard existsKernel ac heavy #[3,4,0,1] == 1
 #guard existsKernel ac heavy #[3,4,5,4] == 2
 
-end Tamarin.TotalUnifyWireTests
+end TamarinAlgebra.TotalUnifyWireTests

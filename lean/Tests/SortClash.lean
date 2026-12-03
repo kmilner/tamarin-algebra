@@ -1,6 +1,6 @@
-import TamarinProposers
+import TamarinAlgebra.Proposers
 
-namespace Tamarin.SortClashTests
+namespace TamarinAlgebra.SortClashTests
 
 private abbrev sig : Signature := { Pairing.signature with acSort := fun _ => .nat }
 private def one : Term sig := .atom (1, .nat)
@@ -53,6 +53,6 @@ def stress : IO Unit := do
         throw (IO.userError s!"incorrect sort clash for {a} and {b}")
   IO.println s!"{samples.length * samples.length} pairs of nonempty sort profiles"
 
-end Tamarin.SortClashTests
+end TamarinAlgebra.SortClashTests
 
-def main := Tamarin.SortClashTests.stress
+def main := TamarinAlgebra.SortClashTests.stress

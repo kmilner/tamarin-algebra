@@ -1,7 +1,7 @@
-import TamarinProposers
+import TamarinAlgebra.Proposers
 
-namespace Tamarin.Matching.Tests
-open Tamarin.Pairing
+namespace TamarinAlgebra.Matching.Tests
+open TamarinAlgebra.Pairing
 
 abbrev x : Variable := ⟨0, .msg⟩
 abbrev y : Variable := ⟨1, .msg⟩
@@ -58,4 +58,4 @@ example {sig : Signature} (f : sig.FreeSym) (a b : Fin (sig.arity f) → Term si
     Complete (⟨.free f a, .free f b⟩ :: rest) bindable answers :=
   (free_complete_iff f a b rest bindable answers).mpr h
 
-end Tamarin.Matching.Tests
+end TamarinAlgebra.Matching.Tests

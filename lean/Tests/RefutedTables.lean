@@ -1,10 +1,10 @@
-import TamarinRuntime
+import TamarinAlgebra.Runtime
 
 /-! `tamarin_theory_refute` on tables written out by hand. A `true` reply
 proves that the table is not a canonical presentation (`theoryRefute_sound`);
 these check that the search finds the overlaps it is meant to find and stays
 quiet on convergent tables, which it can never refute. -/
-namespace Tamarin.RefutedTableTests
+namespace TamarinAlgebra.RefutedTableTests
 
 private def work : UInt64 := 10000
 
@@ -59,4 +59,4 @@ private def mergeRows : Array (Array UInt64) := #[#[2,16], #[4,16,0,0]]
 -- finds no second normal form.
 #guard !Executable.theoryRefute 0 #[1] 0 #[#[0,0,2], #[2,16,0]] #[1,1] work
 
-end Tamarin.RefutedTableTests
+end TamarinAlgebra.RefutedTableTests

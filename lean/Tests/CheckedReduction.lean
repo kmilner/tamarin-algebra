@@ -1,7 +1,7 @@
-import TamarinRuntime
-import Tamarin.Wire.CheckedReductionPacket
+import TamarinAlgebra.Runtime
+import TamarinAlgebra.Wire.CheckedReductionPacket
 
-namespace Tamarin.CheckedReduction.Tests
+namespace TamarinAlgebra.CheckedReduction.Tests
 private abbrev reduce := CheckedReductionWire.run
 -- One AC head, and three distinct nullary constructors a,b,c of sort Msg.
 private def ds : Array UInt64 := #[4,0,2,2,2,2, 2,1,0,2, 2,2,0,2, 2,3,0,2]
@@ -28,4 +28,4 @@ private def wideAnswer : Array (Array UInt64) := #[#[1],
 #guard reduce ds wide #[] 6 0 == wideAnswer
 -- For an uncertified AC table the preflight still prevents an eager powerset.
 #guard reduce ds wide #[4,2] 6 10 == #[#[2]]
-end Tamarin.CheckedReduction.Tests
+end TamarinAlgebra.CheckedReduction.Tests

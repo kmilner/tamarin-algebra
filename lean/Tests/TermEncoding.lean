@@ -1,7 +1,7 @@
-import Tamarin.Theory.SignatureTable
-import Tamarin.Core.ACRepresentation
+import TamarinAlgebra.Theory.SignatureTable
+import TamarinAlgebra.Core.ACRepresentation
 
-namespace Tamarin.TermEncodingChecks
+namespace TamarinAlgebra.TermEncodingChecks
 
 /-- A finite, inhabited codec with mixed arities and sorts. No assumed
 round-trip oracle is needed to construct the encoding witness. -/
@@ -80,4 +80,4 @@ example (a b c : Term sig) :
       ACRepresentation.flatten (⟨0, by decide⟩ : sig.ACSym) a ++ [.ac ⟨1, by decide⟩ b c] := by
   simp [ACRepresentation.flatten, sig]
 
-end Tamarin.TermEncodingChecks
+end TamarinAlgebra.TermEncodingChecks

@@ -1,15 +1,15 @@
-import Tamarin.Rewrite.Tables.ConstructorPresentation
-import Tamarin.Theory.DH.DHChurchRosser
-import Tamarin.Theory.DH.DHChurchRosserProduct
-import Tamarin.Wire.Fixtures.DHWireData
-import Tamarin.Wire.DHWireSymbols
-import Tamarin.Rewrite.Tables.SubtermDecrease
-import Tamarin.Rewrite.Tables.TablePresentation
-import Tamarin.Wire.TableWire
+import TamarinAlgebra.Rewrite.Tables.ConstructorPresentation
+import TamarinAlgebra.Theory.DH.DHChurchRosser
+import TamarinAlgebra.Theory.DH.DHChurchRosserProduct
+import TamarinAlgebra.Wire.Fixtures.DHWireData
+import TamarinAlgebra.Wire.DHWireSymbols
+import TamarinAlgebra.Rewrite.Tables.SubtermDecrease
+import TamarinAlgebra.Rewrite.Tables.TablePresentation
+import TamarinAlgebra.Wire.TableWire
 
 /-! Extend the captured DH packet with the equations from native_mixed_subterms.spthy
 and one extra ground definition. Node references 0, 1, 5 are x, y, and the DH unit. -/
-namespace Tamarin.MixedTerminationTests
+namespace TamarinAlgebra.MixedTerminationTests
 open Rewriting DHPeer SubtermDecrease
 set_option maxHeartbeats 64000000
 set_option maxRecDepth 8192
@@ -70,4 +70,4 @@ private def openDecrease (roots : Array UInt64) := Id.run do
 #guard openDecrease #[5,6, 4,5]
 #guard !openDecrease #[4,5, 5,6, 6,4]
 
-end Tamarin.MixedTerminationTests
+end TamarinAlgebra.MixedTerminationTests

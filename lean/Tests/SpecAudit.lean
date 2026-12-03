@@ -1,8 +1,8 @@
-import Tamarin.Core.VariableElimination
-import Tamarin.Core.Models
-import Tamarin.Core.FreshSubstitution
-import Tamarin.AC.System.FlatAC
-import Tamarin.Core.GroundTerms
+import TamarinAlgebra.Core.VariableElimination
+import TamarinAlgebra.Core.Models
+import TamarinAlgebra.Core.FreshSubstitution
+import TamarinAlgebra.AC.System.FlatAC
+import TamarinAlgebra.Core.GroundTerms
 
 /-!
 Adversarial checks of the boundary between mathematical unifiers and callers.
@@ -10,7 +10,7 @@ These are counterexamples to stronger interpretations of the current contracts,
 not counterexamples to their stated mathematical soundness/completeness.
 Run with `lake env lean Tests/SpecAudit.lean`.
 -/
-namespace Tamarin.SpecAudit
+namespace TamarinAlgebra.SpecAudit
 
 private abbrev sig : Signature where
   FreeSym := Empty
@@ -158,4 +158,4 @@ theorem ground_or_identity_misses_shared_offset (answers : List (Substitution tw
 
 end TwoSided
 
-end Tamarin.SpecAudit
+end TamarinAlgebra.SpecAudit
