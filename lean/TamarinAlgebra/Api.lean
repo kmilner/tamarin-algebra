@@ -423,6 +423,16 @@ def readMembers (T : Theory) (keys : List Variable) (extra : Array (Array UInt64
   | some ⟨_, _, _, members⟩ => some (members.map fun σ => keys.map fun v => (v, readback (σ.image v)))
   | none => none
 
+/-- The further rows and the family of a reply `#[1, n]`, `n` rows, family of
+`tamarin_theory_maude_variants`. -/
+def splitFamily (reply : Array (Array UInt64)) : Option (Array (Array UInt64) × Array (Array UInt64)) :=
+  match reply.toList with
+  | header :: rest =>
+    if header.size == 2 && header[0]! == 1 && decide (rest.length < UInt64.size) then
+      some ((rest.take header[1]!.toNat).toArray, (rest.drop header[1]!.toNat).toArray)
+    else none
+  | [] => none
+
 /-- The values of a variant: each term of the query under its substitution,
 reduced. -/
 def values (T : Theory) (ts : List Term) (fuel : Nat) (a : Subst) : Option Variant := do
@@ -445,19 +455,14 @@ def variants (T : Theory) (ts : List Term) (fuel : Nat) : Reply (List Variant) :
     let reply := Executable.theoryMaudeVariants never T.table.flags T.table.free T.table.ac T.table.nodes
       T.table.rules e.1 e.2
       #[] (clamp fuel) P.ns P.es
-    match reply.toList with
-    | header :: rest =>
-      if header.size == 2 && header[0]! == 1 && decide (rest.length < UInt64.size) then
-        let n := header[1]!.toNat
-        let more := (rest.take n).toArray
-        let family := (rest.drop n).toArray
-        match readMembers T (Term.varsArgs ts).eraseDups (e.1 ++ more) e.2 family with
-        | some members =>
-          match members.mapM (values T ts fuel) with
-          | some rows => .answer rows
-          | none => .gaveUp
+    match splitFamily reply with
+    | some (more, family) =>
+      match readMembers T (Term.varsArgs ts).eraseDups (e.1 ++ more) e.2 family with
+      | some members =>
+        match members.mapM (values T ts fuel) with
+        | some rows => .answer rows
         | none => .gaveUp
-      else .gaveUp
-    | [] => .gaveUp
+      | none => .gaveUp
+    | none => .gaveUp
 
 end TamarinAlgebra.Api
