@@ -84,7 +84,7 @@ target/release/tamarin-rs --algebra-backend=proved-only --prove crates/tamarin-p
 Both native backends support batch, interactive and variants modes; the installation self-test
 rejects them. Unsupported queries and native failures produce errors. A native failure is shared
 across session handles. Batch checks the session before publishing output. Library callers that
-recover from algebra errors must likewise call `MaudeHandle::check_backend_status` before using
+recover from algebra errors must likewise call `AlgebraSession::check_backend_status` before using
 their results. The native backends refuse to start while `TAM_RS_VERIFY_REDUCE_NF` (an oracle that
 compares a normal-form shortcut with Maude's reply) is set.
 [Backend selection](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/algebra_backend.rs) ·
@@ -106,7 +106,7 @@ The acceptance target is `MaudeOperations.Reference sig rules` for the module Ta
 The upstream Haskell and Rust adapters issue the same four algebra commands. Installation probes
 and module initialization are separate. Rules and enabled builtins determine the active theory,
 including DH, bilinear pairing, multiset, natural numbers, XOR and user-declared free or AC symbols.
-[Whole-module contract](Tamarin/Maude/MaudeOperations.lean) · [Reference assembly](Tamarin/Variants/Narrowing/FoldingNarrowing.lean#L161) · [Upstream command builders](https://github.com/tamarin-prover/tamarin-prover/blob/573a43953195d83e62fdbe32fc98253031bca60f/lib/term/src/Term/Maude/Process.hs#L194) · [Rust adapter](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_proc.rs) · [Module printer](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_print.rs) · [Active equations](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_sig.rs) · [Upstream signature](https://github.com/tamarin-prover/tamarin-prover/blob/573a43953195d83e62fdbe32fc98253031bca60f/lib/term/src/Term/Maude/Signature.hs#L187)
+[Whole-module contract](Tamarin/Maude/MaudeOperations.lean) · [Reference assembly](Tamarin/Variants/Narrowing/FoldingNarrowing.lean#L161) · [Upstream command builders](https://github.com/tamarin-prover/tamarin-prover/blob/573a43953195d83e62fdbe32fc98253031bca60f/lib/term/src/Term/Maude/Process.hs#L194) · [Rust adapter](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/algebra_session.rs) · [Module printer](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_print.rs) · [Active equations](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/maude_sig.rs) · [Upstream signature](https://github.com/tamarin-prover/tamarin-prover/blob/573a43953195d83e62fdbe32fc98253031bca60f/lib/term/src/Term/Maude/Signature.hs#L187)
 
 The basis B consists of the declared free, binary commutative (C) and associative-commutative (AC)
 symbols. Pure AC preserves multiplicities and has no unit. The command domain includes arity-correct
@@ -340,7 +340,7 @@ A proposer carries no contract: the output of `tamarin_propose_unifier_names` is
 proposal that a contract export tests (`tamarin_name_unifiers`), so a wrong proposal costs a
 rejection and never a wrong answer, and `tamarin_apply_names` reaches only tests; that is why
 nothing has to be promised about either. The Rust backend has one place where a family
-of variants is returned (`MaudeHandle::variants`); on native and proved-only that family is the
+of variants is returned (`AlgebraSession::variants`); on native and proved-only that family is the
 reply of the contract export `tamarin_theory_maude_variants`, used as it is on a table the
 certifier accepted (and on native on any table), and on proved-only on any other table only once
 `tamarin_theory_variant_check` accepted it.
@@ -798,7 +798,7 @@ A table-wide certificate applies to every arity-correct input, including kind-le
 first admitted class defines nullary free symbols by ground terms built from constructors. Multiple
 definitions of one symbol must agree modulo C/AC, every right side must preserve the declared sort,
 and every active rule must qualify. The checked Rust path can encode declared nullary symbols in rules. It still
-defers tables containing query-local literal names in rule buckets. [Class and normalizer](Tamarin/Rewrite/Tables/ConstantDefinitions.lean) · [Public regression](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/native_backend/checked_reduction.rs)
+defers tables containing query-local literal names in rule buckets. [Class and normalizer](Tamarin/Rewrite/Tables/ConstantDefinitions.lean) · [Public regression](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/proved_only_backend/checked_reduction.rs)
 
 For destructor tables, every left side has a defined free head over constructor patterns.
 All rules with the same head return a subterm at a common path through free constructors.
@@ -869,13 +869,13 @@ Ordinary unification and narrowing now use the same Lean sort check on the origi
 The separate natural-sum sort-profile packet has been retired. `proved-only` preserves the empty
 identity binding for reflexive kind-level sums. Independent unification components keep their
 own solver so a conjunction with few answers can finish without enumerating partitions across
-components. [Sort checks](Tamarin/Unify/NarrowingClash.lean) · [General packet regression](Tests/TotalUnifyPacket.lean) · [Public regressions](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/native_backend.rs)
+components. [Sort checks](Tamarin/Unify/NarrowingClash.lean) · [General packet regression](Tests/TotalUnifyPacket.lean) · [Public regressions](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/proved_only_backend.rs)
 
 A clash reported by a Rust free unifier was checked by the proposer export
 `tamarin_factor_refutes`, removed with the variant joins that called it: Lean replays free decomposition, sort checks, variable elimination, and occurs checks on the
 equations before factoring. A confirmed clash rules out solutions in the caller's full signature.
 An inconclusive replay leaves the original equations open.
-[Refutation contract](Tamarin/Unify/Total/TotalUnifyWire.lean) · [Unfactored Maude comparison](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/lean_unification_integration_tests.rs)
+[Refutation contract](Tamarin/Unify/Total/TotalUnifyWire.lean) · [Unfactored Maude comparison](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/algebra_session/lean_unification_integration_tests.rs)
 
 The atom case of `X + a = Y + b` took its completeness and freshness proof from the
 general compound-offset theorem; that specialization had no remaining user and was removed.
@@ -1014,7 +1014,7 @@ The generated set has bounded term size and answer multiplicity. Separate regres
 exercise larger families. Matching three distinct variables against eight distinct AC factors
 returns all 5,796 substitutions. With two variables and 64 distinct factors, existence
 succeeds without collecting the exponentially large family.
-[Public regressions](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/native_backend/paged_bag_matches.rs)
+[Public regressions](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/proved_only_backend/paged_bag_matches.rs)
 
 The test checks that wrapping a term in hash wraps its normal form in the same hash.
 This follows from the [free constructor reduction theorem](Tamarin/Rewrite/Tables/ConstructorReduction.lean).
@@ -1035,7 +1035,7 @@ rows. For example, a normalized input `m = merge(a,c)` makes `merge(m,a)` reduce
 `merge(a,c)`. With only the bare marker equations Maude 3.5.1 omits this variant.
 Adding the equivalent proper-subproduct equations makes Maude agree with the independent
 multiplicity model and the native rows. This difference applies to the answers of the native
-backends. [Variant comparisons](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/lean_variant_frontier_tests.rs)
+backends. [Variant comparisons](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/src/algebra_session/lean_variant_frontier_tests.rs)
 
 The DH generator uses the expression language of the power proofs and Rust’s full builtin
 DH signature. It exercises all four public operations, including both sides of seven DH
@@ -1071,7 +1071,7 @@ separately exercise ordering and proof search.
   not collect the family. Tests check the Boolean answer on the wide input and the entire family
   on smaller ones. No export returns matches in pages, and the page contract that nothing used was
   removed.
-  [AC feasibility](Tamarin/AC/Feasibility/ACFeasibility.lean) · [Public matching tests](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/native_backend/paged_bag_matches.rs)
+  [AC feasibility](Tamarin/AC/Feasibility/ACFeasibility.lean) · [Public matching tests](https://github.com/kmilner/tamarin-rs/blob/native-maude-backend/crates/tamarin-term/tests/proved_only_backend/paged_bag_matches.rs)
 - **Shared variables.** An ordinary unifier must account for earlier bindings and residual equations
   together. For tuple variants such as `[fst(x), snd(x)]`, both values and the caller's image of
   `x` must share one substitution. Reopening witnesses and combining independent answer families
@@ -1141,7 +1141,7 @@ From the repository root, the first command tests native operations without a Ma
 remaining commands use Maude as an oracle. Set `MAUDE_PATH` to its executable when needed.
 
 ```sh
-cargo test --profile ci -p tamarin-term --features lean-unification --test native_backend
+cargo test --profile ci -p tamarin-term --test proved_only_backend
 cargo test --profile ci -p tamarin-term --features lean-unification --lib native_oracle_
 cargo test --profile ci -p tamarin-prover --features lean-unification --test lean_unification --test native_backend
 ```

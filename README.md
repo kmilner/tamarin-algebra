@@ -95,6 +95,6 @@ Only the files that state or enforce the contract have an owner; see [`.github/C
 
 The repository is distributed under the GNU General Public License, version 3 only (SPDX `GPL-3.0-only`). The text is in [`COPYING`](COPYING).
 
-Part of the code is a port of [Maude](https://github.com/maude-lang/Maude), which is licensed under the GPL, version 2 or later. To give the same answers as Maude in the same order, the Lean modules `MaudeUnify*`, `MaudeVariants*` and `TheoryMaudeVariants*` under `lean/Tamarin/` reimplement the unification and variant-narrowing algorithms of Maude 3.5.1, following its C++ source. They are derived works of Maude and carry its licence. The compiled library links them with everything else, so the library as a whole is under the GPL too.
+Part of the code is a port of [Maude](https://github.com/maude-lang/Maude), which is licensed under the GPL, version 2 or later. To give the same answers as Maude in the same order, the Lean modules under [`lean/Tamarin/Maude/`](lean/Tamarin/Maude/) reimplement the unification and variant-narrowing algorithms of Maude 3.5.1, following its C++ source. They are derived works of Maude and carry its licence. The compiled library links them with everything else, so the library as a whole is under the GPL too.
 
 The code that is not derived from Maude was first published under the MIT licence in tamarin-rs; that notice is kept in [`LICENSE`](LICENSE). The Lean and C history from `kmilner/tamarin-rs` up to commit `774b0c3` is preserved in this repository.

@@ -4,7 +4,7 @@ import Std
 # The sorted free algebra with C and AC symbols
 
 This specifies the axioms of the ordinary Maude `unify` command emitted by
-`crates/tamarin-term/src/maude_proc.rs`, not equality modulo rewrite rules.
+`crates/tamarin-term/src/algebra_session.rs`, not equality modulo rewrite rules.
 There are deliberately no unit, idempotence, cancellation, or exponent laws.
 
 Binary trees are mathematical syntax. `ACRepresentation.lean` proves the

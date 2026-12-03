@@ -49,7 +49,7 @@ packet of the theory. Those
 definitions are no exports; the private theorems about them below are lemmas
 of the theory statements and not contract. `theoryMaudeVariants` is the search
 `TheoryMaudeVariants.run` under the caller's `poll`; its statements below
-follow from what `Tamarin.TheoryMaudeVariantsContract` proves of that search.
+follow from what `Tamarin.Maude.TheoryVariants.TheoryMaudeVariantsContract` proves of that search.
 
 A correctness statement here says what a reply means in terms of the decoded packet and
 the rewrite relation. No such statement names a search, a classifier or a
@@ -795,7 +795,7 @@ theorem theoryMaudeUnify_correct {poll : Unit → Bool} (quiet : poll () = false
 /-- Which family, in which order, with which names, and when the give-up word:
 when the caller's `poll` says go on, the reply is exactly that of the frozen
 reference, the port of Maude's unification algorithm as it was when this was
-pinned (`Tamarin.MaudeUnifyReference`, recorded in `BehaviourManifest.txt`). -/
+pinned (`Tamarin.Maude.Unify.MaudeUnifyReference`, recorded in `BehaviourManifest.txt`). -/
 theorem theoryMaudeUnify_behaviour {poll : Unit → Bool} (quiet : poll () = false)
     (flags free ac ranks fuel ns es) :
     Executable.theoryMaudeUnify poll flags free ac ranks fuel ns es =
@@ -1278,7 +1278,7 @@ theorem theoryMaudeVariants_correct {poll : Unit → Bool} (quiet : poll () = fa
 
 /-- Which variants, in which order, with which names, and when and why the
 give-up word: when the caller's `poll` says go on, the reply is exactly that of
-the frozen reference (`Tamarin.TheoryMaudeVariantsReference`, recorded in
+the frozen reference (`Tamarin.Maude.TheoryVariants.TheoryMaudeVariantsReference`, recorded in
 `BehaviourManifest.txt`). -/
 theorem theoryMaudeVariants_behaviour {poll : Unit → Bool} (quiet : poll () = false)
     (flags free ac nodes rules extra roots ranks fuel module sides) :
