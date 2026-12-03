@@ -29,7 +29,7 @@ import TamarinAlgebra.Runtime.Wire.Trees
 
 /-!
 Fixed native export wrapper. Cargo builds this target without the proof/audit
-harness. TamarinAlgebra.CI separately verifies these exact entry points before merge.
+harness. TamarinAlgebra.Contract separately verifies these exact entry points before merge.
 -/
 namespace TamarinAlgebra.Executable
 

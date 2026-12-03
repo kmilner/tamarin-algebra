@@ -8,7 +8,7 @@ the proof root and of the runtime and inspects them as data.
 This file imports nothing from the project, so no project module can change
 how it is parsed or elaborated, and it imports the project environment without
 running initializers, so no project code executes while it runs. The audit in
-`TamarinAlgebra/CI.lean` is elaborated after every project import and can therefore be
+`TamarinAlgebra/Contract.lean` is elaborated after every project import and can therefore be
 redefined by one of them; this one cannot.
 
 It fails unless all of the following hold.
@@ -419,7 +419,7 @@ inductive Mode where
   deriving BEq
 
 structure Config where
-  ci : Name := `TamarinAlgebra.CI
+  ci : Name := `TamarinAlgebra.Contract
   roots : Array Name := #[`TamarinAlgebra.Runtime, `TamarinAlgebra.Runtime.Wire.Whole]
   manifest : System.FilePath := "ExportManifest.txt"
   spec : System.FilePath := "SpecManifest.txt"
@@ -596,7 +596,7 @@ def behaviourShape (env : Environment) (exports : Std.HashSet Name) (type : Expr
 /-- Lean 4.36 compiles constructor indices using a runtime tag read. Check the
 exact primitive and its argument, and reduce the logical function on every
 constructor to check it returns the corresponding tag. Same check as the root
-audit in `TamarinAlgebra/CI.lean`. -/
+audit in `TamarinAlgebra/Contract.lean`. -/
 def checkedCtorIndex (env : Environment) (name impl : Name) : MetaM Bool := do
   let some ind := isCtorIdxCore? env name | return false
   unless impl == name.str "_impl" && Compiler.getImplementedBy? env name == some impl &&

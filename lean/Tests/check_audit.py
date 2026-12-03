@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Negative integration checks for the root-module build audit and the standalone export audit.
 
-Each probe elaborates a temporary copy of TamarinAlgebra/CI.lean with one additional
+Each probe elaborates a temporary copy of TamarinAlgebra/Contract.lean with one additional
 declaration before its audit. Production files are never modified. The
 implemented_by probe has a kernel proof of logical correctness, so rejecting
 it specifically tests the gap between logical and executable definitions.
@@ -16,7 +16,7 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / "TamarinAlgebra/CI.lean").read_text()
+SOURCE = (ROOT / "TamarinAlgebra/Contract.lean").read_text()
 PROPOSERS = (ROOT / "TamarinAlgebra/Proposers.lean").read_text()
 
 
@@ -376,7 +376,7 @@ def bypass_module() -> str:
     """An imported module that replaces the root audit by one that skips it.
 
     It redefines the elaborator of `run_cmd`, so the audit written in
-    TamarinAlgebra/CI.lean never runs. A copy that ignores the `FastPath` namespace
+    TamarinAlgebra/Contract.lean never runs. A copy that ignores the `FastPath` namespace
     runs in its place and prints the same success message.
     """
     def once(text: str, old: str, new: str) -> str:
@@ -595,7 +595,7 @@ def standalone_audit(directory: str, env: dict) -> None:
         ("export listed as a type-only constant",
          "TamarinAlgebra.Executable.theoryUnify cannot be followed by type only: it is an export"),
         ("theorem of the proof root missing from the manifest",
-         f"theorem {unlisted} of TamarinAlgebra.CI is not in the manifest"),
+         f"theorem {unlisted} of TamarinAlgebra.Contract is not in the manifest"),
         ("proposer export missing from the manifest",
          f"Unapproved project export {gone.split()[2]} maps to {gone.split()[1]}"),
         ("edited reference definition", f"reference constant {edited[1]} changed"),
@@ -638,7 +638,7 @@ def standalone_audit(directory: str, env: dict) -> None:
         ("contract export listed as a proposer, its theorems unlisted",
          manifest.replace(demoted, as_proposer),
          [f"proposer export tamarin_theory_match is mentioned by contract theorem {names[0]}",
-          f"theorem {names[-1]} of TamarinAlgebra.CI is not in the manifest"]),
+          f"theorem {names[-1]} of TamarinAlgebra.Contract is not in the manifest"]),
     ]:
         path.write_text(text)
         code, output = audit("--manifest", str(path))

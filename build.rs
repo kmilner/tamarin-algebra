@@ -346,7 +346,7 @@ const IDENTITY_FILES: [&str; 5] = [
     "ExportManifest.txt",
     "SpecManifest.txt",
     "BehaviourManifest.txt",
-    "TamarinAlgebra/CI.lean",
+    "TamarinAlgebra/Contract.lean",
     "TamarinAlgebra/Runtime.lean",
 ];
 
@@ -587,7 +587,7 @@ fn main() {
     std::fs::write(
         out_dir.join("provenance.rs"),
         format!(
-            "/// Whether this build elaborated the proof root (`lake build TamarinAlgebra.CI`) and\n\
+            "/// Whether this build elaborated the proof root (`lake build TamarinAlgebra.Contract`) and\n\
              /// ran the export audit, both successfully, before linking the runtime.\n\
              /// `false` when `TAMARIN_ALGEBRA_SKIP_PROOFS` was set.\n\
              pub const PROOFS_CHECKED: bool = {};\n\
@@ -610,7 +610,7 @@ fn main() {
     } else {
         checked_output(Command::new(&lake).current_dir(&lean_dir).args([
             "build",
-            "TamarinAlgebra.CI",
+            "TamarinAlgebra.Contract",
             "TamarinAlgebra.Runtime",
         ]));
         checked_output(Command::new(&lake).current_dir(&lean_dir).args([
@@ -637,8 +637,8 @@ fn main() {
     std::fs::copy(archive, &runtime_archive).unwrap();
 
     // Lake's library archive contains only modules owned by TamarinAlgebra.Runtime.
-    // Include precisely the imported reference modules. The proof-only CI
-    // target stays outside the runtime.
+    // Include precisely the imported reference modules. The proof-only
+    // Contract target stays outside the runtime.
     let imports = checked_output(
         Command::new(&lake)
             .current_dir(&lean_dir)

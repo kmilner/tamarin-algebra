@@ -17,7 +17,7 @@ The crate exposes numbers only. The conversion between Tamarin's terms and those
 
 ## What is proved
 
-The file [`lean/TamarinAlgebra/CI.lean`](lean/TamarinAlgebra/CI.lean) is the contract. It lists every statement that a caller may rely on, and three manifest files beside it record its exact shape. The exported functions are in two classes:
+The file [`lean/TamarinAlgebra/Contract.lean`](lean/TamarinAlgebra/Contract.lean) is the contract. It lists every statement that a caller may rely on, and three manifest files beside it record its exact shape. The exported functions are in two classes:
 
 - **Contract exports** (fifteen). The prover uses their replies as answers. Every one has theorems in the contract that say what a reply means.
 - **Proposer exports** (two). Their output is only a suggestion, which a contract export checks before the prover uses it. Nothing is promised about them, so their algorithms can change freely.
@@ -38,9 +38,9 @@ To run the Lean checks directly:
 
 ```sh
 cd lean
-lake build TamarinAlgebra.CI TamarinAlgebra.Runtime TamarinAlgebra.Proposers
+lake build TamarinAlgebra.Contract TamarinAlgebra.Runtime TamarinAlgebra.Proposers
 lake env lean --run Tests/ExportAudit.lean --sources . --unpinned TamarinAlgebra.Proposers
-lake env leanchecker --fresh TamarinAlgebra.CI     # kernel replay, about four minutes
+lake env leanchecker --fresh TamarinAlgebra.Contract     # kernel replay, about four minutes
 ```
 
 Cargo does not run the kernel replay; CI does.
@@ -62,7 +62,7 @@ Every build records what it checked, so a consumer can tell a verified build fro
 
 - **`git:<commit>`** when the crate directory is the top of a Git work tree. That is the case for a Cargo Git checkout and for a patched checkout or work tree.
 - **`-dirty`** is appended when a tracked file differs from that commit, or an untracked file lies where the build sees it: in the entries of `lean/` that the build links for Lake, in `native/` or in `src/`. Untracked files elsewhere are ignored, including the `.cargo-ok` that Cargo writes into every Git checkout.
-- **`sha256:<hex>`** replaces both when there is no Git data. It is the SHA-256 of `ExportManifest.txt`, `SpecManifest.txt`, `BehaviourManifest.txt`, `TamarinAlgebra/CI.lean` and `TamarinAlgebra/Runtime.lean` of `lean/`, concatenated in that order.
+- **`sha256:<hex>`** replaces both when there is no Git data. It is the SHA-256 of `ExportManifest.txt`, `SpecManifest.txt`, `BehaviourManifest.txt`, `TamarinAlgebra/Contract.lean` and `TamarinAlgebra/Runtime.lean` of `lean/`, concatenated in that order.
 - **`+toolchain:<name>`** is appended when the Lean toolchain that built it (the directory `lean --print-prefix` names) is not the elan toolchain that `lean/lean-toolchain` pins. An elan override, `ELAN_TOOLCHAIN`, a linked toolchain or a system toolchain causes this.
 - **`+lake:<path>`** is appended when `TAMARIN_LAKE` chose the Lake binary.
 

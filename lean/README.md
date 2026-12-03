@@ -25,7 +25,7 @@ Reduction and variants operate on the combined user and builtin equation table. 
 a range-restricted canonical presentation, reduction reaches the unique normal form.
 Variant generation additionally requires the finite variant property. Both reference
 drivers retry unfinished stages while the budget and result fit the numeric interface.
-[Active-table reference](TamarinAlgebra/Variants/Narrowing/CompleteNarrowing.lean) · [Export contracts](TamarinAlgebra/CI.lean)
+[Active-table reference](TamarinAlgebra/Variants/Narrowing/CompleteNarrowing.lean) · [Export contracts](TamarinAlgebra/Contract.lean)
 
 **Layout.**
 
@@ -34,7 +34,7 @@ drivers retry unfinished stages while the budget and result fit the numeric inte
 | [`TamarinAlgebra/Runtime.lean`](TamarinAlgebra/Runtime.lean) | Every `@[export]`. Its import closure, with [`TamarinAlgebra/Runtime/Wire/Whole.lean`](TamarinAlgebra/Runtime/Wire/Whole.lean), is the library Rust links. |
 | `TamarinAlgebra/Runtime/` | Executable code, with the `@[csimp]` equations of a few of its functions. |
 | `TamarinAlgebra/`, the rest | The specification, the reference code, the proofs, and code that is proved where it is defined. A module name that occurs in both directories names the code in `TamarinAlgebra/Runtime/` and what is proved about it in `TamarinAlgebra/`, usually in one namespace. |
-| [`TamarinAlgebra/CI.lean`](TamarinAlgebra/CI.lean) | The proof root of the contract. Every public theorem is a contract statement, pinned by the audit. |
+| [`TamarinAlgebra/Contract.lean`](TamarinAlgebra/Contract.lean) | The proof root of the contract. Every public theorem is a contract statement, pinned by the audit. |
 | [`TamarinAlgebra/Proposers.lean`](TamarinAlgebra/Proposers.lean) | Unpinned theorems: coverage statements stated through reference procedures, library facts. |
 | [`TamarinAlgebra.lean`](TamarinAlgebra.lean) | The catalogue: imports the library so that the two proof roots build all of it. |
 | `Tests/` | Regression tests, each run by [CI](../.github/workflows/ci.yml); the export audit `ExportAudit.lean` and its mutation tests `check_audit.py`; the Maude comparison `check_maude_operations.py`. `NativeCoverage.lean` is run by a tamarin-rs test. |
@@ -68,7 +68,7 @@ lists the modules it imports under the first that applies:
   `TheoryMaudeVariants`, and the library code they run, the total unifier and the variant
   checker among it);
 - **runtime code and contract proofs**: in the import closure of `TamarinAlgebra/Runtime.lean`, or needed
-  by a theorem of `TamarinAlgebra/CI.lean`;
+  by a theorem of `TamarinAlgebra/Contract.lean`;
 - **unpinned proofs**: needed only by `TamarinAlgebra/Proposers.lean` and by tests;
 - **test support**: needed only by tests.
 
@@ -162,7 +162,7 @@ and distinguish exhaustion, interruption and unsupported input from a complete a
 The exports fall into two classes, listed in [`ExportManifest.txt`](ExportManifest.txt).
 
 **Contract exports** are the fifteen whose reply the Rust backend may use as the answer. Each is
-mentioned by theorems of the proof root [`TamarinAlgebra/CI.lean`](TamarinAlgebra/CI.lean), and those theorems
+mentioned by theorems of the proof root [`TamarinAlgebra/Contract.lean`](TamarinAlgebra/Contract.lean), and those theorems
 are the whole of what is promised to a caller. Thirteen of them take the theory of a Tamarin file
 (`TamarinAlgebra.Theory`, below) instead of declaration words: the caller sends the builtin flags, the
 arities of its other free symbols, the number of its user AC symbols and, for a table, its user
@@ -192,7 +192,7 @@ are not those of a valid signature (`_foreign`) and to a query or table that doe
 Twelve of the thirteen theory exports are, by definition, the functions `totalUnify`, `maudeUnify`, `unifyCheck`, `unifyChecked`, `totalUnifyExists`,
 `totalMatch`, `totalMatchExists`, `certifyTable`, `refuteTable`, `pathReduce`, `sessionReduce` and
 `sessionVariantCheck` of `TamarinAlgebra/Runtime.lean` on the packet of the theory. Those functions take
-declaration words and are no exports; what `TamarinAlgebra/CI.lean` proves of them directly is a set of
+declaration words and are no exports; what `TamarinAlgebra/Contract.lean` proves of them directly is a set of
 private lemmas of the theory statements, not contract. The thirteenth, `tamarin_theory_maude_variants`,
 is the search `TheoryMaudeVariants.run`, which takes the theory itself, under the caller's `poll`;
 its statements follow from what [`TheoryMaudeVariantsContract`](TamarinAlgebra/Maude/TheoryVariants/TheoryMaudeVariantsContract.lean)
@@ -479,15 +479,15 @@ the private lemma `theoryMaudeVariants_quiet`.
 - **Add** faster definitions next to the reference, in a new or existing module, and prove them
   equal to it: either an equation for a whole reference function (`runFast = run`), after which
   the export's code (`Executable.maudeUnifyFor` in `TamarinAlgebra/Runtime.lean`) calls the fast one and
-  the private lemma `maudeUnify_quiet` of `TamarinAlgebra/CI.lean` is re-proved from the equation, or a
+  the private lemma `maudeUnify_quiet` of `TamarinAlgebra/Contract.lean` is re-proved from the equation, or a
   `@[csimp]` equation `@f = @fFast` for one reference function `f`, which changes compiled code
   only and needs no other change. [`MaudeUnifyFast`](TamarinAlgebra/Maude/Unify/MaudeUnifyFast.lean) is an example
   of the first kind, [`MaudeVariantsFast`](TamarinAlgebra/Maude/Variants/MaudeVariantsFast.lean) (`run_eq_runFast`) of the
   second.
-- **Keep** every theorem of `TamarinAlgebra/CI.lean` stated as it is; only proofs may change.
-- **The gate** is, from `lean/`: `lake build TamarinAlgebra.CI TamarinAlgebra.Runtime TamarinAlgebra.Proposers`;
+- **Keep** every theorem of `TamarinAlgebra/Contract.lean` stated as it is; only proofs may change.
+- **The gate** is, from `lean/`: `lake build TamarinAlgebra.Contract TamarinAlgebra.Runtime TamarinAlgebra.Proposers`;
   `lake env lean --run Tests/ExportAudit.lean --sources . --unpinned TamarinAlgebra.Proposers`;
-  `python3 Tests/check_audit.py`; `lake env leanchecker --fresh TamarinAlgebra.CI`; and the remaining
+  `python3 Tests/check_audit.py`; `lake env leanchecker --fresh TamarinAlgebra.Contract`; and the remaining
   commands of [Verification and measurement](#verification-and-measurement). A change that passes
   it replies exactly what the reference replies, on every input.
 - **A manifest diff** means the change is not an optimisation. No diff of any manifest: safe to
@@ -800,8 +800,8 @@ Tamarin’s proof search even when two answer sets cover the same solutions.
 | --- | --- | --- |
 | Ordinary free/C/AC unification | Enumeration and existence queries go to the complete solver of `tamarin_theory_unify` and `tamarin_theory_unify_exists`, and `tamarin_name_unifiers` names the range. On `native` they go, after the Maude backend's Rust free unifier, to the port of Maude's unifier (`tamarin_theory_maude_unify`) first. Nested packed equations share one substitution. The solver accepts mixtures of free, commutative and AC heads, including kind-level inputs. | Check Rust representation and observable answer ordering across the protocol corpus. [Solver contract](TamarinAlgebra/Wire/TotalUnifyPacket.lean) |
 | Directional matching | The complete matcher answers enumeration, existence and first-match queries, including caller-designated rigid variables. For source refinement every backend selects the least restored binding map, including on ambiguous matches. | [Matcher contract](TamarinAlgebra/Wire/TotalMatchPacket.lean) |
-| Reduction | On a table the certifier accepted, `tamarin_theory_reduce` returns the unique normal form. On any other table, protocol sessions take the irreducible reduct of `tamarin_theory_path_reduce` and count it as assumed; raw sessions report the uncertified table. A finite stage suffices on every range-restricted, sort-preserving canonical table, including proper AC subproducts. | The packet must decode and the final numeric budget must cover the rewrite height. [Export and driver proofs](TamarinAlgebra/CI.lean) |
-| Variants | `tamarin_theory_maude_variants` lists Maude's family first; it is used without a check on native (on an uncertified table that rests on the author's premise that the equations are convergent, `CanonicalPresentation` in the statement), and on proved-only on a certified table. On proved-only on any other table its family is used only after `tamarin_theory_variant_check` accepted it; a rejected or undecided family fails the session, and so does a request the export does not answer. Each accepted substitution reconstructs unique values even without assuming confluence. | The stages and bindings must fit the interface. Raw library sessions still offer certificate-only admission. [Export and driver proofs](TamarinAlgebra/CI.lean) |
+| Reduction | On a table the certifier accepted, `tamarin_theory_reduce` returns the unique normal form. On any other table, protocol sessions take the irreducible reduct of `tamarin_theory_path_reduce` and count it as assumed; raw sessions report the uncertified table. A finite stage suffices on every range-restricted, sort-preserving canonical table, including proper AC subproducts. | The packet must decode and the final numeric budget must cover the rewrite height. [Export and driver proofs](TamarinAlgebra/Contract.lean) |
+| Variants | `tamarin_theory_maude_variants` lists Maude's family first; it is used without a check on native (on an uncertified table that rests on the author's premise that the equations are convergent, `CanonicalPresentation` in the statement), and on proved-only on a certified table. On proved-only on any other table its family is used only after `tamarin_theory_variant_check` accepted it; a rejected or undecided family fails the session, and so does a request the export does not answer. Each accepted substitution reconstructs unique values even without assuming confluence. | The stages and bindings must fit the interface. Raw library sessions still offer certificate-only admission. [Export and driver proofs](TamarinAlgebra/Contract.lean) |
 
 The all-paths reference reducer (`GeneralReductionWire.run`, a library procedure that no export
 runs and no theorem of either proof root mentions; a regression test compares it with the
@@ -1137,9 +1137,9 @@ From this directory, these commands recheck the compiled proofs, run the whole-q
 exercise the fixed contract against incorrect candidates.
 
 ```sh
-lake build TamarinAlgebra.CI TamarinAlgebra.Runtime
+lake build TamarinAlgebra.Contract TamarinAlgebra.Runtime
 lake build TamarinAlgebra.Proposers
-lake env leanchecker --fresh TamarinAlgebra.CI
+lake env leanchecker --fresh TamarinAlgebra.Contract
 lake env lean --run Tests/ExportAudit.lean --sources . --unpinned TamarinAlgebra.Proposers
 lake env lean Tests/ACRowElimination.lean
 lake env lean Tests/FactoredUnification.lean

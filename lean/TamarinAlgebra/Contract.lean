@@ -32,15 +32,68 @@ import Lean
 
 Every public theorem of this module is a contract statement: the export audit
 pins its kernel statement in `ExportManifest.txt` and every definition the
-statement depends on in `SpecManifest.txt`. Each one mentions a contract
-export, one of the fifteen exports whose reply the Rust backend uses as the
-answer, or states a property of the specification itself:
+statement depends on in `SpecManifest.txt`. Those definitions are the
+specification under `TamarinAlgebra/Spec/`; `TamarinAlgebra/Spec.lean` is the
+place to start reading them. Each statement mentions a contract export, one of
+the fifteen exports whose reply the Rust backend uses as the answer, or states
+a property of the specification itself.
 
-* `nameUnifiers`, `unpackConjunction`;
-* over the theory of a Tamarin file (`TamarinAlgebra.Theory`): `theoryUnify`,
-  `theoryMaudeUnify`, `theoryUnifyCheck`, `theoryUnifyChecked`, `theoryUnifyExists`, `theoryMatch`,
-  `theoryMatchExists`, `theoryCertify`, `theoryRefute`, `theoryPathReduce`, `theoryReduce`,
-  `theoryVariantCheck`, `theoryMaudeVariants`.
+## Contents
+
+For each operation: the export, its main theorem, then the supporting ones.
+Four kinds recur. `_foreign`: arguments that are not those of a valid
+signature get the reply to a malformed packet. `_malformed`: so does a query
+or table that does not decode. `_interrupted`: the interrupted reply `#[#[4]]`
+comes exactly when the caller's `poll` says stop. `_ambient`: the answer stays
+correct in every extension of the signature (`Spec/SignatureExtension.lean`).
+The other statements of an export say where it may decline or what shape its
+reply has.
+
+* Reading the theory of a file (`Spec/Wire/Theory.lean`):
+  `theorySignature_decodes`, `theoryQuery_symbols`, `theoryTable_symbols`,
+  `theoryTable_rules`, `theoryTable_builtinRules`, `theoryReduceInput_table`,
+  `theoryCheckInput_table`.
+* Unify, `tamarin_theory_unify`: `theoryUnify_correct`; `theoryUnify_ambient`,
+  `theoryUnify_unsatisfiable` (never declines on a query without solutions),
+  `_foreign`, `_malformed`, `_interrupted`.
+  Existence, `tamarin_theory_unify_exists`: `theoryUnifyExists_correct`;
+  `_ambient`, `_foreign`, `_malformed`, `_interrupted`.
+  Checking a proposed family, `tamarin_theory_unify_check`:
+  `theoryUnifyCheck_correct`; `_foreign`, `_malformed`, `_interrupted`. Both in
+  one call, `tamarin_theory_unify_checked`: `theoryUnifyChecked_eq`.
+  Unpacking a packed conjunction, `tamarin_unpack_conjunction`:
+  `exportedUnpackConjunction_correct`.
+* Match, `tamarin_theory_match` and `tamarin_theory_match_exists`:
+  `theoryMatch_correct`, `theoryMatchExists_correct`; `_ambient`, `_foreign`
+  and `_malformed` of each.
+* Certify and refute, `tamarin_theory_certify` and `tamarin_theory_refute`:
+  `theoryCertify_sound`, `theoryRefute_sound`; what the certifier must accept,
+  `theoryCertify_subterm` and `theoryCertify_builtin` (with
+  `theoryTable_builtin`); `theoryRefute_certified` (never both),
+  `theoryCertify_foreign`.
+* Reduce, `tamarin_theory_reduce`: `theoryReduce_certified`,
+  `theoryReduce_complete` (on a certified table); `theoryReduce_correct`,
+  `_foreign`, `_malformed`, `_interrupted`. On any table,
+  `tamarin_theory_path_reduce`: `theoryPathReduce_correct`; `_foreign`,
+  `_malformed`, `_interrupted`.
+* Variants, `tamarin_theory_variant_check`: `theoryVariantCheck_correct`,
+  `theoryVariantCheck_certified`; `theoryVariantCheck_decides`,
+  `theoryVariantCheck_complete` and `variantDemand_bounded` (where status 3 is
+  allowed), `_foreign`, `_malformed`, `_interrupted`.
+* Naming, `tamarin_name_unifiers`: `exportedNameUnifiers_correct`;
+  `theoryNameUnifiers_total`, `theoryNameUnifiers_natFree`.
+* Maude-order exports, whose whole reply is pinned by a behaviour statement:
+  `tamarin_theory_maude_unify`: `theoryMaudeUnify_correct`,
+  `theoryMaudeUnify_behaviour`; `_foreign`, `_malformed`, `_interrupted`.
+  `tamarin_theory_maude_variants`: `theoryMaudeVariants_correct`,
+  `theoryMaudeVariants_behaviour`; `_foreign`, `_malformed`, `_interrupted`.
+
+The public theorems that do not take the theory of a file
+(`exportedUnpackConjunction_correct`, `exportedNameUnifiers_correct`,
+`variantDemand_bounded`) come first, among the private lemmas they use; the
+statements over the theory of a file follow in the order above.
+
+## How the statements are proved
 
 The theory exports but `theoryMaudeVariants` are the definitions `totalUnify`,
 `maudeUnify`, `unifyCheck`, `unifyChecked`, `totalUnifyExists`, `totalMatch`, `totalMatchExists`,
@@ -656,19 +709,7 @@ theorem theoryTable_builtinRules {T : Theory.Table} {d rs q} (decoded : T.input 
     (noRules : T.rules = #[]) : T.builtinEquations d = some rs :=
   Theory.input_builtinRules decoded noRules
 
-/-! ### Unification and matching -/
-
-/-- Arguments that are not those of a valid signature get the reply to a
-malformed packet. -/
-theorem theoryUnify_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
-    (foreign : Theory.Signature.ofWire flags free ac = none) (ns es) :
-    Executable.theoryUnify poll flags free ac ns es = #[#[0]] :=
-  (exportedTotalUnify_correct quiet).malformed _ _ _ (Theory.wire_query_none foreign ns es)
-
-theorem theoryUnify_malformed {poll : Unit → Bool} (quiet : poll () = false) {sig : Theory.Signature}
-    {ns es} (malformed : sig.query ns es = none) :
-    Executable.theoryUnify poll sig.flags sig.free sig.ac ns es = #[#[0]] :=
-  (exportedTotalUnify_correct quiet).malformed _ _ _ ((Theory.wire_query sig ns es).trans malformed)
+/-! ### Unification -/
 
 /-- `exportedTotalUnify_correct` on the query of the signature. -/
 theorem theoryUnify_correct {poll : Unit → Bool} (quiet : poll () = false) {sig : Theory.Signature}
@@ -678,10 +719,6 @@ theorem theoryUnify_correct {poll : Unit → Bool} (quiet : poll () = false) {si
         (Executable.theoryUnify poll sig.flags sig.free sig.ac ns es = #[#[0]] ∧
           ∃ σ ∈ answers, TotalUnifyWire.Packet.Overflows p σ)) :=
   (exportedTotalUnify_correct quiet).valid _ _ _ _ _ ((Theory.wire_query sig ns es).trans decoded)
-
-theorem theoryUnify_interrupted (poll : Unit → Bool) (flags free ac ns es) :
-    Executable.theoryUnify poll flags free ac ns es = #[#[4]] ↔ poll () = true :=
-  exportedTotalUnify_interrupted poll _ ns es
 
 theorem theoryUnify_ambient {poll : Unit → Bool} (quiet : poll () = false) {sig : Theory.Signature}
     {ns es d p} (decoded : sig.query ns es = some ⟨d,p⟩)
@@ -697,6 +734,24 @@ theorem theoryUnify_unsatisfiable {poll : Unit → Bool} (quiet : poll () = fals
     (unsolvable : ¬ p.Satisfiable) :
     Executable.theoryUnify poll sig.flags sig.free sig.ac ns es = #[#[1]] :=
   exportedTotalUnify_unsatisfiable quiet ((Theory.wire_query sig ns es).trans decoded) unsolvable
+
+/-- Arguments that are not those of a valid signature get the reply to a
+malformed packet. -/
+theorem theoryUnify_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
+    (foreign : Theory.Signature.ofWire flags free ac = none) (ns es) :
+    Executable.theoryUnify poll flags free ac ns es = #[#[0]] :=
+  (exportedTotalUnify_correct quiet).malformed _ _ _ (Theory.wire_query_none foreign ns es)
+
+theorem theoryUnify_malformed {poll : Unit → Bool} (quiet : poll () = false) {sig : Theory.Signature}
+    {ns es} (malformed : sig.query ns es = none) :
+    Executable.theoryUnify poll sig.flags sig.free sig.ac ns es = #[#[0]] :=
+  (exportedTotalUnify_correct quiet).malformed _ _ _ ((Theory.wire_query sig ns es).trans malformed)
+
+theorem theoryUnify_interrupted (poll : Unit → Bool) (flags free ac ns es) :
+    Executable.theoryUnify poll flags free ac ns es = #[#[4]] ↔ poll () = true :=
+  exportedTotalUnify_interrupted poll _ ns es
+
+/-! ### Naming the variables of an answer -/
 
 theorem theoryNameUnifiers_total {poll : Unit → Bool} (quiet : poll () = false)
     {sig : Theory.Signature} {ns es d p} (decoded : sig.query ns es = some ⟨d,p⟩)
@@ -728,6 +783,20 @@ theorem theoryNameUnifiers_natFree {poll : Unit → Bool} (quiet : poll () = fal
   exportedNameUnifiers_natFree quiet ((Theory.wire_query sig ns es).trans decoded) names heads ranges
     proposal low read
 
+/-! ### Whether a unifier exists -/
+
+theorem theoryUnifyExists_correct {poll : Unit → Bool} (quiet : poll () = false)
+    {sig : Theory.Signature} {ns es d p} (decoded : sig.query ns es = some ⟨d,p⟩) :
+    (Executable.theoryUnifyExists poll sig.flags sig.free sig.ac ns es = 1 ∧ ∃ σ, p.Solves σ) ∨
+      (Executable.theoryUnifyExists poll sig.flags sig.free sig.ac ns es = 2 ∧ ¬ ∃ σ, p.Solves σ) :=
+  (exportedTotalUnifyExists_correct quiet).valid _ _ _ _ _ ((Theory.wire_query sig ns es).trans decoded)
+
+theorem theoryUnifyExists_ambient {poll : Unit → Bool} (quiet : poll () = false)
+    {sig : Theory.Signature} {ns es d p} (decoded : sig.query ns es = some ⟨d,p⟩) (extra : Signature) :
+    Executable.theoryUnifyExists poll sig.flags sig.free sig.ac ns es = 1 ↔
+      ∃ σ, (SignatureExtension.query extra p).Solves σ :=
+  exportedTotalUnifyExists_ambient quiet ((Theory.wire_query sig ns es).trans decoded) extra
+
 theorem theoryUnifyExists_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
     (foreign : Theory.Signature.ofWire flags free ac = none) (ns es) :
     Executable.theoryUnifyExists poll flags free ac ns es = 0 :=
@@ -738,21 +807,9 @@ theorem theoryUnifyExists_malformed {poll : Unit → Bool} (quiet : poll () = fa
     Executable.theoryUnifyExists poll sig.flags sig.free sig.ac ns es = 0 :=
   (exportedTotalUnifyExists_correct quiet).malformed _ _ _ ((Theory.wire_query sig ns es).trans malformed)
 
-theorem theoryUnifyExists_correct {poll : Unit → Bool} (quiet : poll () = false)
-    {sig : Theory.Signature} {ns es d p} (decoded : sig.query ns es = some ⟨d,p⟩) :
-    (Executable.theoryUnifyExists poll sig.flags sig.free sig.ac ns es = 1 ∧ ∃ σ, p.Solves σ) ∨
-      (Executable.theoryUnifyExists poll sig.flags sig.free sig.ac ns es = 2 ∧ ¬ ∃ σ, p.Solves σ) :=
-  (exportedTotalUnifyExists_correct quiet).valid _ _ _ _ _ ((Theory.wire_query sig ns es).trans decoded)
-
 theorem theoryUnifyExists_interrupted (poll : Unit → Bool) (flags free ac ns es) :
     Executable.theoryUnifyExists poll flags free ac ns es = 4 ↔ poll () = true :=
   exportedTotalUnifyExists_interrupted poll _ ns es
-
-theorem theoryUnifyExists_ambient {poll : Unit → Bool} (quiet : poll () = false)
-    {sig : Theory.Signature} {ns es d p} (decoded : sig.query ns es = some ⟨d,p⟩) (extra : Signature) :
-    Executable.theoryUnifyExists poll sig.flags sig.free sig.ac ns es = 1 ↔
-      ∃ σ, (SignatureExtension.query extra p).Solves σ :=
-  exportedTotalUnifyExists_ambient quiet ((Theory.wire_query sig ns es).trans decoded) extra
 
 /-! ### Maude's unification
 
@@ -763,20 +820,6 @@ give-up word `#[#[3]]`, or the status row `#[1]` followed, for each member of
 a complete family of unifiers in the sense of `theoryUnify_correct`, by one
 binding row for each variable of the query, in an order of those variables
 that all members share. -/
-
-/-- Arguments that are not those of a valid signature get the reply to a
-malformed packet. -/
-theorem theoryMaudeUnify_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
-    (foreign : Theory.Signature.ofWire flags free ac = none) (ranks fuel ns es) :
-    Executable.theoryMaudeUnify poll flags free ac ranks fuel ns es = #[#[0]] := by
-  rw [Executable.theoryMaudeUnify, maudeUnify_quiet quiet]
-  exact MaudeUnifyExport.run_malformed (Theory.wire_query_none foreign ns es) ranks fuel
-
-theorem theoryMaudeUnify_malformed {poll : Unit → Bool} (quiet : poll () = false)
-    {sig : Theory.Signature} {ns es} (malformed : sig.query ns es = none) (ranks fuel) :
-    Executable.theoryMaudeUnify poll sig.flags sig.free sig.ac ranks fuel ns es = #[#[0]] := by
-  rw [Executable.theoryMaudeUnify, maudeUnify_quiet quiet]
-  exact MaudeUnifyExport.run_malformed ((Theory.wire_query sig ns es).trans malformed) ranks fuel
 
 /-- Whatever the ranks and the fuel, a decoded query gets the give-up word or
 a complete family of unifiers, with the notion of `theoryUnify_correct`, each
@@ -802,6 +845,20 @@ theorem theoryMaudeUnify_behaviour {poll : Unit → Bool} (quiet : poll () = fal
       MaudeUnifyExport.Reference.run flags free ac ranks fuel ns es := by
   rw [Executable.theoryMaudeUnify, maudeUnify_quiet quiet]
   rfl
+
+/-- Arguments that are not those of a valid signature get the reply to a
+malformed packet. -/
+theorem theoryMaudeUnify_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
+    (foreign : Theory.Signature.ofWire flags free ac = none) (ranks fuel ns es) :
+    Executable.theoryMaudeUnify poll flags free ac ranks fuel ns es = #[#[0]] := by
+  rw [Executable.theoryMaudeUnify, maudeUnify_quiet quiet]
+  exact MaudeUnifyExport.run_malformed (Theory.wire_query_none foreign ns es) ranks fuel
+
+theorem theoryMaudeUnify_malformed {poll : Unit → Bool} (quiet : poll () = false)
+    {sig : Theory.Signature} {ns es} (malformed : sig.query ns es = none) (ranks fuel) :
+    Executable.theoryMaudeUnify poll sig.flags sig.free sig.ac ranks fuel ns es = #[#[0]] := by
+  rw [Executable.theoryMaudeUnify, maudeUnify_quiet quiet]
+  exact MaudeUnifyExport.run_malformed ((Theory.wire_query sig ns es).trans malformed) ranks fuel
 
 /-- The interrupted reply `#[#[4]]` is given exactly when the caller's `poll`
 says stop. It carries no answer. -/
@@ -839,20 +896,6 @@ share), and hints, which order the search and change nothing below: the
 statements hold for every value of them. An accepted family is a complete
 family of unifiers in the sense of `theoryUnify_correct`. -/
 
-/-- Arguments that are not those of a valid signature get the reply to a
-malformed packet. -/
-theorem theoryUnifyCheck_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
-    (foreign : Theory.Signature.ofWire flags free ac = none) (ns es family hints) :
-    Executable.theoryUnifyCheck poll flags free ac ns es family hints = #[#[0]] := by
-  rw [Executable.theoryUnifyCheck, unifyCheck_quiet quiet]
-  exact UnifyFamilyCheck.run_malformed (Theory.wire_query_none foreign ns es) family hints
-
-theorem theoryUnifyCheck_malformed {poll : Unit → Bool} (quiet : poll () = false)
-    {sig : Theory.Signature} {ns es} (malformed : sig.query ns es = none) (family hints) :
-    Executable.theoryUnifyCheck poll sig.flags sig.free sig.ac ns es family hints = #[#[0]] := by
-  rw [Executable.theoryUnifyCheck, unifyCheck_quiet quiet]
-  exact UnifyFamilyCheck.run_malformed ((Theory.wire_query sig ns es).trans malformed) family hints
-
 /-- On a decoded query the reply is `#[#[0]]`, `#[#[1]]`, a refusal
 `#[#[2, reason, index]]` or the give-up word `#[#[3]]`. Whatever the hints,
 the reply `#[#[1]]` means that the rows of the family decode, in an order `vs`
@@ -878,6 +921,20 @@ theorem theoryUnifyCheck_correct {poll : Unit → Bool} (quiet : poll () = false
   · exact .inl h
   · exact .inr (.inl h)
   · exact .inr (.inr (.inl h))
+
+/-- Arguments that are not those of a valid signature get the reply to a
+malformed packet. -/
+theorem theoryUnifyCheck_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
+    (foreign : Theory.Signature.ofWire flags free ac = none) (ns es family hints) :
+    Executable.theoryUnifyCheck poll flags free ac ns es family hints = #[#[0]] := by
+  rw [Executable.theoryUnifyCheck, unifyCheck_quiet quiet]
+  exact UnifyFamilyCheck.run_malformed (Theory.wire_query_none foreign ns es) family hints
+
+theorem theoryUnifyCheck_malformed {poll : Unit → Bool} (quiet : poll () = false)
+    {sig : Theory.Signature} {ns es} (malformed : sig.query ns es = none) (family hints) :
+    Executable.theoryUnifyCheck poll sig.flags sig.free sig.ac ns es family hints = #[#[0]] := by
+  rw [Executable.theoryUnifyCheck, unifyCheck_quiet quiet]
+  exact UnifyFamilyCheck.run_malformed ((Theory.wire_query sig ns es).trans malformed) family hints
 
 /-- The interrupted reply `#[#[4]]` is given exactly when the caller's `poll`
 says stop. It carries no answer. -/
@@ -922,13 +979,7 @@ theorem theoryUnifyChecked_eq (poll : Unit → Bool) (flags free ac ns es family
         Executable.theoryUnify poll flags free ac ns es :=
   unifyChecked_eq _ _ _ _ _
 
-theorem theoryMatch_foreign {flags free ac} (foreign : Theory.Signature.ofWire flags free ac = none)
-    (ns es ids) : Executable.theoryMatch flags free ac ns es ids = #[#[0]] :=
-  exportedTotalMatch_correct.malformed _ _ _ ids (Theory.wire_query_none foreign ns es)
-
-theorem theoryMatch_malformed {sig : Theory.Signature} {ns es} (malformed : sig.query ns es = none)
-    (ids) : Executable.theoryMatch sig.flags sig.free sig.ac ns es ids = #[#[0]] :=
-  exportedTotalMatch_correct.malformed _ _ _ ids ((Theory.wire_query sig ns es).trans malformed)
+/-! ### Matching -/
 
 theorem theoryMatch_correct {sig : Theory.Signature} {ns es d p} (ids)
     (decoded : sig.query ns es = some ⟨d,p⟩) :
@@ -944,14 +995,13 @@ theorem theoryMatch_ambient {sig : Theory.Signature} {ns es d p} (ids)
         (answers.map (SignatureExtension.liftSubst extra)) :=
   exportedTotalMatch_ambient ids ((Theory.wire_query sig ns es).trans decoded)
 
-theorem theoryMatchExists_foreign {flags free ac} (foreign : Theory.Signature.ofWire flags free ac = none)
-    (ns es ids) : Executable.theoryMatchExists flags free ac ns es ids = 0 :=
-  exportedTotalMatchExists_correct.malformed _ _ _ ids (Theory.wire_query_none foreign ns es)
+theorem theoryMatch_foreign {flags free ac} (foreign : Theory.Signature.ofWire flags free ac = none)
+    (ns es ids) : Executable.theoryMatch flags free ac ns es ids = #[#[0]] :=
+  exportedTotalMatch_correct.malformed _ _ _ ids (Theory.wire_query_none foreign ns es)
 
-theorem theoryMatchExists_malformed {sig : Theory.Signature} {ns es}
-    (malformed : sig.query ns es = none) (ids) :
-    Executable.theoryMatchExists sig.flags sig.free sig.ac ns es ids = 0 :=
-  exportedTotalMatchExists_correct.malformed _ _ _ ids ((Theory.wire_query sig ns es).trans malformed)
+theorem theoryMatch_malformed {sig : Theory.Signature} {ns es} (malformed : sig.query ns es = none)
+    (ids) : Executable.theoryMatch sig.flags sig.free sig.ac ns es ids = #[#[0]] :=
+  exportedTotalMatch_correct.malformed _ _ _ ids ((Theory.wire_query sig ns es).trans malformed)
 
 theorem theoryMatchExists_correct {sig : Theory.Signature} {ns es d p} (ids)
     (decoded : sig.query ns es = some ⟨d,p⟩) :
@@ -968,14 +1018,16 @@ theorem theoryMatchExists_ambient {sig : Theory.Signature} {ns es d p} (ids)
         Matching.Scoped (SignatureExtension.query extra p) (TotalMatchWire.Bindable ids) σ :=
   exportedTotalMatchExists_ambient ids ((Theory.wire_query sig ns es).trans decoded) extra
 
-/-! ### Tables -/
+theorem theoryMatchExists_foreign {flags free ac} (foreign : Theory.Signature.ofWire flags free ac = none)
+    (ns es ids) : Executable.theoryMatchExists flags free ac ns es ids = 0 :=
+  exportedTotalMatchExists_correct.malformed _ _ _ ids (Theory.wire_query_none foreign ns es)
 
-theorem theoryCertify_foreign {flags free ac} (foreign : Theory.Signature.ofWire flags free ac = none)
-    (nodes rules fuel) : Executable.theoryCertify flags free ac nodes rules fuel = false := by
-  have spec := CertifiedTableWire.correct (Theory.wirePacket flags free ac nodes rules).ds
-    (Theory.wirePacket flags free ac nodes rules).ns (Theory.wirePacket flags free ac nodes rules).es fuel
-  rw [(Theory.wire_none (nodes := nodes) (rules := rules) foreign).1 #[]] at spec
-  exact spec
+theorem theoryMatchExists_malformed {sig : Theory.Signature} {ns es}
+    (malformed : sig.query ns es = none) (ids) :
+    Executable.theoryMatchExists sig.flags sig.free sig.ac ns es ids = 0 :=
+  exportedTotalMatchExists_correct.malformed _ _ _ ids ((Theory.wire_query sig ns es).trans malformed)
+
+/-! ### Tables -/
 
 /-- What `true` means: the table of the theory, its builtin rules and the user
 rules, decodes and is certified (`exportedCertifyTable_sound`). -/
@@ -984,32 +1036,6 @@ theorem theoryCertify_sound {T : Theory.Table} {fuel}
     ∃ d rs, T.input = some ⟨d,rs,[]⟩ ∧ CertifiedTableWire.Certified rs := by
   obtain ⟨d,rs,decoded,certified⟩ := exportedCertifyTable_sound hit
   exact ⟨d,rs,(Theory.wire_table T).symm.trans decoded,certified⟩
-
-/-- What `true` of the refuter means: the table of the theory, its builtin
-rules and the user rules, decodes, and it is not a canonical presentation
-(`exportedRefuteTable_sound`). This is the table and the presentation of
-`theoryCertify_sound`: `CertifiedTableWire.Certified rs` includes
-`CanonicalPresentation (ruleRoot (TableAmbient.liftRules rs))`. -/
-theorem theoryRefute_sound {T : Theory.Table} {fuel}
-    (hit : Executable.theoryRefute T.flags T.free T.ac T.nodes T.rules fuel = true) :
-    ∃ d rs, T.input = some ⟨d,rs,[]⟩ ∧
-      ¬ CanonicalPresentation (ruleRoot (TableAmbient.liftRules rs)) := by
-  obtain ⟨d,rs,decoded,refuted⟩ := exportedRefuteTable_sound hit
-  exact ⟨d,rs,(Theory.wire_table T).symm.trans decoded,refuted⟩
-
-/-- The certifier and the refuter never both accept one table, whatever
-their budgets. -/
-theorem theoryRefute_certified {T : Theory.Table} {budget fuel}
-    (certified : Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = true) :
-    Executable.theoryRefute T.flags T.free T.ac T.nodes T.rules fuel = false := by
-  cases hit : Executable.theoryRefute T.flags T.free T.ac T.nodes T.rules fuel with
-  | false => rfl
-  | true =>
-    obtain ⟨d,rs,decoded,refuted⟩ := theoryRefute_sound hit
-    obtain ⟨d',rs',decoded',_,can,_⟩ := theoryCertify_sound certified
-    rw [decoded] at decoded'
-    cases decoded'
-    exact (refuted can).elim
 
 /-- `exportedCertifyTable_subterm` on the table of the theory. -/
 theorem theoryCertify_subterm {T : Theory.Table} {d rs q} (decoded : T.input = some ⟨d,rs,q⟩)
@@ -1044,72 +1070,40 @@ theorem theoryTable_builtin (sig : Theory.Signature) (valid : sig.valid) (noFree
   obtain ⟨d,rs,decoded,certified⟩ := theoryCertify_sound hit
   exact ⟨d,rs,decoded,Theory.input_builtinRules decoded rfl,certified⟩
 
+theorem theoryCertify_foreign {flags free ac} (foreign : Theory.Signature.ofWire flags free ac = none)
+    (nodes rules fuel) : Executable.theoryCertify flags free ac nodes rules fuel = false := by
+  have spec := CertifiedTableWire.correct (Theory.wirePacket flags free ac nodes rules).ds
+    (Theory.wirePacket flags free ac nodes rules).ns (Theory.wirePacket flags free ac nodes rules).es fuel
+  rw [(Theory.wire_none (nodes := nodes) (rules := rules) foreign).1 #[]] at spec
+  exact spec
+
+/-- What `true` of the refuter means: the table of the theory, its builtin
+rules and the user rules, decodes, and it is not a canonical presentation
+(`exportedRefuteTable_sound`). This is the table and the presentation of
+`theoryCertify_sound`: `CertifiedTableWire.Certified rs` includes
+`CanonicalPresentation (ruleRoot (TableAmbient.liftRules rs))`. -/
+theorem theoryRefute_sound {T : Theory.Table} {fuel}
+    (hit : Executable.theoryRefute T.flags T.free T.ac T.nodes T.rules fuel = true) :
+    ∃ d rs, T.input = some ⟨d,rs,[]⟩ ∧
+      ¬ CanonicalPresentation (ruleRoot (TableAmbient.liftRules rs)) := by
+  obtain ⟨d,rs,decoded,refuted⟩ := exportedRefuteTable_sound hit
+  exact ⟨d,rs,(Theory.wire_table T).symm.trans decoded,refuted⟩
+
+/-- The certifier and the refuter never both accept one table, whatever
+their budgets. -/
+theorem theoryRefute_certified {T : Theory.Table} {budget fuel}
+    (certified : Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = true) :
+    Executable.theoryRefute T.flags T.free T.ac T.nodes T.rules fuel = false := by
+  cases hit : Executable.theoryRefute T.flags T.free T.ac T.nodes T.rules fuel with
+  | false => rfl
+  | true =>
+    obtain ⟨d,rs,decoded,refuted⟩ := theoryRefute_sound hit
+    obtain ⟨d',rs',decoded',_,can,_⟩ := theoryCertify_sound certified
+    rw [decoded] at decoded'
+    cases decoded'
+    exact (refuted can).elim
+
 /-! ### Reduction -/
-
-theorem theoryPathReduce_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
-    (foreign : Theory.Signature.ofWire flags free ac = none) (nodes rules extra root n) :
-    Executable.theoryPathReduce poll flags free ac nodes rules extra root n = #[#[0]] :=
-  (exportedPathReduce_correct quiet).malformed _ _ _ _ _
-    ((Theory.wire_none (nodes := nodes) (rules := rules) foreign).2.1 _ _)
-
-theorem theoryPathReduce_malformed {poll : Unit → Bool} (quiet : poll () = false)
-    {T : Theory.Table} {extra root} (malformed : T.pathInput extra root = none) (n) :
-    Executable.theoryPathReduce poll T.flags T.free T.ac T.nodes T.rules extra root n = #[#[0]] :=
-  (exportedPathReduce_correct quiet).malformed _ _ _ _ _ ((Theory.wire_path T extra root).trans malformed)
-
-/-- `exportedPathReduce_correct` on the table of the theory and the term at
-`root` of `extra`. -/
-theorem theoryPathReduce_correct {poll : Unit → Bool} (quiet : poll () = false)
-    {T : Theory.Table} {extra root d t rs} (decoded : T.pathInput extra root = some ⟨d,rs,[t]⟩)
-    (n : UInt64) :
-    (∃ u, CheckedReductionWire.Decodes d
-        (Executable.theoryPathReduce poll T.flags T.free T.ac T.nodes T.rules extra root n) u ∧
-      NormalForm (ruleRoot rs) t u ∧
-      ∀ extra : Signature, NormalForm (ruleRoot (SignatureExtension.query extra rs))
-        (SignatureExtension.embed extra t) (SignatureExtension.embed extra u)) ∨
-    (Executable.theoryPathReduce poll T.flags T.free T.ac T.nodes T.rules extra root n = #[#[2]] ∧
-      (¬ ReferenceReduction.Bound rs ∨
-        ∃ u, Reduces (ruleRoot rs) t u ∧ Normal (ruleRoot rs) u ∧ ¬ ∀ k, HasSort t k → HasSort u k)) ∨
-    (Executable.theoryPathReduce poll T.flags T.free T.ac T.nodes T.rules extra root n = #[#[3]] ∧
-      ReferenceReduction.Bound rs ∧ ¬ CheckedReduction.Within rs n.toNat t) :=
-  (exportedPathReduce_correct quiet).valid _ _ _ _ n _ _ _ ((Theory.wire_path T extra root).trans decoded)
-
-theorem theoryPathReduce_interrupted (poll : Unit → Bool) (flags free ac nodes rules extra root n) :
-    Executable.theoryPathReduce poll flags free ac nodes rules extra root n = #[#[4]] ↔
-      poll () = true :=
-  exportedPathReduce_interrupted poll _ _ _ _ n
-
-theorem theoryReduce_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
-    (foreign : Theory.Signature.ofWire flags free ac = none) (nodes rules extra root n) :
-    Executable.theoryReduce poll flags free ac nodes rules extra root n = #[#[0]] :=
-  (exportedSessionReduce_correct quiet).malformed _ _ _ _ _ n
-    ((Theory.wire_none (nodes := nodes) (rules := rules) foreign).2.2.1 _ _)
-
-theorem theoryReduce_malformed {poll : Unit → Bool} (quiet : poll () = false) {T : Theory.Table}
-    {extra root} (malformed : T.reduceInput extra root = none) (n) :
-    Executable.theoryReduce poll T.flags T.free T.ac T.nodes T.rules extra root n = #[#[0]] :=
-  (exportedSessionReduce_correct quiet).malformed _ _ _ _ _ n
-    ((Theory.wire_reduce T extra root).trans malformed)
-
-/-- `exportedSessionReduce_correct` on the table of the theory and the term at
-`root` of `extra`. -/
-theorem theoryReduce_correct {poll : Unit → Bool} (quiet : poll () = false) {T : Theory.Table}
-    {extra root d rs t} (decoded : T.reduceInput extra root = some ⟨d,rs,t⟩)
-    (certified : CertifiedTableWire.Certified rs) :
-    (∀ n, SessionReductionWire.Answer d rs t
-        (Executable.theoryReduce poll T.flags T.free T.ac T.nodes T.rules extra root n) ∨
-      Executable.theoryReduce poll T.flags T.free T.ac T.nodes T.rules extra root n = #[#[3]]) ∧
-    ∀ n : UInt64, CheckedReduction.Within (TableAmbient.liftRules rs) n.toNat t →
-      SessionReductionWire.Answer d rs t
-        (Executable.theoryReduce poll T.flags T.free T.ac T.nodes T.rules extra root n) :=
-  ⟨fun n => (exportedSessionReduce_correct quiet).valid _ _ _ _ _ n _ _ _
-      ((Theory.wire_reduce T extra root).trans decoded) certified,
-    (exportedSessionReduce_correct quiet).completes _ _ _ _ _ _ _ _
-      ((Theory.wire_reduce T extra root).trans decoded) certified⟩
-
-theorem theoryReduce_interrupted (poll : Unit → Bool) (flags free ac nodes rules extra root n) :
-    Executable.theoryReduce poll flags free ac nodes rules extra root n = #[#[4]] ↔ poll () = true :=
-  exportedSessionReduce_interrupted poll _ _ _ _ _ n
 
 /-- Once `theoryCertify` accepts a table, every reduction call on that same
 table replies with the unique normal form of its term, or with a request for
@@ -1133,21 +1127,72 @@ theorem theoryReduce_complete {poll : Unit → Bool} (quiet : poll () = false) {
       (Executable.theoryReduce poll T.flags T.free T.ac T.nodes T.rules extra root n) :=
   exportedSessionReduce_complete quiet ((Theory.wire_reduce T extra root).trans decoded) hit n within
 
+/-- `exportedSessionReduce_correct` on the table of the theory and the term at
+`root` of `extra`. -/
+theorem theoryReduce_correct {poll : Unit → Bool} (quiet : poll () = false) {T : Theory.Table}
+    {extra root d rs t} (decoded : T.reduceInput extra root = some ⟨d,rs,t⟩)
+    (certified : CertifiedTableWire.Certified rs) :
+    (∀ n, SessionReductionWire.Answer d rs t
+        (Executable.theoryReduce poll T.flags T.free T.ac T.nodes T.rules extra root n) ∨
+      Executable.theoryReduce poll T.flags T.free T.ac T.nodes T.rules extra root n = #[#[3]]) ∧
+    ∀ n : UInt64, CheckedReduction.Within (TableAmbient.liftRules rs) n.toNat t →
+      SessionReductionWire.Answer d rs t
+        (Executable.theoryReduce poll T.flags T.free T.ac T.nodes T.rules extra root n) :=
+  ⟨fun n => (exportedSessionReduce_correct quiet).valid _ _ _ _ _ n _ _ _
+      ((Theory.wire_reduce T extra root).trans decoded) certified,
+    (exportedSessionReduce_correct quiet).completes _ _ _ _ _ _ _ _
+      ((Theory.wire_reduce T extra root).trans decoded) certified⟩
+
+theorem theoryReduce_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
+    (foreign : Theory.Signature.ofWire flags free ac = none) (nodes rules extra root n) :
+    Executable.theoryReduce poll flags free ac nodes rules extra root n = #[#[0]] :=
+  (exportedSessionReduce_correct quiet).malformed _ _ _ _ _ n
+    ((Theory.wire_none (nodes := nodes) (rules := rules) foreign).2.2.1 _ _)
+
+theorem theoryReduce_malformed {poll : Unit → Bool} (quiet : poll () = false) {T : Theory.Table}
+    {extra root} (malformed : T.reduceInput extra root = none) (n) :
+    Executable.theoryReduce poll T.flags T.free T.ac T.nodes T.rules extra root n = #[#[0]] :=
+  (exportedSessionReduce_correct quiet).malformed _ _ _ _ _ n
+    ((Theory.wire_reduce T extra root).trans malformed)
+
+theorem theoryReduce_interrupted (poll : Unit → Bool) (flags free ac nodes rules extra root n) :
+    Executable.theoryReduce poll flags free ac nodes rules extra root n = #[#[4]] ↔ poll () = true :=
+  exportedSessionReduce_interrupted poll _ _ _ _ _ n
+
+/-- `exportedPathReduce_correct` on the table of the theory and the term at
+`root` of `extra`. -/
+theorem theoryPathReduce_correct {poll : Unit → Bool} (quiet : poll () = false)
+    {T : Theory.Table} {extra root d t rs} (decoded : T.pathInput extra root = some ⟨d,rs,[t]⟩)
+    (n : UInt64) :
+    (∃ u, CheckedReductionWire.Decodes d
+        (Executable.theoryPathReduce poll T.flags T.free T.ac T.nodes T.rules extra root n) u ∧
+      NormalForm (ruleRoot rs) t u ∧
+      ∀ extra : Signature, NormalForm (ruleRoot (SignatureExtension.query extra rs))
+        (SignatureExtension.embed extra t) (SignatureExtension.embed extra u)) ∨
+    (Executable.theoryPathReduce poll T.flags T.free T.ac T.nodes T.rules extra root n = #[#[2]] ∧
+      (¬ ReferenceReduction.Bound rs ∨
+        ∃ u, Reduces (ruleRoot rs) t u ∧ Normal (ruleRoot rs) u ∧ ¬ ∀ k, HasSort t k → HasSort u k)) ∨
+    (Executable.theoryPathReduce poll T.flags T.free T.ac T.nodes T.rules extra root n = #[#[3]] ∧
+      ReferenceReduction.Bound rs ∧ ¬ CheckedReduction.Within rs n.toNat t) :=
+  (exportedPathReduce_correct quiet).valid _ _ _ _ n _ _ _ ((Theory.wire_path T extra root).trans decoded)
+
+theorem theoryPathReduce_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
+    (foreign : Theory.Signature.ofWire flags free ac = none) (nodes rules extra root n) :
+    Executable.theoryPathReduce poll flags free ac nodes rules extra root n = #[#[0]] :=
+  (exportedPathReduce_correct quiet).malformed _ _ _ _ _
+    ((Theory.wire_none (nodes := nodes) (rules := rules) foreign).2.1 _ _)
+
+theorem theoryPathReduce_malformed {poll : Unit → Bool} (quiet : poll () = false)
+    {T : Theory.Table} {extra root} (malformed : T.pathInput extra root = none) (n) :
+    Executable.theoryPathReduce poll T.flags T.free T.ac T.nodes T.rules extra root n = #[#[0]] :=
+  (exportedPathReduce_correct quiet).malformed _ _ _ _ _ ((Theory.wire_path T extra root).trans malformed)
+
+theorem theoryPathReduce_interrupted (poll : Unit → Bool) (flags free ac nodes rules extra root n) :
+    Executable.theoryPathReduce poll flags free ac nodes rules extra root n = #[#[4]] ↔
+      poll () = true :=
+  exportedPathReduce_interrupted poll _ _ _ _ n
+
 /-! ### Variants -/
-
-theorem theoryVariantCheck_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
-    (foreign : Theory.Signature.ofWire flags free ac = none) (nodes rules extra roots family fuel work) :
-    Executable.theoryVariantCheck poll flags free ac nodes rules extra roots family fuel work = #[#[0]] :=
-  (exportedSessionVariantCheck_correct quiet).malformed _ _ _ _ _ _ fuel work
-    ((Theory.wire_none (nodes := nodes) (rules := rules) foreign).2.2.2 _ _ _)
-
-theorem theoryVariantCheck_malformed {poll : Unit → Bool} (quiet : poll () = false)
-    {T : Theory.Table} {extra roots family} (malformed : T.checkInput extra roots family = none)
-    (fuel work) :
-    Executable.theoryVariantCheck poll T.flags T.free T.ac T.nodes T.rules extra roots family fuel work =
-      #[#[0]] :=
-  (exportedSessionVariantCheck_correct quiet).malformed _ _ _ _ _ _ fuel work
-    ((Theory.wire_check T extra roots family).trans malformed)
 
 /-- `exportedSessionVariantCheck_correct` on the table of the theory and the
 observations and family of `extra`. -/
@@ -1170,12 +1215,6 @@ theorem theoryVariantCheck_correct {poll : Unit → Bool} (quiet : poll () = fal
       ((Theory.wire_check T extra roots family).trans decoded),
     (exportedSessionVariantCheck_correct quiet).accepted _ _ _ _ _ _ fuel work _ _ _ _
       ((Theory.wire_check T extra roots family).trans decoded)⟩
-
-theorem theoryVariantCheck_interrupted (poll : Unit → Bool)
-    (flags free ac nodes rules extra roots family fuel work) :
-    Executable.theoryVariantCheck poll flags free ac nodes rules extra roots family fuel work = #[#[4]] ↔
-      poll () = true :=
-  exportedSessionVariantCheck_interrupted poll _ _ _ _ _ _ fuel work
 
 /-- Once `theoryCertify` accepts a table, a family accepted on a call on that
 same table is a complete set of variants of the observations, with exactly the
@@ -1223,6 +1262,26 @@ theorem theoryVariantCheck_complete {poll : Unit → Bool} (quiet : poll () = fa
   exportedSessionVariantCheck_complete quiet ((Theory.wire_check T extra roots family).trans decoded) hit
     fuel work deep funded
 
+theorem theoryVariantCheck_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
+    (foreign : Theory.Signature.ofWire flags free ac = none) (nodes rules extra roots family fuel work) :
+    Executable.theoryVariantCheck poll flags free ac nodes rules extra roots family fuel work = #[#[0]] :=
+  (exportedSessionVariantCheck_correct quiet).malformed _ _ _ _ _ _ fuel work
+    ((Theory.wire_none (nodes := nodes) (rules := rules) foreign).2.2.2 _ _ _)
+
+theorem theoryVariantCheck_malformed {poll : Unit → Bool} (quiet : poll () = false)
+    {T : Theory.Table} {extra roots family} (malformed : T.checkInput extra roots family = none)
+    (fuel work) :
+    Executable.theoryVariantCheck poll T.flags T.free T.ac T.nodes T.rules extra roots family fuel work =
+      #[#[0]] :=
+  (exportedSessionVariantCheck_correct quiet).malformed _ _ _ _ _ _ fuel work
+    ((Theory.wire_check T extra roots family).trans malformed)
+
+theorem theoryVariantCheck_interrupted (poll : Unit → Bool)
+    (flags free ac nodes rules extra roots family fuel work) :
+    Executable.theoryVariantCheck poll flags free ac nodes rules extra roots family fuel work = #[#[4]] ↔
+      poll () = true :=
+  exportedSessionVariantCheck_interrupted poll _ _ _ _ _ _ fuel work
+
 /-! ### Maude's variants
 
 `theoryMaudeVariants` takes the table and the observations of
@@ -1240,20 +1299,6 @@ a kind-level product of an operator at the top of a left side, when the module's
 instances of each other, and when a structural check of the search or of its
 family fails. The reason word `r` says which (`TamarinAlgebra.TheoryMaudeVariants`);
 it is advice to the caller, and no statement depends on it. -/
-
-theorem theoryMaudeVariants_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
-    (foreign : Theory.Signature.ofWire flags free ac = none) (nodes rules extra roots ranks fuel module sides) :
-    Executable.theoryMaudeVariants poll flags free ac nodes rules extra roots ranks fuel module sides =
-      #[#[0]] := by
-  rw [theoryMaudeVariants_quiet quiet]
-  exact TheoryMaudeVariants.run_foreign foreign nodes rules extra roots ranks fuel module sides
-
-theorem theoryMaudeVariants_malformed {poll : Unit → Bool} (quiet : poll () = false)
-    {T : Theory.Table} {extra roots} (malformed : T.checkInput extra roots #[] = none) (ranks fuel module sides) :
-    Executable.theoryMaudeVariants poll T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module
-      sides = #[#[0]] := by
-  rw [theoryMaudeVariants_quiet quiet]
-  exact TheoryMaudeVariants.run_malformed malformed ranks fuel module sides
 
 /-- Whatever the ranks and the fuel, the observations of a decoded call get the
 give-up word or a family that the variant check decodes, on the same table
@@ -1286,6 +1331,20 @@ theorem theoryMaudeVariants_behaviour {poll : Unit → Bool} (quiet : poll () = 
       TheoryMaudeVariants.Reference.run flags free ac nodes rules extra roots ranks fuel module sides := by
   rw [theoryMaudeVariants_quiet quiet]
   rfl
+
+theorem theoryMaudeVariants_foreign {poll : Unit → Bool} (quiet : poll () = false) {flags free ac}
+    (foreign : Theory.Signature.ofWire flags free ac = none) (nodes rules extra roots ranks fuel module sides) :
+    Executable.theoryMaudeVariants poll flags free ac nodes rules extra roots ranks fuel module sides =
+      #[#[0]] := by
+  rw [theoryMaudeVariants_quiet quiet]
+  exact TheoryMaudeVariants.run_foreign foreign nodes rules extra roots ranks fuel module sides
+
+theorem theoryMaudeVariants_malformed {poll : Unit → Bool} (quiet : poll () = false)
+    {T : Theory.Table} {extra roots} (malformed : T.checkInput extra roots #[] = none) (ranks fuel module sides) :
+    Executable.theoryMaudeVariants poll T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module
+      sides = #[#[0]] := by
+  rw [theoryMaudeVariants_quiet quiet]
+  exact TheoryMaudeVariants.run_malformed malformed ranks fuel module sides
 
 /-- The interrupted reply `#[#[4]]` is given exactly when the caller's `poll`
 says stop. -/

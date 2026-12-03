@@ -18,7 +18,7 @@ name = "TamarinAlgebra.Runtime"
 roots = ["TamarinAlgebra.Runtime", "TamarinAlgebra.Runtime.Wire.Whole"]
 
 [[lean_lib]]
-name = "TamarinAlgebra.CI"
+name = "TamarinAlgebra.Contract"
 
 # Theorems outside the contract: proposer exports and library facts. Not pinned.
 [[lean_lib]]

@@ -23,13 +23,13 @@ jobs:
       - name: Verify Lean implementation contract and ABI
         working-directory: lean
         run: |
-          lake build TamarinAlgebra.CI TamarinAlgebra.Runtime
+          lake build TamarinAlgebra.Contract TamarinAlgebra.Runtime
           # Theorems outside the contract (proposer exports, library facts): built so
           # the proofs stay alive. Nothing here is pinned or promised to a caller.
           lake build TamarinAlgebra.Proposers
           # Replay every declaration of the proof root and of everything it
           # imports in the kernel, starting from an empty environment.
-          lake env leanchecker --fresh TamarinAlgebra.CI
+          lake env leanchecker --fresh TamarinAlgebra.Contract
           # Audit the compiled modules from outside: exports, their contract
           # theorems and statements, the definitions those statements depend
           # on (SpecManifest.txt), the reference code of the behaviour

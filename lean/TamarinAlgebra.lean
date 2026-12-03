@@ -1,4 +1,4 @@
--- The library's catalogue. TamarinAlgebra/CI.lean and TamarinAlgebra/Proposers.lean both
+-- The library's catalogue. TamarinAlgebra/Contract.lean and TamarinAlgebra/Proposers.lean both
 -- import it, so every module listed here, and everything it imports, is built
 -- and checked with them; their theorems, and the tests that import this file
 -- or TamarinAlgebra.Proposers, can use any of it without importing it. The import
@@ -65,7 +65,7 @@ import TamarinAlgebra.Maude.Variants.MaudeVariantsExport
 import TamarinAlgebra.Maude.TheoryVariants.TheoryMaudeVariants
 
 -- Runtime code and contract proofs: in the import closure of TamarinAlgebra.Runtime,
--- or needed by a theorem of TamarinAlgebra.CI.
+-- or needed by a theorem of TamarinAlgebra.Contract.
 import TamarinAlgebra.Wire.TermEncoding
 import TamarinAlgebra.Match.MatchingConjunction
 import TamarinAlgebra.Theory.Xor.BinaryXorClassification
@@ -108,7 +108,7 @@ import TamarinAlgebra.Maude.Variants.MaudeVariantsSearchProofs
 import TamarinAlgebra.Maude.Variants.MaudeVariantsNarrowProofs
 import TamarinAlgebra.Maude.TheoryVariants.TheoryMaudeVariantsWire
 
--- The runtime, whose exports the theorems of TamarinAlgebra/CI.lean state.
+-- The runtime, whose exports the theorems of TamarinAlgebra/Contract.lean state.
 import TamarinAlgebra.Runtime
 
 -- Unpinned proofs and library facts: needed by TamarinAlgebra/Proposers.lean

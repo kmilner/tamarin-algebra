@@ -14,7 +14,7 @@ under the caller's `poll`) replies when its caller never stops it: `#[#[0]]`
 to arguments that are no signature (`run_foreign`) and to observations that do
 not decode (`run_malformed`), the give-up word or a family that the variant
 check decodes to the members of a complete set of variants (`run_correct`),
-and never the interrupted reply (`run_answers`). `TamarinAlgebra/CI.lean` states the
+and never the interrupted reply (`run_answers`). `TamarinAlgebra/Contract.lean` states the
 contract of the export, `theoryMaudeVariants_foreign`, `_malformed`,
 `_correct` and `_interrupted`, from these four. They are proved from two
 lemmas:
@@ -147,7 +147,7 @@ theorem answer_reply [Interrupt] {sig : Theory.Signature} {nodes : Array (Array 
 
 /-! ### The replies of the search, from the two lemmas above
 
-`TamarinAlgebra/CI.lean` states the contract of `tamarin_theory_maude_variants` from
+`TamarinAlgebra/Contract.lean` states the contract of `tamarin_theory_maude_variants` from
 these, through the equation between the export under a `poll` that first
 says `false` and `run` under the caller that never stops it. -/
 
