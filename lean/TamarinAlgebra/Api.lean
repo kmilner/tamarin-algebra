@@ -37,6 +37,7 @@ namespace TamarinAlgebra.Api
 
 /-! ## What a user writes -/
 
+set_option deriving.decEq.linear_construction_threshold 20 in
 /-- The function symbols of a theory. The builtins are those of
 `Spec/Wire/Theory.lean`: Diffie–Hellman (`exp`, `inv`, `one`, `dhNeutral`, and
 the AC product `mult`), exclusive or (AC `xor`, `zero`), bilinear pairing
@@ -183,13 +184,17 @@ def Theory.DenotesVariant (T : Theory) (a : Variant) (r : Rewriting.Variant T.Si
 The operations write their terms as the node rows of `Spec/Wire/Theory.lean`
 and read the replies with the decoders of `Spec/Wire/`. -/
 
+/-- The word of a sort in a row: pub 0, fresh 1, msg 2, node 3, nat 4. -/
+def sortWord : SortId → UInt64
+  | .pub => 0 | .fresh => 1 | .msg => 2 | .node => 3 | .nat => 4
+
 mutual
 /-- The rows of a term appended to `rows` in postorder: its root is the last
 row. A variable is `0, id, sort`, a name `1, id, sort`, an application
 `kind, id, child row…`. -/
 def Term.rows (S : TamarinAlgebra.Theory.Signature) : Term → Array (Array UInt64) → Array (Array UInt64)
-  | .var id s, rows => rows.push #[0, id.toUInt64, TotalUnifyWire.sortCode s]
-  | .name id s, rows => rows.push #[1, id.toUInt64, TotalUnifyWire.sortCode s]
+  | .var id s, rows => rows.push #[0, id.toUInt64, sortWord s]
+  | .name id s, rows => rows.push #[1, id.toUInt64, sortWord s]
   | .app f args, rows =>
     let code := (f.code S).getD (0, 0)
     let (rows, children) := Term.argRows S args rows #[]
@@ -324,7 +329,13 @@ def never : Unit → Bool := fun _ => false
 /-! ## The operations -/
 
 /-- The unifiers of a conjunction of equations modulo the axioms of the
-theory's symbols (`tamarin_theory_unify`). Its rules play no part. -/
+theory's symbols (`tamarin_theory_unify`), a complete set (`Api.unify_correct`).
+Its rules play no part. `.gaveUp` when the rows of the equations do not fit in
+words (`encodable`), or when a member of the complete family adds at least
+`2^64 - bound` variables to the equations, `bound` the least identifier above
+theirs (`TotalUnifyWire.Packet.Overflows`); never on equations without a
+solution that fit (`Api.unify_unsatisfiable`). `.malformed` exactly when the
+signature is not valid or an equation does not denote (`Api.unify_malformed`). -/
 def unify (T : Theory) (eqs : List (Term × Term)) : Reply (List Subst) :=
   let S := T.signature
   if !(S.valid && (T.problem eqs).isSome) then .malformed
@@ -374,7 +385,11 @@ def bindableIds (eqs : List (Term × Term)) (bindable : List Variable) : Option 
 
 /-- The matches of the left sides of the equations (patterns) on their right
 sides (subjects) modulo the axioms of the theory's symbols, binding only the
-variables of `bindable` (`tamarin_theory_match`). Its rules play no part. -/
+variables of `bindable` (`tamarin_theory_match`, `Api.matchTerms_correct`). Its
+rules play no part. `.gaveUp` when the rows do not fit in words, or when two
+pattern variables with one identifier differ in whether they are in `bindable`
+(`bindableIds`: the matcher receives identifiers); otherwise it answers
+(`Api.matchTerms_answers`). `.malformed` as for `unify`. -/
 def matchTerms (T : Theory) (eqs : List (Term × Term)) (bindable : List Variable) : Reply (List Subst) :=
   let S := T.signature
   if !(S.valid && (T.problem eqs).isSome) then .malformed
@@ -395,14 +410,21 @@ def matchTerms (T : Theory) (eqs : List (Term × Term)) (bindable : List Variabl
 /-- Whether the certifier accepts the theory, with the given budget
 (`tamarin_theory_certify`): its rules, builtin and user, are range restricted,
 terminating and confluent modulo the axioms, keep sorts, and have the finite
-variant property. `false` claims nothing. -/
+variant property (`Api.certify_sound`). `false` claims nothing; it is the
+reply to a theory that is not well formed (`Theory.wellFormed`) or whose table
+does not fit in words. -/
 def certify (T : Theory) (budget : Nat) : Bool :=
   T.wellFormed && T.encodable &&
     Executable.theoryCertify T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules (clamp budget)
 
 /-- The normal form of a term under the rules of the theory
-(`tamarin_theory_reduce`), searched to depth `fuel`. The answer is the normal
-form once `certify` accepted the theory. -/
+(`tamarin_theory_reduce`), searched to depth `fuel`. The answer is the unique
+normal form once `certify` accepted the theory (`Api.reduce_correct`). `.gaveUp`
+when the rows of the call do not fit after those of the table
+(`Theory.callFits`), or when a rewrite path from the term has at least `fuel`
+steps: on a certified theory it answers whenever `fuel` bounds every path
+(`Api.reduce_complete`). `.malformed` exactly when the theory is not well
+formed or the term does not denote (`Api.reduce_malformed`). -/
 def reduce (T : Theory) (t : Term) (fuel : Nat) : Reply Term :=
   let S := T.signature
   if !(T.wellFormed && (T.denote t).isSome) then .malformed
@@ -444,7 +466,13 @@ def values (T : Theory) (ts : List Term) (fuel : Nat) (a : Subst) : Option Varia
 /-- A complete family of variants of the terms `ts` under the rules of the
 theory, each with its values (`tamarin_theory_maude_variants`, whose family is
 then reduced with `reduce`), searched with fuel `fuel`. The answer is complete
-once `certify` accepted the theory. -/
+once `certify` accepted the theory (`Api.variants_correct`). A variable a
+variant introduces has an identifier from `2^63`. `.gaveUp` when the rows do
+not fit, when the export gives up (its fuel or work runs out, the rules are not
+AC-coherent, a structural check fails: no statement limits it), when its family
+does not fit in words, or when `reduce` gives up on a value. `.malformed`
+exactly when the theory is not well formed or a term does not denote
+(`Api.variants_malformed`). -/
 def variants (T : Theory) (ts : List Term) (fuel : Nat) : Reply (List Variant) :=
   let S := T.signature
   if !(T.wellFormed && (ts.mapM T.denote).isSome) then .malformed

@@ -24,12 +24,15 @@ PROPOSERS = (ROOT / "TamarinAlgebra/Proposers.lean").read_text()
 # module, so mutations check the current source rather than an old imported
 # .olean. The module holds the text of TamarinAlgebra/Runtime.lean, which defines the
 # exports, followed by every contract theorem of the proof root. It imports
-# what the proof root imports except the umbrella module, which imports the
-# compiled runtime.
+# what the proof root imports except the umbrella module and the typed API,
+# which import the compiled runtime. The statements of the typed API follow
+# `end TamarinAlgebra` in the proof root, so they are not assembled either: they
+# are proved from the statements that are.
 RUNTIME = (ROOT / "TamarinAlgebra/Runtime.lean").read_text()
 imports = list(dict.fromkeys(
     line for line in (RUNTIME + SOURCE).splitlines()
     if line.startswith("import ") and line not in ("import TamarinAlgebra", "import Lean")
+    and not line.startswith("import TamarinAlgebra.Api")
 ))
 CONTRACT = SOURCE[SOURCE.index("\nnamespace TamarinAlgebra\n"):SOURCE.index("\nend TamarinAlgebra\n") + len("\nend TamarinAlgebra\n")]
 EXECUTABLE = "\n".join(imports) + "\n" + "\n".join(
@@ -489,12 +492,19 @@ def standalone_audit(directory: str, env: dict) -> None:
                      "TamarinAlgebra.CertifiedTableWire.Certified", "TamarinAlgebra.VariantCertificate.Closed",
                      "TamarinAlgebra.MaudeOperations.CanonicalPresentation",
                      "TamarinAlgebra.MaudeOperations.VariantReply", "TamarinAlgebra.TableWire.input",
-                     "TamarinAlgebra.TotalUnifyWire.input", "TamarinAlgebra.SessionVariantCheckWire.input"]:
+                     "TamarinAlgebra.TotalUnifyWire.input", "TamarinAlgebra.SessionVariantCheckWire.input",
+                     # the typed API: its denotations and the operations, which call exports
+                     "TamarinAlgebra.Api.denote", "TamarinAlgebra.Api.Theory.problem",
+                     "TamarinAlgebra.Api.Theory.equations", "TamarinAlgebra.Api.Theory.Denotes",
+                     "TamarinAlgebra.Api.unify", "TamarinAlgebra.Api.variants"]:
         assert re.search(rf"^\w+ {re.escape(constant)} [0-9a-f]{{64}}$", recorded, flags=re.M), (
             f"{constant}, part of the contract, is not recorded")
     for constant in ["TamarinAlgebra.MixedUnification", "TamarinAlgebra.CertifiedTable.admits",
                      "TamarinAlgebra.CheckedReduction.run", "TamarinAlgebra.CheckedReductionWire.admitted",
-                     "TamarinAlgebra.VariantCertificate.check", "TamarinAlgebra.ACSystem"]:
+                     "TamarinAlgebra.VariantCertificate.check", "TamarinAlgebra.ACSystem",
+                     # the typed API calls exports, which are followed by type only
+                     "TamarinAlgebra.Executable.totalUnify", "TamarinAlgebra.TotalUnifyWire.run",
+                     "TamarinAlgebra.Executable.sessionReduce", "TamarinAlgebra.TheoryMaudeVariants.run"]:
         assert not re.search(rf"^\w+ {re.escape(constant)}\b", recorded, flags=re.M), (
             f"{constant}, an implementation or reference procedure, is recorded as specification")
     assert not re.search(r"^contract ", recorded, flags=re.M), "a constant is recorded by type only"
@@ -531,6 +541,12 @@ def standalone_audit(directory: str, env: dict) -> None:
     assert proposers, "manifest layout changed"
     gone = twice = promoted = proposers[0]
     mutated = mutated.replace(gone, "")
+    # A statement of the typed API, listed with the theorems that mention no export.
+    api_line = next(l for l in manifest.splitlines()
+                    if l.split()[:2] == ["theorem", "TamarinAlgebra.Api.unify_correct"])
+    api_print = api_line.split()[2]
+    mutated = mutated.replace(api_line + "\n",
+                              api_line[:-1] + ("0" if api_print[-1] != "0" else "1") + "\n")
     path = root / "MutatedManifest.txt"
     path.write_text(mutated)
     # The recorded specification closure: one constant changed, one no longer
@@ -540,9 +556,14 @@ def standalone_audit(directory: str, env: dict) -> None:
     assert len(pins) > 100 and all(len(line.split()) == 3 for line in pins), "spec layout changed"
     changed, removed = pins[len(pins) // 3].split(), pins[2 * len(pins) // 3].split()
     flipped = changed[2][:-1] + ("0" if changed[2][-1] != "0" else "1")
+    # A definition of the typed API, edited without regenerating the record.
+    denoted = next(line for line in pins if line.split()[1] == "TamarinAlgebra.Api.denote").split()
+    assert denoted not in (changed, removed), "spec layout changed"
+    redenoted = denoted[2][:-1] + ("0" if denoted[2][-1] != "0" else "1")
     spec_path = root / "MutatedSpec.txt"
     spec_path.write_text("\n".join(
-        [" ".join(changed[:2] + [flipped]) if line.split() == changed else line
+        [" ".join(changed[:2] + [flipped]) if line.split() == changed else
+         " ".join(denoted[:2] + [redenoted]) if line.split() == denoted else line
          for line in spec if line.split() != removed]
         + [f"def TamarinAlgebra.NoSuchSpecificationConstant {'0' * 64}"]) + "\n")
     # The recorded reference closures: a reference definition edited without
@@ -583,6 +604,9 @@ def standalone_audit(directory: str, env: dict) -> None:
         ("contract theorem about another export",
          f"contract theorem {donor.split()[1]} does not mention {misplaced.split()[2]}"),
         ("changed specification constant", f"specification constant {changed[1]} changed"),
+        ("changed statement of the typed API",
+         "the statement of contract theorem TamarinAlgebra.Api.unify_correct changed"),
+        ("changed definition of the typed API", "specification constant TamarinAlgebra.Api.denote changed"),
         ("specification constant missing from the record",
          f"{removed[0]} {removed[1]} now gives a contract statement its meaning but is not in"),
         ("recorded constant outside the specification closure",

@@ -41,11 +41,13 @@ theorem toNat_small {n : Nat} (h : n < UInt64.size) : n.toUInt64.toNat = n := by
 
 /-! ## The shape of the rows -/
 
+theorem sortWord_eq (s : SortId) : sortWord s = sortCode s := by cases s <;> rfl
+
 mutual
 theorem rows_prefix (S : TamarinAlgebra.Theory.Signature) :
     ∀ (t : Term) (R : Array (Array UInt64)), ∃ S', t.rows S R = R ++ S'
-  | .var id s, R => ⟨#[#[0, id.toUInt64, sortCode s]], by simp [Term.rows]⟩
-  | .name id s, R => ⟨#[#[1, id.toUInt64, sortCode s]], by simp [Term.rows]⟩
+  | .var id s, R => ⟨#[#[0, id.toUInt64, sortCode s]], by simp [Term.rows, sortWord_eq]⟩
+  | .name id s, R => ⟨#[#[1, id.toUInt64, sortCode s]], by simp [Term.rows, sortWord_eq]⟩
   | .app f args, R => by
     obtain ⟨S', cs, h⟩ := argRows_prefix S args R #[]
     refine ⟨S'.push (#[((f.code S).getD (0, 0)).1, ((f.code S).getD (0, 0)).2] ++ (#[] ++ cs)), ?_⟩
@@ -150,7 +152,8 @@ theorem rows_decode (D : Decoder S N Rel L bound) (hb : bound ≤ UInt64.size) :
     simp only [denote, Option.some.injEq] at hy
     subst hy
     simp only [Term.fits, decide_eq_true_eq] at hf
-    have hS : S' = #[#[0, id.toUInt64, sortCode s]] := append_cancel (hr.symm.trans (by simp [Term.rows]))
+    have hS : S' = #[#[0, id.toUInt64, sortCode s]] :=
+      append_cancel (hr.symm.trans (by simp [Term.rows, sortWord_eq]))
     subst hS
     simp only [Array.size_append, List.size_toArray, List.length_cons, List.length_nil] at hsz
     obtain ⟨x, hx, rx⟩ := D.var acc id s (by omega) hf
@@ -161,7 +164,8 @@ theorem rows_decode (D : Decoder S N Rel L bound) (hb : bound ≤ UInt64.size) :
     simp only [denote, Option.some.injEq] at hy
     subst hy
     simp only [Term.fits, decide_eq_true_eq] at hf
-    have hS : S' = #[#[1, id.toUInt64, sortCode s]] := append_cancel (hr.symm.trans (by simp [Term.rows]))
+    have hS : S' = #[#[1, id.toUInt64, sortCode s]] :=
+      append_cancel (hr.symm.trans (by simp [Term.rows, sortWord_eq]))
     subst hS
     simp only [Array.size_append, List.size_toArray, List.length_cons, List.length_nil] at hsz
     obtain ⟨x, hx, rx⟩ := D.name acc id s (by omega) hf (hL _ (by simp))

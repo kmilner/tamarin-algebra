@@ -127,6 +127,15 @@ and sessions on a certified table and says what a certificate asserts
 (`CertifiedTableWire.Certified`); `Spec/Wire/VariantDecision.lean` lists the
 replies the variant check may give (`VariantCheckWire.Decision`).
 
+## Using it from Lean
+
+`TamarinAlgebra/Api.lean` calls the exports on terms written as Lean values.
+Its statements, in the section "Typed API" of `TamarinAlgebra/Contract.lean`,
+are about the denotations of those terms (`Api.Theory.denote`) in the
+signature of `Spec/Wire/Theory.lean` (`Api.Theory.Sig`), with the definitions
+above: `CompleteSet`, `Matching.Complete`, `CanonicalPresentation`,
+`ReductionReply` and `VariantReply`. `Tests/ApiExample.lean` shows them in use.
+
 ## What is not here
 
 The exports themselves (`TamarinAlgebra/Runtime.lean`): the contract states

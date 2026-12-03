@@ -94,6 +94,10 @@ import TamarinAlgebra.Maude.TheoryVariants.TheoryMaudeVariantsWire
 -- The runtime, whose exports the theorems of TamarinAlgebra/Contract.lean state.
 import TamarinAlgebra.Runtime
 
+-- The typed API, which calls the exports on terms written as Lean values, and
+-- the proofs of its statements in TamarinAlgebra/Contract.lean.
+import TamarinAlgebra.Api.Facts
+
 -- Unpinned proofs and library facts: needed by TamarinAlgebra/Proposers.lean
 -- (unpinned), by tests, or by both, and by nothing above.
 import TamarinAlgebra.Theory.SignatureTable

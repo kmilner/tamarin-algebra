@@ -149,6 +149,89 @@ cargo --config 'patch."https://github.com/kmilner/tamarin-algebra.git".tamarin-a
   test -p tamarin-term --test proved_only_backend
 ```
 
+## Using it from Lean
+
+[`lean/TamarinAlgebra/Api.lean`](lean/TamarinAlgebra/Api.lean) calls the same exports on terms written as Lean values instead of machine words: `unify`, `matchTerms`, `certify`, `reduce` and `variants`. Each has a theorem in the contract that says what its answer means, with the definitions of the specification, about the denotations of its inputs and outputs (`Theory.denote`). A reply is `.answer`, `.gaveUp`, which claims nothing, or `.malformed`, the reply to an input that does not denote.
+
+Require the `lean/` directory of this repository from a Lake package on the same Lean toolchain (`lean/lean-toolchain`):
+
+```toml
+[[require]]
+name = "tamarin-algebra"
+git = "https://github.com/kmilner/tamarin-algebra.git"
+rev = "main"
+subDir = "lean"
+```
+
+`import TamarinAlgebra.Api` brings the operations, `import TamarinAlgebra.Contract` their theorems too. From [`lean/Tests/ApiExample.lean`](lean/Tests/ApiExample.lean), Diffie-Hellman with one user function `h`:
+
+```lean
+/-- Diffie–Hellman, with one user function `h` of arity 1: user symbol 0. -/
+def dh : Api.Theory where
+  signature := { dh := true, xor := false, bp := false, mset := false, nat := false, free := #[1], ac := 0 }
+  rules := []
+
+def x : Api.Term := .var 0 .msg
+def y : Api.Term := .var 1 .msg
+def g : Api.Term := .name 0 .pub
+def h (t : Api.Term) : Api.Term := .app (.user 0) [t]
+def exp (a b : Api.Term) : Api.Term := .app .exp [a, b]
+def mult (a b : Api.Term) : Api.Term := .app .mult [a, b]
+
+#guard unify dh [(h x, h (h y))] == .answer [[(⟨0, .msg⟩, h y), (⟨1, .msg⟩, y)]]
+#guard matchTerms dh [(exp g x, exp g (h y))] [⟨0, .msg⟩] == .answer [[(⟨0, .msg⟩, h y), (⟨1, .msg⟩, y)]]
+#guard certify dh 100
+#guard reduce dh (exp (exp g x) y) 100 == .answer (exp g (mult x y))
+#guard variants dh [exp g x] 1000 == .answer [
+  ⟨[(⟨0, .msg⟩, .var (2 ^ 63) .msg)], [exp g (.var (2 ^ 63) .msg)]⟩,
+  ⟨[(⟨0, .msg⟩, .app .one [])], [g]⟩]
+```
+
+The five statements, from [`lean/TamarinAlgebra/Contract.lean`](lean/TamarinAlgebra/Contract.lean). Every answer of `unify` denotes a unifier, the answers form a complete set, and none moves a variable outside the equations:
+
+```lean
+theorem unify_correct {T : Theory} {eqs : List (Term × Term)} {answers : List Subst}
+    (h : unify T eqs = .answer answers) :
+    ∃ p σs, T.problem eqs = some p ∧ Aligned T.Denotes answers σs ∧ CompleteSet p σs ∧
+      ∀ σ ∈ σs, DomainRestricted p σ :=
+```
+
+Every answer of `matchTerms` denotes a match that binds only variables of `bindable`, and every such match agrees with one of them ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
+
+```lean
+theorem matchTerms_correct {T : Theory} {eqs : List (Term × Term)} {bindable : List Variable}
+    {answers : List Subst} (h : matchTerms T eqs bindable = .answer answers) :
+    ∃ p σs, T.problem eqs = some p ∧ Aligned T.Denotes answers σs ∧ Matching.Complete p (· ∈ bindable) σs :=
+```
+
+A theory `certify` accepts has rules, its builtin rules and the user's, that are range restricted, terminating and confluent modulo the axioms, keep sorts and have the finite variant property ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
+
+```lean
+theorem certify_sound {T : Theory} {budget : Nat} (h : certify T budget = true) :
+    ∃ R, T.equations = some R ∧ ReferenceReduction.Bound R ∧ CanonicalPresentation (ruleRoot R) ∧
+      FiniteVariantProperty (ruleRoot R) :=
+```
+
+On such a theory the answer of `reduce` is the unique normal form ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
+
+```lean
+theorem reduce_correct {T : Theory} {budget : Nat} {t : Term} {fuel : Nat} {u : Term}
+    (c : certify T budget = true) (h : reduce T t fuel = .answer u) :
+    ∃ R t' u', T.equations = some R ∧ T.denote t = some t' ∧ T.denote u = some u' ∧
+      ReductionReply (ruleRoot R) t' u' :=
+```
+
+and the answer of `variants` a complete family of variants, each with the normal forms of its instance as values ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
+
+```lean
+theorem variants_correct {T : Theory} {budget : Nat} {ts : List Term} {fuel : Nat} {rows : List Variant}
+    (c : certify T budget = true) (h : variants T ts fuel = .answer rows) :
+    ∃ R q rows', T.equations = some R ∧ ts.mapM T.denote = some q ∧ Aligned T.DenotesVariant rows rows' ∧
+      VariantReply (ruleRoot R) q [] rows' :=
+```
+
+[`lean/README.md`](lean/README.md#the-typed-api) says when each operation gives up and how the audit pins the interface.
+
 ## Continuous integration
 
 The `lean-spec` job of [`ci.yml`](.github/workflows/ci.yml):

@@ -25,6 +25,7 @@ import TamarinAlgebra.Theory.TheoryRules
 import TamarinAlgebra.Maude.TheoryVariants.TheoryMaudeVariantsContract
 import TamarinAlgebra.Maude.Unify.MaudeUnifyReference
 import TamarinAlgebra.Maude.TheoryVariants.TheoryMaudeVariantsReference
+import TamarinAlgebra.Api.Facts
 import Lean
 
 /-!
@@ -35,8 +36,9 @@ pins its kernel statement in `ExportManifest.txt` and every definition the
 statement depends on in `SpecManifest.txt`. Those definitions are the
 specification under `TamarinAlgebra/Spec/`; `TamarinAlgebra/Spec.lean` is the
 place to start reading them. Each statement mentions a contract export, one of
-the fifteen exports whose reply the Rust backend uses as the answer, or states
-a property of the specification itself.
+the fifteen exports whose reply the Rust backend uses as the answer, or an
+operation of the typed API (`TamarinAlgebra/Api.lean`), which calls them, or
+states a property of the specification itself.
 
 ## Contents
 
@@ -87,6 +89,11 @@ reply has.
   `theoryMaudeUnify_behaviour`; `_foreign`, `_malformed`, `_interrupted`.
   `tamarin_theory_maude_variants`: `theoryMaudeVariants_correct`,
   `theoryMaudeVariants_behaviour`; `_foreign`, `_malformed`, `_interrupted`.
+* Typed API (`TamarinAlgebra/Api.lean`), after `end TamarinAlgebra`:
+  `Api.unify_correct`, `Api.unify_empty`, `Api.unify_unsatisfiable`;
+  `Api.matchTerms_correct`, `Api.matchTerms_answers`; `Api.certify_sound`;
+  `Api.reduce_correct`, `Api.reduce_complete`; `Api.variants_correct`; and
+  `_malformed` of `unify`, `matchTerms`, `reduce` and `variants`.
 
 The public theorems that do not take the theory of a file
 (`exportedUnpackConjunction_correct`, `exportedNameUnifiers_correct`,
@@ -1366,6 +1373,132 @@ theorem theoryMaudeVariants_interrupted (poll : Unit → Bool) (flags free ac no
 end Theory
 
 end TamarinAlgebra
+
+/-! ## Typed API
+
+`TamarinAlgebra/Api.lean` calls the theory exports above on terms written as
+Lean values (`Api.Term`, `Api.Theory`), with a `poll` that never says stop.
+Each statement below says what the export an operation calls replies, read
+through the encoding and decoding of `TamarinAlgebra.Api`, about the
+denotations of the operation's inputs and outputs (`Api.Theory.denote`,
+`Api.Theory.problem`, `Api.Theory.equations`, `Api.Theory.Denotes`,
+`Api.Theory.DenotesVariant`) in the signature of the theory
+(`Api.Theory.Sig`: its declared symbols and every name). Each is proved from
+the statements of the exports above, which its proof names, and the lemmas of
+`TamarinAlgebra/Api/`. A reply `.gaveUp` claims nothing; `unify_unsatisfiable`,
+`matchTerms_answers` and `reduce_complete` say where it cannot occur, and
+`_malformed` says when `.malformed` does. The section follows
+`end TamarinAlgebra` so that `Tests/check_audit.py`, which assembles the
+statements above with the text of the runtime, leaves it out: the typed API
+imports the compiled runtime. -/
+
+namespace TamarinAlgebra.Api
+open Rewriting MaudeOperations
+
+/-! ### Unification -/
+
+/-- Every answer denotes a unifier, the answers form a complete set of
+unifiers of the equations, and none moves a variable outside them. -/
+theorem unify_correct {T : Theory} {eqs : List (Term × Term)} {answers : List Subst}
+    (h : unify T eqs = .answer answers) :
+    ∃ p σs, T.problem eqs = some p ∧ Aligned T.Denotes answers σs ∧ CompleteSet p σs ∧
+      ∀ σ ∈ σs, DomainRestricted p σ :=
+  unify_correct_of (fun decoded answered => theoryUnify_ambient rfl decoded answered) h
+
+/-- The empty family proves that the equations have no solution. -/
+theorem unify_empty {T : Theory} {eqs : List (Term × Term)} (h : unify T eqs = .answer []) :
+    ∃ p, T.problem eqs = some p ∧ ¬ p.Satisfiable := by
+  obtain ⟨p, σs, hp, al, complete, _⟩ := unify_correct h
+  cases σs with
+  | nil => exact ⟨p, hp, (complete_empty_iff p).mp complete⟩
+  | cons => exact al.elim
+
+/-- Equations without a solution, written in words, get the empty family. -/
+theorem unify_unsatisfiable {T : Theory} {eqs : List (Term × Term)} {P : Problem T.Sig}
+    (valid : T.signature.valid = true) (hP : T.problem eqs = some P) (enc : encodable T.signature (sides eqs) = true)
+    (unsolvable : ¬ P.Satisfiable) : unify T eqs = .answer [] :=
+  unify_unsatisfiable_of (fun decoded none => theoryUnify_unsatisfiable rfl decoded none) valid hP enc unsolvable
+
+theorem unify_malformed (T : Theory) (eqs : List (Term × Term)) :
+    unify T eqs = .malformed ↔ (T.signature.valid && (T.problem eqs).isSome) = false :=
+  unify_malformed_iff T eqs
+
+/-! ### Matching -/
+
+/-- Every answer denotes a match that binds only variables of `bindable`, and
+every such match agrees with an answer on the variables of the patterns. -/
+theorem matchTerms_correct {T : Theory} {eqs : List (Term × Term)} {bindable : List Variable}
+    {answers : List Subst} (h : matchTerms T eqs bindable = .answer answers) :
+    ∃ p σs, T.problem eqs = some p ∧ Aligned T.Denotes answers σs ∧ Matching.Complete p (· ∈ bindable) σs :=
+  matchTerms_correct_of (fun ids decoded => theoryMatch_ambient ids decoded) h
+
+/-- The matcher answers every query that can be written in words and whose
+bindable pattern variables are told apart by identifier. -/
+theorem matchTerms_answers {T : Theory} {eqs : List (Term × Term)} {bindable : List Variable}
+    {P : Problem T.Sig} {ids : Array UInt64} (valid : T.signature.valid = true) (hP : T.problem eqs = some P)
+    (enc : encodable T.signature (sides eqs) = true) (hids : bindableIds eqs bindable = some ids) :
+    ∃ answers, matchTerms T eqs bindable = .answer answers :=
+  matchTerms_answers_of (fun ids decoded => theoryMatch_correct ids decoded) valid hP enc hids
+
+theorem matchTerms_malformed (T : Theory) (eqs : List (Term × Term)) (bindable : List Variable) :
+    matchTerms T eqs bindable = .malformed ↔ (T.signature.valid && (T.problem eqs).isSome) = false :=
+  matchTerms_malformed_iff T eqs bindable
+
+/-! ### Certification -/
+
+/-- The rules of the theory, its builtin rules and the user rules, are range
+restricted, a canonical presentation over every name, and have the finite
+variant property. -/
+theorem certify_sound {T : Theory} {budget : Nat} (h : certify T budget = true) :
+    ∃ R, T.equations = some R ∧ ReferenceReduction.Bound R ∧ CanonicalPresentation (ruleRoot R) ∧
+      FiniteVariantProperty (ruleRoot R) :=
+  certify_sound_of (fun hit => theoryCertify_sound hit) h
+
+/-! ### Reduction -/
+
+/-- On a certified theory, an answer denotes the unique normal form of the
+term. -/
+theorem reduce_correct {T : Theory} {budget : Nat} {t : Term} {fuel : Nat} {u : Term}
+    (c : certify T budget = true) (h : reduce T t fuel = .answer u) :
+    ∃ R t' u', T.equations = some R ∧ T.denote t = some t' ∧ T.denote u = some u' ∧
+      ReductionReply (ruleRoot R) t' u' :=
+  reduce_correct_of (fun hit => theoryCertify_sound hit)
+    (fun decoded hit => theoryReduce_certified rfl decoded hit)
+    (fun malformed n => theoryReduce_malformed rfl malformed n) c h
+
+/-- On a certified theory, a term that can be written in words gets an answer
+whenever `fuel` bounds every rewrite path from it. -/
+theorem reduce_complete {T : Theory} {budget : Nat} {t : Term} {fuel : Nat} {y : TamarinAlgebra.Term T.Sig}
+    (c : certify T budget = true) (fits : T.callFits [t] = true) (hy : T.denote t = some y) :
+    ∃ R, T.equations = some R ∧
+      (CheckedReduction.Within R (clamp fuel).toNat y → ∃ u, reduce T t fuel = .answer u) :=
+  reduce_complete_of (fun hit => theoryCertify_sound hit)
+    (fun decoded hit n within => theoryReduce_complete rfl decoded hit n within) c fits hy
+
+theorem reduce_malformed (T : Theory) (t : Term) (fuel : Nat) :
+    reduce T t fuel = .malformed ↔ (T.wellFormed && (T.denote t).isSome) = false :=
+  reduce_malformed_iff T t fuel
+
+/-! ### Variants -/
+
+/-- On a certified theory, the answer denotes a complete family of variants
+of the terms, each with values that are normal forms of its instance. -/
+theorem variants_correct {T : Theory} {budget : Nat} {ts : List Term} {fuel : Nat} {rows : List Variant}
+    (c : certify T budget = true) (h : variants T ts fuel = .answer rows) :
+    ∃ R q rows', T.equations = some R ∧ ts.mapM T.denote = some q ∧ Aligned T.DenotesVariant rows rows' ∧
+      VariantReply (ruleRoot R) q [] rows' :=
+  variants_correct_of (fun hit => theoryCertify_sound hit)
+    (fun decoded hit => theoryReduce_certified rfl decoded hit)
+    (fun malformed n => theoryReduce_malformed rfl malformed n)
+    (fun decoded ranks fuel module sides => theoryMaudeVariants_correct rfl decoded ranks fuel module sides)
+    (fun malformed ranks fuel module sides => theoryMaudeVariants_malformed rfl malformed ranks fuel module sides)
+    c h
+
+theorem variants_malformed (T : Theory) (ts : List Term) (fuel : Nat) :
+    variants T ts fuel = .malformed ↔ (T.wellFormed && (ts.mapM T.denote).isSome) = false :=
+  variants_malformed_iff T ts fuel
+
+end TamarinAlgebra.Api
 
 open Lean Meta in
 /-- Lean 4.36 compiles constructor indices using a runtime tag read. Check the
