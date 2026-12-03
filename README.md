@@ -4,11 +4,82 @@ A proved replacement for the Maude subprocess of the [Tamarin prover](https://ta
 
 The solvers are written in [Lean 4](https://lean-lang.org). Each function the prover calls comes with theorems, checked by Lean's kernel, that say what its reply means. The Rust prover [tamarin-rs](https://github.com/kmilner/tamarin-rs) links the compiled solvers into its own process, so it needs no Maude binary.
 
+## Scope
+
+This covers the part of Maude that Tamarin uses, not Maude in general: terms over free, commutative (C) and associative-commutative (AC) operators without identity elements; unification and matching modulo those axioms; and reduction and variants for the convergent theories Tamarin emits, which are the builtins (Diffie-Hellman, bilinear pairing, XOR, multisets, natural numbers) together with the user's equations.
+
+## The specification
+
+[`lean/TamarinAlgebra/Spec.lean`](lean/TamarinAlgebra/Spec.lean) is the place to start: it imports the definitions under [`lean/TamarinAlgebra/Spec/`](lean/TamarinAlgebra/Spec/) in reading order and walks through them. [`lean/TamarinAlgebra/Contract.lean`](lean/TamarinAlgebra/Contract.lean) states, in those terms, what each exported function replies. Four definitions carry most of the meaning. They are quoted here verbatim from the source, and CI checks that they still are ([`lean/Tests/check_readme_spec.py`](lean/Tests/check_readme_spec.py)).
+
+**Unification.** A list of substitutions answers a problem (a conjunction of equations) when every member solves it modulo the axioms and every solution is an instance of a member, with one instantiation for all the problem's variables. From [`Spec/Unification.lean`](lean/TamarinAlgebra/Spec/Unification.lean):
+
+```lean
+/-- Every answer solves the whole conjunction with one substitution. -/
+def Sound {sig : Signature} (p : Problem sig) (answers : List (Substitution sig)) : Prop :=
+  ∀ σ ∈ answers, p.Solves σ
+
+/-- Coverage includes nonground solutions, repeated variables, alien free
+subterms, multiple AC/C symbols, and substitutions that narrow sorts.
+The same δ must witness the factorization on ALL input variables. -/
+def Covers {sig : Signature} (p : Problem sig) (answers : List (Substitution sig)) : Prop :=
+  ∀ ρ : Substitution sig, p.Solves ρ →
+    ∃ σ ∈ answers, Substitution.InstanceOn p.Occurs ρ σ
+
+structure CompleteSet {sig : Signature} (p : Problem sig)
+    (answers : List (Substitution sig)) : Prop where
+  sound : Sound p answers
+  covers : Covers p answers
+```
+
+**Matching.** The subject is rigid and only the variables the caller lets bind are bound; every match agrees with some answer on the pattern's variables. From [`Spec/Matching.lean`](lean/TamarinAlgebra/Spec/Matching.lean):
+
+```lean
+structure Complete (p : Problem sig) (bindable : Variable → Prop)
+    (answers : List (Substitution sig)) : Prop where
+  sound : ∀ σ ∈ answers, Matches p σ ∧ Scoped p bindable σ
+  covers : ∀ ρ, Matches p ρ → Scoped p bindable ρ →
+    ∃ σ ∈ answers, Substitution.AgreesOn (Observed p) ρ σ
+```
+
+**Reduction.** A reply is a normal form of the input, and every other normal form equals it modulo the axioms; on a certified table the rules form a canonical presentation. From [`Spec/MaudeOperations.lean`](lean/TamarinAlgebra/Spec/MaudeOperations.lean):
+
+```lean
+/-- Presentation properties required for arbitrary rewrite strategies on the
+source terms. Pure B rearrangements do not count as steps for termination. -/
+structure CanonicalPresentation (R : Root sig) : Prop where
+  terminating : WellFounded (fun next current => StepModulo R current next)
+  confluent : ∀ {t u v}, Reduces R t u → Reduces R t v →
+    ∃ w, Reduces R u w ∧ Reduces R v w
+  sortPreserving : ∀ {t u}, StepModulo R t u → ∀ k, HasSort t k → HasSort u k
+
+/-- A reduction result usable independently of Maude's choice of rewrite
+strategy. Reachability, irreducibility and preservation of sorts come from
+NormalForm. All other reachable normal forms must agree modulo B. -/
+structure ReductionReply (R : Root sig) (input value : Term sig) : Prop where
+  normalForm : NormalForm R input value
+  unique : ∀ other, NormalForm R input other → EquivB other value
+```
+
+**Variants.** A family is complete (`CompleteVariants`, in [`Spec/Variants.lean`](lean/TamarinAlgebra/Spec/Variants.lean)) when every normal instance of the query, with its normal forms, is covered by a member through one normal substitution. From [`Spec/MaudeOperations.lean`](lean/TamarinAlgebra/Spec/MaudeOperations.lean):
+
+```lean
+/-- The algebraic family required of plain get variants on an explicitly
+coherent presentation, together with Tamarin's
+freshness and substitution-only decoding obligations for each returned row. -/
+structure VariantReply (R : Root sig) (q : List (Term sig)) (avoid : List Variable)
+    (rows : List (Variant sig)) : Prop where
+  complete : CompleteVariants R q rows
+  nonempty : rows ≠ []
+  safe : ∀ a ∈ rows, a.Safe q avoid
+  reconstructible : ∀ a ∈ rows, a.Reconstructible R q
+```
+
 ## What is in the repository
 
 | Path | Contents |
 |---|---|
-| [`lean/`](lean/) | The Lean package: specifications, solvers, proofs and tests. [`lean/README.md`](lean/README.md) describes the contracts and what they cover. |
+| [`lean/`](lean/) | The Lean package: the specification ([`lean/TamarinAlgebra/Spec/`](lean/TamarinAlgebra/Spec/)), the contract, solvers, proofs and tests. [`lean/README.md`](lean/README.md) describes the contracts and what they cover. |
 | [`native/`](native/lean_unification.c) | The C bridge. It starts the Lean runtime, packs arrays of numbers into Lean objects, calls the exported Lean functions and unpacks their replies. |
 | [`src/`](src/lib.rs) | The Rust crate `tamarin-algebra-sys`: the declarations of the C bridge, generated from the C file at build time. |
 | [`build.rs`](build.rs) | Checks the proofs, compiles the solvers and the bridge, and links them. |
@@ -17,7 +88,7 @@ The crate exposes numbers only. The conversion between Tamarin's terms and those
 
 ## What is proved
 
-The file [`lean/TamarinAlgebra/Contract.lean`](lean/TamarinAlgebra/Contract.lean) is the contract. It lists every statement that a caller may rely on, and three manifest files beside it record its exact shape. The exported functions are in two classes:
+The file [`lean/TamarinAlgebra/Contract.lean`](lean/TamarinAlgebra/Contract.lean) is the contract. It lists every statement that a caller may rely on, by operation, in terms of the definitions of [`lean/TamarinAlgebra/Spec/`](lean/TamarinAlgebra/Spec/), and three manifest files beside it record its exact shape. The exported functions are in two classes:
 
 - **Contract exports** (fifteen). The prover uses their replies as answers. Every one has theorems in the contract that say what a reply means.
 - **Proposer exports** (two). Their output is only a suggestion, which a contract export checks before the prover uses it. Nothing is promised about them, so their algorithms can change freely.
@@ -86,6 +157,7 @@ The `lean-spec` job of [`ci.yml`](.github/workflows/ci.yml):
 - requires every other export to be a listed proposer that no contract statement mentions;
 - replays the whole environment in Lean's kernel;
 - audits the compiled modules from outside, and runs mutation tests of that audit;
+- checks that the definitions quoted in this README are the source, verbatim;
 - builds and links the Cargo package;
 - compares the specification's examples with Maude 3.5.1.
 

@@ -91,6 +91,7 @@ jobs:
           lake env lean --run Tests/SortClash.lean
           lake env lean Tests/IdentityTable.lean
           python3 Tests/check_audit.py
+          python3 Tests/check_readme_spec.py
       - run: rustup update stable --no-self-update && rustup default stable
       - name: Build and link the Cargo package
         run: cargo test --locked
