@@ -1,28 +1,100 @@
 # tamarin-algebra
 
-Lean specifications, executable solvers and proofs for Tamarin’s equational operations. The Cargo package `tamarin-algebra-sys` builds the solver from source and links it into the Rust prover through a numeric C ABI. The Tamarin-specific term conversion lives in `tamarin-term`.
+A proved replacement for the Maude subprocess of the [Tamarin prover](https://tamarin-prover.com). It answers the equational questions Tamarin asks while it searches for a proof: unification, matching, reduction to normal form and variant computation, modulo associativity and commutativity, for Diffie-Hellman, bilinear pairing, XOR, multisets and user-defined equations.
 
-## Build and verify
+The solvers are written in [Lean 4](https://lean-lang.org). Each function the prover calls comes with theorems, checked by Lean's kernel, that say what its reply means. The Rust prover [tamarin-rs](https://github.com/kmilner/tamarin-rs) links the compiled solvers into its own process, so it needs no Maude binary.
 
-Native builds currently support x86_64 GNU/Linux. Install Rust, elan, a C toolchain and GNU binutils. Lake uses the toolchain pinned in `lean/lean-toolchain`.
+## What is in the repository
+
+| Path | Contents |
+|---|---|
+| [`lean/`](lean/) | The Lean package: specifications, solvers, proofs and tests. [`lean/README.md`](lean/README.md) describes the contracts and what they cover. |
+| [`native/`](native/lean_unification.c) | The C bridge. It starts the Lean runtime, packs arrays of numbers into Lean objects, calls the exported Lean functions and unpacks their replies. |
+| [`src/`](src/lib.rs) | The Rust crate `tamarin-algebra-sys`: the declarations of the C bridge, generated from the C file at build time. |
+| [`build.rs`](build.rs) | Checks the proofs, compiles the solvers and the bridge, and links them. |
+
+The crate exposes numbers only. The conversion between Tamarin's terms and those numbers lives in the `tamarin-term` crate of tamarin-rs.
+
+## What is proved
+
+The file [`lean/TamarinCI.lean`](lean/TamarinCI.lean) is the contract. It lists every statement that a caller may rely on, and three manifest files beside it record its exact shape. The exported functions are in two classes:
+
+- **Contract exports** (fifteen). The prover uses their replies as answers. Every one has theorems in the contract that say what a reply means.
+- **Proposer exports** (two). Their output is only a suggestion, which a contract export checks before the prover uses it. Nothing is promised about them, so their algorithms can change freely.
+
+The C bridge, the Rust declarations and the Lean compiler and runtime are trusted, not proved. [`lean/README.md`](lean/README.md) gives the full account of what is and is not covered.
+
+## Build
+
+Builds currently support x86_64 GNU/Linux only. You need Rust, [elan](https://github.com/leanprover/elan), a C toolchain and GNU binutils. Lake uses the Lean toolchain pinned in `lean/lean-toolchain`.
 
 ```sh
 cargo test --locked
-cd lean
-lake build TamarinCI TamarinRuntime TamarinProposers
-lake env leanchecker --fresh TamarinCI
-lake env lean --run Tests/ExportAudit.lean --sources . --unpinned TamarinProposers
 ```
 
-`cargo build` elaborates the proof root and runs the export audit before it links the runtime, so a runtime whose contract exports lack their theorems, or with an export the manifest lists neither as contract nor as proposer, does not link. Set `TAMARIN_ALGEBRA_SKIP_PROOFS=1` to build only the runtime while experimenting; Cargo then warns that the proofs were not checked, but only for a path dependency. The build records what it checked, for every consumer: the constants `PROOFS_CHECKED` and `LEAN_SOURCE` of `tamarin-algebra-sys`, and the Cargo metadata `DEP_TAMARIN_ALGEBRA_PROOFS_CHECKED` and `DEP_TAMARIN_ALGEBRA_SOURCE`. `LEAN_SOURCE` is `git:<commit>` when the crate directory is the top of a Git work tree, as a Cargo Git checkout and a patched checkout or work tree are, with `-dirty` when a tracked file of the crate differs from that commit or an untracked file lies where the build sees it (in the entries of `lean/` the build links for Lake, in `native/` or in `src/`; untracked files elsewhere are left out, among them the `.cargo-ok` Cargo writes into every Git checkout). Without Git data it is `sha256:<hex>`, the SHA-256 of `ExportManifest.txt`, `SpecManifest.txt`, `BehaviourManifest.txt`, `TamarinCI.lean` and `TamarinRuntime.lean` of `lean/`, concatenated in that order. Then `+toolchain:<name>` follows where the Lean toolchain that built it (the directory `lean --print-prefix` names) is not the elan toolchain `lean/lean-toolchain` pins, which an elan override, `ELAN_TOOLCHAIN`, a linked or a system toolchain gives, and `+lake:<path>` where `TAMARIN_LAKE` chose the Lake binary. tamarin-rs prints both on the last line of `--version`, reads anything after the commit as another source than the pinned revision, and refuses in its backend gate a build without checked proofs or of another source. The kernel replay (`leanchecker --fresh`, about four minutes) runs in CI only.
+`cargo build` checks every proof and runs the export audit before it links the solvers. A build whose contract exports lack their theorems, or with an export the manifest does not list, fails to link.
 
-Cargo consumers can pin this repository with a Git dependency. For local solver development, a Cargo patch can select a sibling checkout. The consumer’s lockfile records the selected source.
+To run the Lean checks directly:
+
+```sh
+cd lean
+lake build TamarinCI TamarinRuntime TamarinProposers
+lake env lean --run Tests/ExportAudit.lean --sources . --unpinned TamarinProposers
+lake env leanchecker --fresh TamarinCI     # kernel replay, about four minutes
+```
+
+Cargo does not run the kernel replay; CI does.
+
+### Skipping the proofs
+
+Set `TAMARIN_ALGEBRA_SKIP_PROOFS=1` to build only the solvers while experimenting. Cargo warns that the proofs were not checked (only when the crate is a path dependency), and the build records the fact, as described next.
+
+### What a build records
+
+Every build records what it checked, so a consumer can tell a verified build from any other:
+
+| Constant of `tamarin-algebra-sys` | Cargo metadata | Meaning |
+|---|---|---|
+| `PROOFS_CHECKED` | `DEP_TAMARIN_ALGEBRA_PROOFS_CHECKED` | Whether the proofs and the audit ran. |
+| `LEAN_SOURCE` | `DEP_TAMARIN_ALGEBRA_SOURCE` | Which source was built. |
+
+`LEAN_SOURCE` is built from these parts:
+
+- **`git:<commit>`** when the crate directory is the top of a Git work tree. That is the case for a Cargo Git checkout and for a patched checkout or work tree.
+- **`-dirty`** is appended when a tracked file differs from that commit, or an untracked file lies where the build sees it: in the entries of `lean/` that the build links for Lake, in `native/` or in `src/`. Untracked files elsewhere are ignored, including the `.cargo-ok` that Cargo writes into every Git checkout.
+- **`sha256:<hex>`** replaces both when there is no Git data. It is the SHA-256 of `ExportManifest.txt`, `SpecManifest.txt`, `BehaviourManifest.txt`, `TamarinCI.lean` and `TamarinRuntime.lean` of `lean/`, concatenated in that order.
+- **`+toolchain:<name>`** is appended when the Lean toolchain that built it (the directory `lean --print-prefix` names) is not the elan toolchain that `lean/lean-toolchain` pins. An elan override, `ELAN_TOOLCHAIN`, a linked toolchain or a system toolchain causes this.
+- **`+lake:<path>`** is appended when `TAMARIN_LAKE` chose the Lake binary.
+
+tamarin-rs prints both values on the last line of `--version`. It treats anything after the commit as a source other than the pinned revision, and its backend gate refuses a build without checked proofs or from another source.
+
+## Use from tamarin-rs
+
+tamarin-rs pins this repository as a Cargo Git dependency. To develop the solvers against a local checkout, select it with a Cargo patch. The consumer's lockfile records the selected source, so do not commit a lockfile changed this way.
 
 ```sh
 # From the tamarin-rs root, with tamarin-algebra checked out alongside it
-cargo --config 'patch."https://github.com/kmilner/tamarin-algebra.git".tamarin-algebra-sys.path="../tamarin-algebra"' test -p tamarin-term --features lean-unification --test native_backend
+cargo --config 'patch."https://github.com/kmilner/tamarin-algebra.git".tamarin-algebra-sys.path="../tamarin-algebra"' \
+  test -p tamarin-term --test proved_only_backend
 ```
 
-The `lean-spec` job checks the fifteen contract exports against their contracts, requires every other export to be a listed proposer that no contract statement mentions, replays the whole environment in the kernel, audits the compiled modules from outside and exercises mutations of the proof gate. [Solver contracts and coverage](lean/README.md) · [Cargo build](build.rs) · [Review rules](.github/CODEOWNERS)
+## Continuous integration
 
-The import preserves the Lean and C source history from `kmilner/tamarin-rs` through commit `774b0c3`. The source repository’s MIT notice is in [LICENSE](LICENSE). The native Cargo package carries the original Rust package’s GPL-3.0 designation, with the license text in [COPYING](COPYING).
+The `lean-spec` job of [`ci.yml`](.github/workflows/ci.yml):
+
+- checks the fifteen contract exports against their contracts;
+- requires every other export to be a listed proposer that no contract statement mentions;
+- replays the whole environment in Lean's kernel;
+- audits the compiled modules from outside, and runs mutation tests of that audit;
+- builds and links the Cargo package;
+- compares the specification's examples with Maude 3.5.1.
+
+Only the files that state or enforce the contract have an owner; see [`.github/CODEOWNERS`](.github/CODEOWNERS). Every other file can be changed under the gate alone.
+
+## Licence
+
+The repository is distributed under the GNU General Public License, version 3 only (SPDX `GPL-3.0-only`). The text is in [`COPYING`](COPYING).
+
+Part of the code is a port of [Maude](https://github.com/maude-lang/Maude), which is licensed under the GPL, version 2 or later. To give the same answers as Maude in the same order, the Lean modules `MaudeUnify*`, `MaudeVariants*` and `TheoryMaudeVariants*` under `lean/Tamarin/` reimplement the unification and variant-narrowing algorithms of Maude 3.5.1, following its C++ source. They are derived works of Maude and carry its licence. The compiled library links them with everything else, so the library as a whole is under the GPL too.
+
+The code that is not derived from Maude was first published under the MIT licence in tamarin-rs; that notice is kept in [`LICENSE`](LICENSE). The Lean and C history from `kmilner/tamarin-rs` up to commit `774b0c3` is preserved in this repository.
