@@ -1,6 +1,9 @@
 import Tamarin.PresentationComponents
-import Tamarin.XorPresentation
-import Tamarin.DHConstructorExtension
+import Tamarin.XorProductCanonical
+import Tamarin.XorProductPaths
+import Tamarin.XorTable
+import Tamarin.DHChurchRosser
+import Tamarin.DHChurchRosserProduct
 
 /-! The DH and exponent-two group certificates, projected onto an arbitrary
 common presentation. Their local proofs also apply when more operators have rules. -/

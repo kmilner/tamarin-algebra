@@ -20,9 +20,6 @@ determines the remaining coordinate uniquely, including when its value is zero. 
 def GridFits {n} (r : Row n) (budget : Nat) : Prop :=
   r.boxSize ≤ budget ∨ ∃ i, (0 < r.pos i ∨ 0 < r.neg i) ∧ r.boxSize ≤ budget * (r.limits i + 1)
 
-private theorem fitsPlane_iff {n} (r : Row n) (b : Nat) : r.fitsPlane b ↔ GridFits r b := by
-  simp [Row.fitsPlane, GridFits, List.any_eq_true]
-
 /-- An implementation may use any enumeration order internally. The
 mandatory envelope uses the fixed original box, cut off at the specified
 coefficient magnitude. -/
@@ -93,53 +90,6 @@ def AdmittedUpTo (limit width : UInt64) (m : Matrix) : Prop :=
   0 < width ∧ width ≤ limit ∧ m.size ≤ 128 ∧ ∃ rs, readRows width.toNat m.toList = some rs ∧
     (Within rs ∨ Distributed.RunWithin (@Within) rs 64) ∧ OutputWithin (generate rs)
 
-abbrev Admitted := AdmittedUpTo 32
-
-/-- Reference encoding of a flat matrix. A representable variable count
-survives the word boundary without truncation. -/
-def sideWords {n} (names : Fin n → Variable) (s : Side) : Array UInt64 :=
-  Array.ofFn fun i => (s.vars.count (names i)).toUInt64
-
-def matrixWords {n} (names : Fin n → Variable) (rows : List ACSystem.Row) : List (Array UInt64) :=
-  rows.flatMap fun r => [sideWords names r.lhs, sideWords names r.rhs]
-
-theorem read_matrixWords {n} (names : Fin n → Variable) (rows : List ACSystem.Row)
-    (live : ∀ v ∈ variables rows, ∃ i, names i = v)
-    (fits : ∀ r ∈ rows, ∀ s ∈ [r.lhs,r.rhs], ∀ i, s.vars.count (names i) < 2^64) :
-    readRows n (matrixWords names rows) = some (rows.map (encode names)) := by
-  induction rows with
-  | nil => rfl
-  | cons r rs ih =>
-    have inTail (v) (h : v ∈ variables rs) : v ∈ variables (r::rs) := List.mem_append_right _ h
-    have tail := ih (fun v hv => live v (inTail v hv))
-      (fun row hr => fits row (List.mem_cons_of_mem _ hr))
-    have side (s : Side) (hs : s ∈ [r.lhs,r.rhs]) :
-        (sideWords names s).any (· > 0) = true ∧
-        (fun i : Fin n => (sideWords names s)[i.val]!.toNat) = coefficients names s.vars := by
-      have ht (i) := fits r (List.mem_cons_self ..) s hs i
-      have get (i : Fin n) : (sideWords names s)[i.val]!.toNat = s.vars.count (names i) := by
-        simp [sideWords, getElem!_pos, Nat.toUInt64, Nat.mod_eq_of_lt (ht i)]
-      constructor
-      · have mem : s.first ∈ variables (r::rs) := by
-          apply List.mem_append_left
-          rcases List.mem_cons.mp hs with h | h
-          · subst s; exact List.mem_append_left _ (List.mem_cons_self ..)
-          · obtain rfl := List.mem_singleton.mp h
-            exact List.mem_append_right _ (List.mem_cons_self ..)
-        obtain ⟨i,hi⟩ := live _ mem
-        have pos : 0 < (sideWords names s)[i.val]!.toNat := by
-          rw [get, hi]; apply List.count_pos_iff.mpr; exact List.mem_cons_self ..
-        apply Array.any_eq_true.mpr
-        refine ⟨i.val,by simp [sideWords],?_⟩
-        simpa [UInt64.lt_iff_toNat_lt,sideWords] using pos
-      · exact funext get
-    obtain ⟨lp,lv⟩ := side r.lhs (by simp)
-    obtain ⟨rp,rv⟩ := side r.rhs (by simp)
-    change readRows n (sideWords names r.lhs :: sideWords names r.rhs :: matrixWords names rs) = _
-    rw [readRows]
-    simp only [lp,rp,lv,rv]
-    simp [tail,encode,guard,show ∀ s, (sideWords names s).size = n by simp [sideWords]]
-
 /-- The slot list for each coordinate must be the actual image of that
 input variable in the corresponding substitution. All coordinates share w. -/
 def Represents {f : sig.ACSym} {rows : List ACSystem.Row} {n}
@@ -162,16 +112,6 @@ structure CorrectUpTo (limit : UInt64) (run : UInt64 → Matrix → Option Answe
       (Outcome.complete (pairs.map Prod.snd)).CorrectIn (problem f rows) avoid
 
 abbrev Correct := CorrectUpTo 32
-
-theorem AdmittedUpTo.mono {a b width : UInt64} {m : Matrix} (h : AdmittedUpTo a width m)
-    (le : a ≤ b) : AdmittedUpTo b width m :=
-  ⟨h.1,UInt64.le_trans h.2.1 le,h.2.2⟩
-
-theorem CorrectUpTo.restrict {a b : UInt64} {run : UInt64 → Matrix → Option Answers}
-    (ok : CorrectUpTo b run) (le : a ≤ b) : CorrectUpTo a run where
-  malformed := ok.malformed
-  completes n m domain := ok.completes n m (domain.mono le)
-  semantic := ok.semantic
 
 private theorem stored_get {n} (f : Vec n) : coordinates (Vector.ofFn f) = f := by
   funext i
@@ -286,7 +226,6 @@ theorem bounded_spec {n} (rs : List (Row n)) :
       dsimp only [p,prev] at sided uniform pick
       simpa [boundedBasis,ih.2 tail,stored_get,guard,width,sided,uniform,pick,List.map_map,
         Function.comp_def,generate,intersect] using minimized
-
 
 theorem emit_correct {n} (f : sig.ACSym) (rows : List ACSystem.Row) (avoid : List Variable)
     (fr : Frame f rows n) (gs : List (Vec n)) (hc : BasisCorrect (rows.map (encode fr.names)) gs)

@@ -24,26 +24,6 @@ theorem Reserves.of_scoped {p : Problem sig} {anchors : List (Term sig)} {μ : S
   fixed w h := domain w h.2
   avoids v hv w hw h := fresh v hv w hw h.2 (included w h)
 
-/-- Free factoring and residual search compose their substitutions before
-applying the join. A domain-restricted residual answer preserves the
-reservation if the remaining equations omit output-only names and the
-residual allocator continues to avoid them. -/
-theorem Reserves.after_residual {p pending : Problem sig} {anchors : List (Term sig)}
-    {σ τ : Substitution sig} {avoid : List Variable} (early : Reserves p anchors σ)
-    (domain : DomainRestricted pending τ) (fresh : FreshFor pending avoid τ)
-    (absent : ∀ w, AmbientOnly p anchors w → ¬pending.Occurs w)
-    (included : ∀ w, AmbientOnly p anchors w → w ∈ avoid) : Reserves p anchors (τ.compose σ) where
-  fixed w hw := by
-    change τ.apply (σ.image w) = .var w
-    rw [early.fixed w hw]; exact domain w (absent w hw)
-  avoids v hv w occurrence hw := by
-    obtain ⟨u,hu,occ⟩ := τ.occurs_in_image (σ.image v) w occurrence
-    by_cases live : pending.Occurs u
-    · exact fresh u live w occ (absent w hw) (included w hw)
-    · rw [domain u live] at occ
-      obtain rfl : w = u := occ
-      exact early.avoids v hv w hu hw
-
 /-- The ordinary solution factorization extends to the entire observable
 domain using a single sorted finite substitution. Its action on variables
 in input images is inherited from the original factorization. -/

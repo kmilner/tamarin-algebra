@@ -1,17 +1,28 @@
 import Tamarin.CertifiedTable
-import Tamarin.DHWire
-import Tamarin.DHConstructorWire
-import Tamarin.XorConstructorWire
-import Tamarin.JointGroupWire
-import Tamarin.BilinearWire
+import Tamarin.CertifiedTableWire
+import Tamarin.DHConstructorWireData
+import Tamarin.DHWireData
+import Tamarin.XorConstructorWireData
+import Tamarin.JointGroupWireData
+import Tamarin.BilinearWireData
+import Tamarin.TheoryWire
 
 namespace Tamarin.CertifiedTableTests
 set_option maxRecDepth 8192
 set_option maxHeartbeats 16000000
 
+-- The rule tables of two real Rust packets, decoded as the encoder sent them.
+private def dhPacket := (TableWire.input DHWire.declarations DHWire.nodes DHWire.ruleRoots
+    DHWire.observationRoots).get (by decide +kernel)
+private abbrev dhRules := dhPacket.2.1
+private def dhConstructorPacket := (TableWire.input DHConstructorWire.declarations
+    DHConstructorWire.nodes DHConstructorWire.ruleRoots DHConstructorWire.observationRoots).get
+    (by decide +kernel)
+private abbrev dhConstructorRules := dhConstructorPacket.2.1
+
 -- Reconstruct the operator assignment from both real Rust tables.
-example : CertifiedTable.admits DHWire.rules 0 := by decide +kernel
-example : CertifiedTable.admits DHConstructorWire.rules 0 := by decide +kernel
+example : CertifiedTable.admits dhRules 0 := by decide +kernel
+example : CertifiedTable.admits dhConstructorRules 0 := by decide +kernel
 
 -- The five declarations are deliberately reordered, with new numeric IDs.
 -- Rule variable IDs change too, and equation order has no semantic meaning.
@@ -27,13 +38,13 @@ private def check (roots : Array UInt64) := Id.run do
 -- Shape detection still sees all four hints after adding a competing DH rule.
 -- Dropping one of the thirteen rules also rejects the module.
 #guard !check (DHWire.ruleRoots ++ #[8,5])
-#guard (List.range DHWire.rules.length).all fun i =>
-  !CertifiedTable.admits (DHWire.rules.eraseIdx i) 1
+#guard (List.range dhRules.length).all fun i =>
+  !CertifiedTable.admits (dhRules.eraseIdx i) 1
 
 -- Preserving operator vocabulary and row count alone cannot certify a
 -- presentation. Reverse each oriented equation in turn.
-#guard (List.range DHWire.rules.length).all fun i =>
-  !CertifiedTable.admits (DHWire.rules.modify i (fun r => ⟨r.rhs,r.lhs⟩)) 1
+#guard (List.range dhRules.length).all fun i =>
+  !CertifiedTable.admits (dhRules.modify i (fun r => ⟨r.rhs,r.lhs⟩)) 1
 
 -- The encoder puts the three XOR equations last in the mixed six-rule packet.
 -- A missing or reversed equation must never select the full XOR presentation.
@@ -115,5 +126,35 @@ example {check} (contract : CertifiedTableWire.Correct check) :
 -- variable would still invalidate the packet's range restriction.
 #guard admitsResult #[9,4]
 #guard !admitsResult #[9,10]
+
+-- The trapdoor commitment of regression/diff/issue223, as the Rust prover sends
+-- it with pairing as user rules: commit/3, open/3, fake/4, pk/1 and
+--   commit(n2, fake(n1, r, sk, n2), pk(sk)) = commit(n1, r, pk(sk)),
+--   fake(n2, fake(n1, r, sk, n2), sk, n3) = fake(n1, r, sk, n3),
+--   open(commit(n, r, pk(sk)), r, sk) = n,
+--   open(commit(n1, r, pk(sk)), fake(n1, r, sk, n2), sk) = n2.
+-- The left sides nest defined symbols, so the frontier of each left side has
+-- to close; it does once the search drops narrowing successors whose inputs
+-- are reducible and the pairwise check no longer charges syntactic variables.
+private def trapdoor (fuel : UInt64) :=
+  let p := Theory.wirePacket 0 #[3,4,1,3,2,1,1] 0
+    #[#[0,0,2], #[0,1,2], #[0,2,2], #[0,3,2], #[2,17,1,2,3,0], #[2,21,3], #[2,16,0,4,5],
+      #[2,16,1,2,5], #[0,4,2], #[2,17,0,4,3,8], #[2,17,1,2,3,8], #[0,5,2], #[0,6,2],
+      #[2,20,11,12], #[2,18,13], #[0,7,2], #[2,16,15,2,5], #[2,19,16,2,3], #[2,19,7,4,3],
+      #[2,22,13]]
+    #[6,7, 9,10, 14,11, 17,15, 18,0, 19,12]
+  CertifiedTableWire.run p.ds p.ns p.es fuel
+#guard trapdoor 64
+#guard !trapdoor 4
+
+-- unionUD(add(x, y)) = x with add AC, beside pairing: unionUD(a + b) has the
+-- two normal forms a and b, so no depth certifies the table.
+private def unionUD (fuel : UInt64) :=
+  let p := Theory.wirePacket 0 #[1,2,1,1] 1
+    #[#[0,0,2], #[0,1,2], #[2,17,0,1], #[2,16,2], #[2,18,2], #[0,2,2], #[0,3,2], #[4,16,5,6],
+      #[2,19,7]]
+    #[3,0, 4,1, 8,5]
+  CertifiedTableWire.run p.ds p.ns p.es fuel
+#guard ([4,64,1024] : List UInt64).all fun fuel => !unionUD fuel
 
 end Tamarin.CertifiedTableTests

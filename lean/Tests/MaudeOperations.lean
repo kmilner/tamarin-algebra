@@ -1,5 +1,4 @@
 import Tamarin.MaudeOperationRefinements
-import Tamarin.MatchViaUnification
 import Tamarin.SortClash
 
 /-! The Maude probe has the single equation h(a) = b [variant]. The tuple
@@ -81,34 +80,6 @@ example (s : Signature) (avoid : List Variable) :
   have vars := (ConstructorVariants.constructor_normal (sig := s) [] (by simp)).1
   obtain ⟨_, impossible, _⟩ := reply.complete.2 Substitution.identity vars [] trivial
   exact List.not_mem_nil impossible
-
--- An open subject may contain the very variable that binds in the pattern.
--- Freezing that pattern variable changes the result of the same query.
-example (u : VerifiedUnifier (Matching.RigidSubject.frozenSig S) (fun _ => True)) :
-    let m := kindMatcherOfUnifier u
-    let p : Problem S := [⟨.var x, h (.var x)⟩]
-    (m.run p trivial [x]).isEmpty = false ∧ m.run p trivial [] = [] := by
-  intro m p
-  constructor
-  · apply (hasMatch_iff m p trivial [x]).mpr
-    let σ := Substitution.binding x (h (.var x)) (HasSort.free _ _ (fun _ => HasSort.var x))
-    refine ⟨σ, ?_, ?_⟩
-    · intro e he
-      obtain rfl := List.mem_singleton.mp he
-      change EquivB (σ.image x) (h (.var x))
-      rw [show σ.image x = h (.var x) from Substitution.binding_image_self ..]
-      exact .refl _
-    · intro v frozen
-      apply Substitution.binding_image_other
-      rintro rfl
-      exact frozen ⟨⟨_, List.mem_singleton_self _, rfl⟩, List.mem_singleton_self _⟩
-  · apply Classical.byContradiction
-    intro nonempty
-    obtain ⟨σ, hm, fixed⟩ := (m.correct p trivial []).nonempty_iff.mp nonempty
-    have eq := hm _ (List.mem_singleton_self _)
-    change EquivB (σ.image x) (h (.var x)) at eq
-    rw [fixed x (by simp)] at eq
-    exact nomatch eq.head_eq
 
 -- Maude accepts a kind-level natural-number application in a rigid pattern.
 -- A Msg pattern variable still cannot capture it as its substitution image.

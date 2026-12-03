@@ -130,11 +130,5 @@ theorem unique_of_pure {t u v : Term sig} (sort : HasSort t .msg) (pure : T.Pure
   exact normal_eq T ⟨nu.2.2 _ sort,nu.2.1⟩ ⟨nv.2.2 _ sort,nv.2.1⟩ fun k ne =>
     (pu.2 k ne).symm.trans (pv.2 k ne)
 
-theorem unique {a b u v : Term sig} (ha : Good T a) (hb : Good T b)
-    (nu : NormalForm T.R (.ac T.f a b) u) (nv : NormalForm T.R (.ac T.f a b) v) : EquivB u v := by
-  have sort : HasSort (.ac T.f a b) .msg := T.fSort ▸ HasSort.ac T.f _ _ (T.fSort ▸ ha.1) (T.fSort ▸ hb.1)
-  have pure := (T.pure_ac ..).mpr ⟨pure_good T ha,pure_good T hb⟩
-  exact unique_of_pure T sort pure nu nv
-
 end
 end Tamarin.Rewriting.BinaryXor

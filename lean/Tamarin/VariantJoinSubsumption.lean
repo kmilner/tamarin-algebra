@@ -37,22 +37,6 @@ theorem subsumes_iff_match {ins : List I} {outs : List A} (inputs : ∀ i, i ∈
     · exact (h _ (List.mem_append_right _ (List.mem_map_of_mem (f := fun b =>
         (⟨g.value b,t.value b⟩ : Equation sig)) (outputs a)))).symm
 
-/-- An irredundant family contains no pair of rows for which either one is
-an instance of the other. This is an additional property beyond Exact. -/
-def Irredundant (rows : List (Row sig I A)) : Prop :=
-  rows.Pairwise (fun g t => ¬g.Subsumes t ∧ ¬t.Subsumes g)
-
-theorem irredundant_of_empty_matches {ins : List I} {outs : List A}
-    (inputs : ∀ i, i ∈ ins) (outputs : ∀ a, a ∈ outs) (rows : List (Row sig I A))
-    (checked : rows.Pairwise (fun g t =>
-      Matching.Complete (rowMatch ins outs g t) (fun _ => True) [] ∧
-      Matching.Complete (rowMatch ins outs t g) (fun _ => True) [])) :
-    Irredundant rows := by
-  apply checked.imp
-  intro g t pair
-  exact ⟨fun sub => (subsumes_iff_match inputs outputs g t pair.1).mp sub rfl,
-    fun sub => (subsumes_iff_match inputs outputs t g pair.2).mp sub rfl⟩
-
 theorem Fits.compose {general specific : Row sig I A} {x : I → Term sig} {y : A → Term sig}
     {σ δ : Substitution sig} (h : Fits general specific.input specific.value σ)
     (hit : Fits specific x y δ) : Fits general x y (δ.compose σ) := by

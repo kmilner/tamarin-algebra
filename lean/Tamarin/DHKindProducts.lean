@@ -9,21 +9,6 @@ variable [DecidableEq sig.ACSym]
 
 namespace KindProduct
 
-abbrev msg := @SortedAC.msg sig
-noncomputable abbrev selected (s : Symbols sig) := SortedAC.selected s.mul
-
-theorem all_msg {t : Term sig} (ht : HasSort t .msg) : selected s t = flatten s.mul t :=
-  SortedAC.all_msg s.mulSort ht
-
-theorem core_exists {R : Root sig} (t : Term sig) (nt : Normal R t) :
-    ∃ o, bag s o = selected s t ∧ ∀ u, o = some u → HasSort u .msg ∧ Normal R u := by
-  obtain ⟨o,ho,h⟩ := SortedAC.core_exists s.mulSort t nt
-  exact ⟨o,by cases o <;> exact ho,h⟩
-
-omit [DecidableEq sig.ACSym] in
-theorem selected_mul (s : Symbols sig) (a b : Term sig) :
-    selected s (s.product.mul a b) = selected s a ++ selected s b := SortedAC.selected_mul s.mul a b
-
 /-- Lift any multiplicative invariant through the untouched kind-level factors. -/
 theorem paths (mul : MulBucket E) (P : Term sig → Term sig → Prop)
     (respect : ∀ {a b}, EquivB a b → P a b)

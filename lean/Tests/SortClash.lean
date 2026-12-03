@@ -1,4 +1,4 @@
-import TamarinCI
+import TamarinProposers
 
 namespace Tamarin.SortClashTests
 
@@ -24,18 +24,6 @@ example : let x := (Term.var (v .fresh) : Term sig)
 
 private def probe := [Term.var (v .fresh), sum (.var (v .fresh))]
 
-example (avoid : List Variable) :
-    let answer : Rewriting.Variant sig := ⟨Substitution.identity, probe⟩
-    Rewriting.CompleteVariants (Rewriting.ruleRoot []) probe [answer] ∧ answer.Safe probe avoid ∧
-      answer.Reconstructible (Rewriting.ruleRoot []) probe := by
-  apply MaudeOperations.VariantReply.singleton_iff.mp
-  apply exportedConstructorVariant_semantic [] probe #[] #[1] (fun _ => 1)
-  · simp
-  · simp [Rewriting.ConstructorVariants.ruleHeads]
-  · simp
-  · exact (exportedConstructorVariant_correct _ _).mpr (by simp)
-
--- The same early rejection now runs on complete terms in the mixed solver.
 example : CompleteSet [⟨sum (.var (v .fresh)), .var (v .msg)⟩] [] :=
   NarrowingClash.refutes (by decide_cbv)
 

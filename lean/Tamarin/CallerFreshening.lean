@@ -153,11 +153,4 @@ theorem refinement_mod {ι : Type} (r : Request sig) (arms : List ι)
     obtain ⟨u, hu, rfl⟩ := (Term.occurs_rename ..).mp renamed
     exact fresh i hi u (source_mem hv hu) external hin
 
-theorem refinement {ι : Type} (r : Request sig) (arms : List ι)
-    (raw out : ι → Substitution sig) (a : (i : ι) → Allocation (sources r.problem (raw i)))
-    (rep : ∀ i ∈ arms, Represents r.problem (raw i) (out i) (a i))
-    (fresh : ∀ i ∈ arms, Avoids r (raw i) (a i)) :
-    OutputRefinement r (arms.map raw) (arms.map out) :=
-  refinement_mod r arms raw out a (fun i hi => (rep i hi).modulo) fresh
-
 end Tamarin.CallerFreshening

@@ -49,17 +49,4 @@ theorem Row.primitive_holds {n} (r : Row n) (x : Vec n) : r.primitive.Holds x �
   rw [← dot_scale _ _ x _ r.primitive_pos_scale,← dot_scale _ _ x _ r.primitive_neg_scale,
     Nat.mul_right_cancel_iff r.divisor_pos]
 
-theorem Row.primitive_cap_le {n} (r : Row n) : r.primitive.cap ≤ r.cap := by
-  apply (List.max_le_iff _).mpr
-  intro v mem
-  rcases List.mem_cons.mp mem with rfl | rows
-  · exact List.le_max_of_mem (show 1 ∈ 1 :: (List.ofFn r.pos ++ List.ofFn r.neg) from List.mem_cons_self)
-  rcases List.mem_append.mp rows with p | q
-  · obtain ⟨i,rfl⟩ := List.mem_ofFn.mp p
-    exact Nat.le_trans (Nat.div_le_self ..) (List.le_max_of_mem (List.mem_cons_of_mem _
-      (List.mem_append_left _ (List.mem_ofFn.mpr ⟨i,rfl⟩))))
-  · obtain ⟨i,rfl⟩ := List.mem_ofFn.mp q
-    exact Nat.le_trans (Nat.div_le_self ..) (List.le_max_of_mem (List.mem_cons_of_mem _
-      (List.mem_append_right _ (List.mem_ofFn.mpr ⟨i,rfl⟩))))
-
 end Tamarin.ACBasis

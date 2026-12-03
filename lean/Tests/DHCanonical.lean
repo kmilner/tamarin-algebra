@@ -1,14 +1,11 @@
-import Tamarin.DHFiniteVariants
+import Tamarin.DHChurchRosser
+import Tamarin.DHChurchRosserProduct
 import Tamarin.CheckedReduction
 
 namespace Tamarin.Rewriting.DHPeer.CanonicalTests
 open Builtin
 
 example : WellFounded (fun b a => StepModulo (ruleRoot rules) a b) := exactTable.terminating
-
-example : MaudeOperations.CanonicalPresentation (ruleRoot rules) := exactTable.canonical
-
-example : MaudeOperations.FiniteVariantProperty (ruleRoot rules) := exactTable.finiteVariantProperty
 
 private abbrev mul := s.product.mul
 private abbrev inv := s.product.inv

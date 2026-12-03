@@ -6,18 +6,6 @@ namespace Tamarin.Rewriting.DHPeer.Balance
 open ConstructorVariants
 variable {sig : Signature} {s : Symbols sig} {T : Table s} {E : ExtraTable T}
 
-theorem Inventory.of_buckets (mul : MulBucket E) (inv : InverseBucket E)
-    (unit : ∀ eq ∈ T.rules, head eq.lhs ≠ .free s.one) : Inventory E := by
-  refine ⟨mul.1,?_⟩
-  intro eq mem h
-  rcases h with h|h|h
-  · rcases mul.2 eq mem h with std|⟨k,_,same⟩
-    · exact .inl std
-    · exact .inr ⟨k,same⟩
-  · obtain ⟨k,_,same⟩ := inv.2 eq mem h
-    exact .inr ⟨k,same⟩
-  · exact False.elim (unit eq mem h)
-
 theorem Inventory.product_unique (inventory : Inventory E) {p e : Term sig}
     (hp : HasSort p .msg) (he : HasSort e .msg)
     (np : Normal (ruleRoot T.rules) p) (ne : Normal (ruleRoot T.rules) e)
@@ -42,15 +30,5 @@ theorem Inventory.peer_unique_msg (inventory : Inventory E) (pow : PowerBucket T
   pow.peer_unique_msg unitNormal
     (fun _ hp np _ _ _ => inventory.product_unique hp sr np nr)
     sy sr nonunit ny nr nu nv
-
-theorem Inventory.peer_unique (inventory : Inventory E) (pow : PowerBucket T)
-    (unitNormal : Normal (ruleRoot T.rules) s.product.one)
-    {Y r u v : Term sig} (sy : HasSort Y .msg) (sr : HasSort r .fresh)
-    (ny : Normal (ruleRoot T.rules) Y) (nr : Normal (ruleRoot T.rules) r)
-    (nu : NormalForm (ruleRoot T.rules) (s.power Y r) u)
-    (nv : NormalForm (ruleRoot T.rules) (s.power Y r) v) : EquivB u v :=
-  pow.peer_unique unitNormal
-    (fun _ _ hp he np ne _ _ _ => inventory.product_unique hp (.widen he .fresh_msg) np ne)
-    sy sr ny nr nu nv
 
 end Tamarin.Rewriting.DHPeer.Balance

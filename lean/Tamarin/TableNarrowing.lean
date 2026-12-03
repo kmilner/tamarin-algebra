@@ -66,16 +66,6 @@ theorem roots_cover (u : VerifiedUnifier s (fun _ => True)) {rules : List (Equat
     (u.correct _ trivial reserved) safe ρ v).mp ⟨η,l ▸ left,h ▸ right.symm⟩
   exact ⟨_,List.mem_flatMap.mpr ⟨i,List.mem_attach _ i,List.mem_map_of_mem hμ⟩,fit⟩
 
-/-- Ordinary unification at an augmented root includes all proper AC
-subproduct transitions when the specialized product has the operator's sort. -/
-theorem ac_cover (u : VerifiedUnifier s (fun _ => True)) {rules : List (Equation s)} (base : ReferenceReduction.Bound rules)
-    (apps : ∀ r ∈ rules, ConstructorVariants.Application r.lhs) (f : s.ACSym) (anchors : List (Term s))
-    (t : Term s) (ρ : Substitution s) {v} (typed : HasSort (ρ.apply t) (s.acSort f))
-    (step : ACSubproductReduction.Occurrence (ruleRoot rules) f (ρ.apply t) v) :
-    ∃ b ∈ roots u (ACEquationExtensions.bound base) anchors t,
-      FitsOn (fun w => t.Occurs w ∨ Observed anchors w) ρ v b.subst b.value :=
-  roots_cover u _ _ _ _ (ACEquationExtensions.atRoot_of_occurrence rules base apps f _ _ typed step)
-
 theorem extended_genuine (u : VerifiedUnifier s (fun _ => True)) {rules : List (Equation s)}
     (base : ReferenceReduction.Bound rules) (anchors : List (Term s)) (t : Term s) (b : Branch s)
     (hb : b ∈ roots u (ACEquationExtensions.bound base) anchors t) :

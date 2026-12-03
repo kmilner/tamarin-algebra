@@ -54,24 +54,6 @@ def extraHead [DecidableEq s.FreeSym] : Head s → Bool
 private theorem zero_sorted : HasSort a.zero .msg :=
   a.zeroSort ▸ HasSort.free a.z _ (fun i => Fin.elim0 (a.zeroArity ▸ i))
 
-private theorem row_heads {more : Problem s} [DecidableEq s.FreeSym]
-    (extra : ∀ r ∈ more, a.extraHead (head r.lhs)) {r : Equation s} (h : r ∈ a.rows more) :
-    head r.lhs = .ac a.f ∨ a.extraHead (head r.lhs) := by
-  simp only [rows,List.mem_cons] at h
-  rcases h with rfl | rfl | rfl | hr
-  all_goals first | exact .inl rfl | exact .inr (extra _ hr)
-
-private theorem active {more : Problem s} [DecidableEq s.FreeSym]
-    (extra : ∀ r ∈ more, a.extraHead (head r.lhs)) (r : Equation s)
-    (hr : r ∈ a.rows more) (h : head r.lhs = .ac a.f) :
-    r = a.duplicate ∨ r = a.unit ∨ r = a.cancel := by
-  simp only [rows,List.mem_cons] at hr
-  rcases hr with e | e | e | hm
-  · exact .inl e
-  · exact .inr (.inl e)
-  · exact .inr (.inr e)
-  · have bad := extra r hm; simp [h,extraHead] at bad
-
 theorem typedOfActive {r : Equation s} (active : r = a.duplicate ∨ r = a.unit ∨ r = a.cancel) :
     HasSort r.lhs .msg := by
   have sum {x y : Term s} (l : HasSort x .msg) (k : HasSort y .msg) : HasSort (.ac a.f x y) .msg := by
@@ -119,32 +101,7 @@ def onTable (rs : Problem s) (dup : a.duplicate ∈ rs) (un : a.unit ∈ rs)
     · exact .inr (.inl ⟨_,rfl⟩)
     · exact .inr (.inr (.inl ⟨_,_,rfl⟩))
 
-def table [DecidableEq s.FreeSym] (more : Problem s)
-    (extra : ∀ r ∈ more, a.extraHead (head r.lhs)) : FreshXor.Flat.Table s :=
-  a.onTable (a.rows more) List.mem_cons_self (List.mem_cons_of_mem _ List.mem_cons_self) (a.active extra) (by
-    intro r hr
-    rcases a.row_heads extra hr with ac | ex
-    · cases hs : r.lhs <;> simp_all [head,headModel,Model.eval,Application]
-    · cases hs : r.lhs <;> simp_all [head,headModel,Model.eval,Application,extraHead]) (by
-    intro used
-    obtain ⟨r,hr,e⟩ := List.mem_map.mp used
-    rcases a.row_heads extra hr with ac | ex
-    · rw [e] at ac; cases ac
-    · simp [e,extraHead] at ex)
-
 end Schema
-
-/-- A successful classification supplies all bookkeeping for composing the active
-AC proof with the constructor rows. -/
-structure Evidence (rs : Problem s) (T : FreshXor.Flat.Table s)
-    [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] : Prop where
-  agrees : TablePresentation.Agrees rs T.rules
-  presentation : NormalAlgebra.Presentation T.rules
-  scope : ReferenceReduction.Bound T.rules
-  typed : ∀ r ∈ T.rules, head r.lhs = .ac T.f → HasSort r.lhs .msg
-  inactive : ∀ f ≠ T.f, Head.ac f ∉ ruleHeads T.rules
-  other : ∀ r ∈ T.rules, head r.lhs ≠ .ac T.f →
-    SubtermVariants.ResultRow T.rules r ∧ NormalAlgebra.UniqueRow T.rules r
 
 variable [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom]
 
@@ -153,29 +110,5 @@ def accepts (a : Schema s) (w : Head s → Nat) (fuel : Nat) (rs : Problem s) : 
   let table := a.rows more
   TablePresentation.Agrees rs table && SymbolWeight.decreasing w table && TableDecrease.sorted table &&
     more.all (ConstructorRows.checkedRow table fuel)
-
-theorem accepts_evidence {a : Schema s} {w fuel rs} (ok : accepts a w fuel rs) :
-    ∃ T : FreshXor.Flat.Table s, Evidence rs T := by
-  let more := rs.filter fun r => a.extraHead (head r.lhs)
-  have extra : ∀ r ∈ more, a.extraHead (head r.lhs) := fun _ h => (List.mem_filter.mp h).2
-  let T := a.table more extra
-  obtain ⟨⟨⟨agree,weight⟩,sorts⟩,good⟩ := by simpa only [accepts,Bool.and_eq_true] using ok
-  have scope : ReferenceReduction.Bound T.rules := SymbolWeight.bound weight
-  refine ⟨T,agree,⟨T.apps,SymbolWeight.terminating weight,TableDecrease.sortPreserving sorts⟩,scope,
-    (fun r hr h => a.typedOfActive (a.active extra r hr h)),?_,?_⟩
-  · rintro f hf h; obtain ⟨r,hr,e⟩ := List.mem_map.mp h
-    rcases a.row_heads extra hr with ac | ex
-    · exact hf (Head.ac.inj (e.symm.trans ac))
-    · simp [e,Schema.extraHead] at ex
-  · intro r hr ne
-    change r ∈ a.duplicate :: a.unit :: a.cancel :: more at hr
-    simp only [List.mem_cons] at hr
-    rcases hr with rfl | rfl | rfl | hm
-    · exact (ne rfl).elim
-    · exact (ne rfl).elim
-    · exact (ne rfl).elim
-    · exact ConstructorRows.checkedRow_sound (rs := T.rules)
-        (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hm))) scope T.apps
-        (List.all_eq_true.mp good _ hm)
 
 end Tamarin.XorTable

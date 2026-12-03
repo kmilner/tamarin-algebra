@@ -402,31 +402,4 @@ theorem run_complete (solve : {k : Nat} → List (Row k) → Option (List (Vec k
   simp only [guard,bounds,reduces,and_self,ite_true,Option.pure_def,Option.bind_eq_bind,Option.bind_some,
     layoutEq,done,drawn,Option.isSome_some]
 
-section
-
-private def interleaved : Fin 6 → Fin 3 := fun i => [0,1,0,2,1,2][i.val]'(by simp)
-private def active : Vec 3 := fun j => [2,1,0][j.val]'(by simp)
-private def neutral : Vec 3 := spike 2 1
-
-/-- A two-copy repeated class with quota 2 and a two-copy repeated class
-with quota 1 give six active distributions. The neutral class contributes
-its two singleton vectors. Lowering the shared budget by one defers all. -/
-theorem interleaved_active_neutral :
-    ((expand interleaved [active,neutral] 8).map (List.map List.ofFn)) =
-      some [[0,0,2,0,1,0],[0,1,2,0,0,0],[1,0,1,0,1,0],[1,1,1,0,0,0],
-        [2,0,0,0,1,0],[2,1,0,0,0,0],[0,0,0,0,0,1],[0,0,0,1,0,0]] ∧
-    (expand interleaved [active,neutral] 7).isNone := by
-  have admit : Within interleaved [active,neutral] 8 := ⟨by decide,by decide,by decide⟩
-  have rows := expand_complete _ _ admit
-  constructor
-  · rw [rows]; decide
-  · cases short : expand interleaved [active,neutral] 7 with
-    | none => rfl
-    | some out =>
-      obtain ⟨eq,cap,_⟩ := expand_spec _ _ short
-      rw [eq] at cap
-      have wide : ([active,neutral].flatMap (plan 6 interleaved).draw).length = 8 := by decide
-      omega
-
-end
 end Tamarin.ACBasis.Distributed

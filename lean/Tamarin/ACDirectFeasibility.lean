@@ -65,26 +65,4 @@ def DirectWithin {n} (rs : List (Row n)) : Prop :=
   rs.length ≤ 1 ∨ (∃ r ∈ rs, ¬ (total r.pos = 0 ↔ total r.neg = 0)) ∨
     ∀ r ∈ rs, total r.pos = total r.neg
 
-theorem direct_complete {n} (rs : List (Row n)) (domain : DirectWithin rs) : (direct rs).isSome := by
-  by_cases bad : rs.any oneSided = true
-  · simp [direct,bad]
-  rcases domain with few | ⟨r,hr,side⟩ | balanced
-  · cases rs with
-    | nil => simp [direct]
-    | cons r rest =>
-      obtain rfl : rest = [] := by simpa using few
-      by_cases eq : total r.pos = total r.neg <;>
-        simp_all [direct]
-      exact PositiveWitness.witness_holds r
-  · exfalso
-    apply bad
-    apply List.any_eq_true.mpr
-    refine ⟨r,hr,?_⟩
-    cases h : oneSided r with
-    | true => rfl
-    | false => exact False.elim (side ((side_iff r).mp h))
-  · have find : rs.find? (fun r => total r.pos != total r.neg) = none :=
-      List.find?_eq_none.mpr (fun r hr => by simp [balanced r hr])
-    simp [direct,bad,find]
-
 end Tamarin.ACFeasibility

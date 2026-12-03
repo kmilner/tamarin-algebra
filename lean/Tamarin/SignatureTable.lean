@@ -54,15 +54,6 @@ def encoding (table : SignatureTable) : SignatureEncoding table.signature where
   ac := indexEncoding table.ac.size
   atom := indexEncoding table.atoms.size
 
-theorem decode_encode (table : SignatureTable) (t : Term table.signature) :
-    TermEncoding.decode table.encoding (TermEncoding.encode table.encoding t) = some t :=
-  TermEncoding.decode_encode table.encoding t
-
-theorem checked_roundTrip (table : SignatureTable) (t : Term table.signature)
-    (s : SortId) (h : HasSort t s) :
-    TermEncoding.decodeChecked table.encoding s (TermEncoding.encode table.encoding t) = some t :=
-  TermEncoding.decodeChecked_encode table.encoding t s h
-
 /-- Row counts may use every UInt64 identity, but an encoded free arity must
 itself fit in UInt64. Memory and platform usize limits are additional checks. -/
 structure Fits (table : SignatureTable) : Prop where

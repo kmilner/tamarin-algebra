@@ -102,42 +102,6 @@ theorem normalForm_rename (rules : List (Equation sig)) (π : VariablePermutatio
 def renameArm (vs : List Variable) (π : VariablePermutation) (a : Variant sig) : Variant sig :=
   ⟨(FreshAnswer.encode vs a.subst).decode π, a.values.map (π.subst sig).apply⟩
 
-/-- Opening all range occurrences with one sort-preserving permutation per
-arm preserves reconstruction from the substitution alone. The opened values
-may be computed using any complete ordinary normalization of the query. -/
-theorem reconstructible_rename (rules : List (Equation sig)) (vs : List Variable) (π : VariablePermutation)
-    (q : List (Term sig)) (a : Variant sig) (included : ∀ v, Observed q v → v ∈ vs)
-    (rebuild : a.Reconstructible (ruleRoot rules) q) :
-    (renameArm vs π a).Reconstructible (ruleRoot rules) q := by
-  intro values nfs
-  let undo := (π.inverse.subst sig).apply
-  have unmap (ts us : List (Term sig)) (inc : ∀ t ∈ ts, ∀ v, t.Occurs v → v ∈ vs)
-      (given : Aligned (fun t u => NormalForm (ruleRoot rules) ((renameArm vs π a).subst.apply t) u) ts us) :
-      Aligned (fun t u => NormalForm (ruleRoot rules) (a.subst.apply t) u) ts (us.map undo) := by
-    induction ts generalizing us with
-    | nil => cases us <;> exact given
-    | cons t ts ih =>
-      cases us with
-      | nil => exact given
-      | cons u us =>
-        refine ⟨?_,ih us (fun z hz => inc z (List.mem_cons_of_mem _ hz)) given.2⟩
-        have form := normalForm_rename _ π.inverse given.1
-        change NormalForm _ (undo (((FreshAnswer.encode vs a.subst).decode π).apply t)) (undo u) at form
-        simpa only [decode_apply vs a.subst π t (inc t (by simp)),undo,π.inverse_apply] using form
-  have raw := rebuild _ (unmap q values (fun t ht v hv => included v ⟨t,ht,hv⟩) nfs)
-  have ret (us ws : List (Term sig)) (h : Aligned EquivB (us.map undo) ws) :
-      Aligned EquivB us (ws.map (π.subst sig).apply) := by
-    induction us generalizing ws with
-    | nil => cases ws <;> exact h
-    | cons u us ih =>
-      cases ws with
-      | nil => exact h
-      | cons w ws =>
-        have eq := h.1.subst (π.subst sig).image
-        change EquivB ((π.inverse.inverse.subst sig).apply ((π.inverse.subst sig).apply u)) _ at eq
-        exact ⟨π.inverse.inverse_apply u ▸ eq,ih ws h.2⟩
-  exact ret values a.values raw
-
 private theorem sound_rename (rules : List (Equation sig)) (vs : List Variable) (π : VariablePermutation)
     (vars : Normalized (ruleRoot rules) Substitution.identity) {q : List (Term sig)} {a : Variant sig}
     (included : ∀ t ∈ q, ∀ v, t.Occurs v → v ∈ vs) (h : a.Sound (ruleRoot rules) q) :
@@ -205,32 +169,5 @@ theorem complete_rename (rules : List (Equation sig)) (vs : List Variable) (q : 
   · intro ρ hn values hv
     obtain ⟨a, ha, hc⟩ := complete.2 ρ hn values hv
     exact ⟨_, List.mem_map_of_mem ha, covers_rename vs (π a) inventory hc⟩
-
-/-- Keep the earlier variants exactly as emitted and freshen one branch.
-An identity arm can remain an empty substitution under this transfer. -/
-theorem complete_rename_last (rules : List (Equation sig)) (vs : List Variable) (q : List (Term sig))
-    (earlier : List (Variant sig)) (a : Variant sig) (π : VariablePermutation)
-    (vars : Normalized (ruleRoot rules) Substitution.identity)
-    (inventory : ∀ v, Observed q v → v ∈ vs) (complete : CompleteVariants (ruleRoot rules) q (earlier ++ [a])) :
-    CompleteVariants (ruleRoot rules) q (earlier ++ [renameArm vs π a]) := by
-  constructor
-  · intro b hb
-    rcases List.mem_append.mp hb with hb | hb
-    · exact complete.1 b (List.mem_append_left _ hb)
-    · obtain rfl := List.mem_singleton.mp hb
-      exact sound_rename rules vs π vars (fun t ht v hv => inventory v ⟨t, ht, hv⟩)
-        (complete.1 a (by simp))
-  · intro ρ hn values hv
-    obtain ⟨b, hb, hc⟩ := complete.2 ρ hn values hv
-    rcases List.mem_append.mp hb with hb | hb
-    · exact ⟨b, List.mem_append_left _ hb, hc⟩
-    · obtain rfl := List.mem_singleton.mp hb
-      exact ⟨_, by simp, covers_rename vs π inventory hc⟩
-
-/-- Completeness is extensional in the answer set, so a candidate remains free
-to change enumeration order or coalesce duplicate answers. -/
-theorem complete_iff_mem {a b : List (Variant sig)} (q : List (Term sig))
-    (same : ∀ x, x ∈ a ↔ x ∈ b) : CompleteVariants R q a ↔ CompleteVariants R q b := by
-  simp only [CompleteVariants, same]
 
 end Tamarin.Rewriting.SpecializedFresh

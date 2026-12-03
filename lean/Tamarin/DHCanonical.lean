@@ -96,19 +96,6 @@ private theorem extra_check (s : Symbols sig) (keys : Fin 3 → Variable) (r : E
   · cases r <;> decide
   · intro v; cases r <;> simp [ExtraRule.equation,leaves,List.count_cons] <;> omega
 
-private theorem scope {r : Equation sig} (h : TableDecrease.nonduplicating r) {v : Variable}
-    (hv : r.rhs.Occurs v) : r.lhs.Occurs v := by
-  have bound := TableDecrease.bound_of_nonduplicating (rules := [r]) (by simpa using h)
-  exact bound r List.mem_cons_self v hv
-
-theorem rule_scope (s : Symbols sig) (keys : Fin 3 → Variable) (r : Rule) (v : Variable) :
-    let eq := r.instantiate s (fun i => .var (keys i))
-    eq.rhs.Occurs v → eq.lhs.Occurs v := scope (Bool.and_eq_true_iff.mp (rule_check s keys r)).2
-
-theorem extra_scope (s : Symbols sig) (keys : Fin 3 → Variable) (r : ExtraRule) (v : Variable) :
-    let eq := r.instantiate s (fun i => .var (keys i))
-    eq.rhs.Occurs v → eq.lhs.Occurs v := scope (Bool.and_eq_true_iff.mp (extra_check s keys r)).2
-
 theorem decreasing (tab : ExactTable E) : SymbolWeight.decreasing weight T.rules := by
   apply List.all_eq_true.mpr
   intro row mem
@@ -118,30 +105,5 @@ theorem decreasing (tab : ExactTable E) : SymbolWeight.decreasing weight T.rules
 
 theorem terminating (tab : ExactTable E) : WellFounded fun b a => StepModulo (ruleRoot T.rules) a b :=
   SymbolWeight.terminating tab.decreasing
-
-private theorem sortRule {env : Fin 3 → Term sig} (ty : ∀ i, HasSort (env i) .msg)
-    {lhs rhs : Expr (Fin 3)} (app : Application (lhs.eval s env))
-    (output : (lhs.eval s env).rootSort = .msg) :
-    TableDecrease.sortRule ⟨lhs.eval s env,rhs.eval s env⟩ := by
-  have typed := Term.checkSort_complete (rhs.sorted s env ty)
-  generalize h : lhs.eval s env = l at app output ⊢
-  cases l <;> simp_all [Application,TableDecrease.sortRule]
-
-theorem sorted (tab : ExactTable E) : TableDecrease.sorted T.rules := by
-  apply List.all_eq_true.mpr
-  intro row hr
-  rcases tab row hr with ⟨r,rfl⟩ | ⟨r,rfl⟩
-  all_goals
-    apply sortRule
-    · intro i
-      first
-      | exact T.actualSort r i ▸ HasSort.var _
-      | exact E.sorted r i ▸ HasSort.var _
-    · exact tab.apps _ hr
-    · cases r <;> first | exact s.mulSort | exact s.powSort | exact s.invSort
-
-theorem sortPreserving (tab : ExactTable E) {a b : Term sig}
-    (step : StepModulo (ruleRoot T.rules) a b) (k : SortId) (typed : HasSort a k) : HasSort b k :=
-  TableDecrease.sortPreserving tab.sorted step k typed
 
 end Tamarin.Rewriting.DHPeer.ExactTable

@@ -135,17 +135,4 @@ theorem generate_iff (rs : List (Row n)) (rep : Fin k → Fin n) (f : Fin n → 
   intro r hr i
   exact Prod.mk.inj (List.map_inj_left.mp (profiles i) r hr)
 
-/-- Each full generator belongs to precisely the fiber given by its class
-sums, including fibers of neutral quotient columns. -/
-theorem compressed_generate (rs : List (Row n))
-    (cls : Fin n → Fin (representatives rs).length)
-    (profiles : ∀ i, profile rs ((representatives rs).get (cls i)) = profile rs i)
-    (x : Vec n) :
-    x ∈ generate rs ↔ ∃ q ∈ generate (compressed rs), aggregate cls x = q := by
-  have fiber : (∃ q ∈ generate (compressed rs), aggregate cls x = q) ↔ aggregate cls x ∈ generate (compressed rs) := ⟨fun ⟨_,m,e⟩ => e ▸ m, fun m => ⟨_,m,rfl⟩⟩
-  rw [fiber]
-  have eq := generate_iff rs (representatives rs).get cls profiles x
-  simpa [compressed,projected,show (representatives rs).get =
-    (fun j : Fin (representatives rs).length => (representatives rs)[j.val]) from rfl] using eq
-
 end Tamarin.ACBasis.Distributed

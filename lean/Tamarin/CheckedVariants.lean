@@ -143,9 +143,12 @@ private def search (bound : ReferenceReduction.Bound rs) (vars : Normalized (rul
     let cost := charge tableSize frontier keys
     if cost > credits || !frontier.all (fun p =>
       FrontierWork.admits rs ((keys.map p.assignment.image) ++ List.ofFn p.value) (fuel+1)) then none else
-    let children := frontier.flatMap (next bound vars keys)
+    let expanded := frontier.flatMap (next bound vars keys)
     let remaining := credits - cost
-    if children.length > remaining then none else
+    if expanded.length > remaining then none else
+    -- A successor with a reducible input image needs no member: `accounted`
+    -- passes it, so it is not kept and not expanded.
+    let children := expanded.filter fun p => keys.all fun v => normal rs (p.assignment.image v)
     let subsumes := fun (a b : Point s n) =>
       ReferenceVariantFolding.subsumes keys.attach (List.finRange n) (a.row keys) (b.row keys)
     -- Fold the new layer before expanding it. Closure is certified against
@@ -153,7 +156,7 @@ private def search (bound : ReferenceReduction.Bound rs) (vars : Normalized (rul
     let fresh := children.foldl (init := []) fun kept child =>
       if states.any (subsumes · child) || kept.any (subsumes · child) then kept
       else child :: kept.filter (fun p => !subsumes child p)
-    let remaining := remaining - children.length
+    let remaining := remaining - expanded.length
     if fresh.isEmpty then
       if charge tableSize states keys ≤ remaining then certify bound vars query fuel states seeded
       else none

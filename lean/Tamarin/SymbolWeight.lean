@@ -36,14 +36,6 @@ theorem substituted (w : Head s → Nat) (ρ : Substitution s) (t : Term s) :
       (fun i => rank w (xs i) + ((xs i).variables.map extra).sum) from funext ih, UnifierSize.sum_parts]
     omega
 
-/-- If normalized images contain no positive weight, the rank of an open
-query bounds every normalized instance, including nonground instances. -/
-theorem rank_apply {R : Root s} {w : Head s → Nat}
-    (zero : ∀ {u}, Normal R u → rank w u = 0) (ρ : Substitution s) (norm : Normalized R ρ) (t : Term s) :
-    rank w (ρ.apply t) = rank w t := by
-  rw [substituted]
-  simp [fun v => zero (norm v),List.sum_eq_zero_iff_forall_eq_nat]
-
 def decreasing (w : Head s → Nat) (rs : List (Equation s)) : Bool :=
   rs.all fun r => rank w r.rhs < rank w r.lhs && TableDecrease.nonduplicating r
 

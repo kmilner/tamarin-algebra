@@ -16,9 +16,6 @@ theorem free_equiv_view {u : Term sig} (h : EquivB (.free f xs) u) :
     exact ⟨ys, rfl, (Matching.free_equiv_iff _ _ _).mp h⟩
   | _ => cases h.head_eq
 
-theorem normal_free_arg (h : Normal R (.free f xs)) (i : Fin (sig.arity f)) :
-    Normal R (xs i) := normal_free_child f xs h i
-
 /-- With irreducible arguments, a step modulo B must use a root rule on a
 pointwise B-equivalent tuple. This statement also supplies the converse witness. -/
 theorem stepModulo_free_iff {u : Term sig} (hn : ∀ i, Normal R (xs i)) :
@@ -93,3 +90,4 @@ theorem normalForm_free_root_unique {v u : Term sig} (hn : ∀ i, Normal R (xs i
   · exact h
 
 end Tamarin.Rewriting
+

@@ -1,4 +1,6 @@
-import Tamarin.ACResidual
+import Tamarin.ACRepresentation
+import Tamarin.Cancellation
+import Tamarin.Unification
 
 /-!
 # Simultaneous homogeneous AC equations
@@ -123,16 +125,6 @@ theorem side_hasSort (f : sig.ACSym) (side : Side)
   · intro t ht
     obtain ⟨v, hv, rfl⟩ := List.mem_map.mp ht
     exact .widen (.var _) (typed _ (List.mem_cons_of_mem _ hv))
-
-theorem wellFormed (f : sig.ACSym) (rows : List Row)
-    (typed : ∀ v ∈ variables rows, Subsort v.sort (sig.acSort f)) :
-    (problem f rows).WellFormed := by
-  intro e he
-  obtain ⟨row, hr, rfl⟩ := List.mem_map.mp he
-  exact ⟨⟨_, side_hasSort f _ (fun v hv => typed v <|
-    List.mem_flatMap.mpr ⟨row, hr, List.mem_append_left _ hv⟩)⟩,
-    ⟨_, side_hasSort f _ (fun v hv => typed v <|
-    List.mem_flatMap.mpr ⟨row, hr, List.mem_append_right _ hv⟩)⟩⟩
 
 /-- Each entry gives a nonnegative coefficient for a generator column. -/
 def combination : List (Nat × Column) → Column

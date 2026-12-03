@@ -186,20 +186,6 @@ theorem normalize_normalForm (t : PTerm) : Rewriting.NormalForm root t (normaliz
   ⟨reduces_rewriting (normalize_reduces t),
     (normal_iff_rewriting _).mp (normalize_normal t), fun _ hs => normalize_sorted hs⟩
 
-theorem normalForm_of_reduces {t u : PTerm} (h : Reduces t u) (hn : Normal u) :
-    Rewriting.NormalForm root t u := by
-  refine ⟨reduces_rewriting h, (normal_iff_rewriting _).mp hn, ?_⟩
-  intro s hs
-  have he := (reduces_normalize h).trans (normal_fixed hn)
-  rw [← he]; exact normalize_sorted hs
-
-/-- The specialization is an instance of the same verified driver that other
-admitted rewrite theories can use. The current reference reducer finishes in
-one call; alternate strategies may supply a decreasing rank instead. -/
-def referenceNormalizer : Rewriting.Normalizer root (fun _ => True) :=
-  Rewriting.rankedNormalizer root (fun t => .done (normalize t)) (fun _ => 0)
-    normalize_normalForm (fun _ => True.intro)
-
 def referenceVariant (q : List PTerm) (σ : PSubst) : Rewriting.Variant signature :=
   ⟨σ, q.map (fun t => normalize (σ.apply t))⟩
 
@@ -224,24 +210,5 @@ theorem variants_refine {q : List PTerm} {answers : List PSubst}
         ((normal_iff_rewriting _).mpr hu.2.1) (normalize_normal _)
       rw [hvalues t ht] at he
       exact he
-
-private theorem reduces_occurs {a b : PTerm} (red : Reduces a b) (w : Variable) :
-    b.Occurs w → a.Occurs w := by
-  induction red with
-  | refl => exact id
-  | trans _ _ ih ik => exact fun hw => ih (ik hw)
-  | free _ _ _ _ ih => rintro ⟨i, hi⟩; exact ⟨i, ih i hi⟩
-  | ac _ _ _ ih ik | comm _ _ _ ih ik => exact Or.imp ih ik
-  | fst => exact fun hw => ⟨0, occurs_pair.mpr (Or.inl hw)⟩
-  | snd => exact fun hw => ⟨0, occurs_pair.mpr (Or.inr hw)⟩
-
-theorem safe_refine {q : List PTerm} {avoid : List Variable} {σ : PSubst}
-    (h : OutputSafe q avoid σ) : (referenceVariant q σ).Safe q avoid := by
-  refine ⟨h.1, h.2.1, ?_⟩
-  intro t ht w hw
-  obtain ⟨input, hi, rfl⟩ := List.mem_map.mp ht
-  have occurs := reduces_occurs (normalize_reduces (σ.apply input)) w hw
-  obtain ⟨v, hv, hr⟩ := σ.occurs_in_image input w occurs
-  exact h.2.1 v ⟨input, hi, hv⟩ w hr
 
 end Tamarin.Pairing

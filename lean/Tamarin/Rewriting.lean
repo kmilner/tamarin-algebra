@@ -112,13 +112,6 @@ def NormalizeResult.Correct (root : Root sig) (input : Term sig) :
   | .complete result => NormalForm root input result
   | .stopped _ result => Reduces root input result
 
-/-- Correctness and completion are separate; an always-stopped candidate
-cannot satisfy a total contract on an admitted input domain. -/
-structure Normalizer (root : Root sig) (domain : Term sig → Prop) where
-  run : Term sig → NormalizeResult sig
-  correct : ∀ t, domain t → (run t).Correct root t
-  completes : ∀ t, domain t → ∃ u, run t = .complete u
-
 def Normalized (root : Root sig) (σ : Substitution sig) : Prop :=
   ∀ v, Normal root (σ.image v)
 

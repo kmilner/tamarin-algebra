@@ -96,25 +96,6 @@ theorem equation (f : s.ACSym) (get : Fin n → Term s) (p : Problem s) (goal : 
   obtain ⟨e,he,rep⟩ := premises r hr
   exact (rep.holds_iff σ).mpr (sol e he)
 
-/-- On an overlap the two rows use independent substitutions. Any shared
-column must represent the same term value modulo B in that joint instance.
-Distinct columns are allowed to acquire equivalent values. -/
-theorem agrees (f : s.ACSym) (left right : I → Term s) (a b : Term s)
-    (rs : List (ACRowElimination.Row (Fin n))) (q : ACRowElimination.Row (Fin n))
-    (implies : ∀ x, (∀ r ∈ rs.map incidence, r.Holds x) → (incidence q).Holds x)
-    (layout : ∀ σ τ : Substitution s,
-      (∀ i, EquivB (σ.apply (left i)) (τ.apply (right i))) →
-      ∃ get : Fin n → Term s,
-        (∀ r ∈ rs, ∃ i, ACRowElimination.Represents r f get ⟨σ.apply (left i),τ.apply (right i)⟩) ∧
-        ACRowElimination.Represents q f get ⟨σ.apply a,τ.apply b⟩) :
-    Rewriting.VariantOverlapAgreement.Agrees left right a b := by
-  intro σ τ overlap
-  obtain ⟨get,sources,result⟩ := layout σ τ overlap
-  have consequence := entails f get rs q implies Substitution.identity (fun r hr => by
-    obtain ⟨i,rep⟩ := sources r hr
-    exact (rep.holds_iff Substitution.identity).mpr (by simpa using overlap i))
-  simpa using (result.holds_iff Substitution.identity).mp consequence
-
 /-- Subtracting two observations can leave two copies of the desired
 equality. All four operands may themselves be products with the same head. -/
 example (f : s.ACSym) (x y u v : Term s)

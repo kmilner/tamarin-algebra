@@ -139,9 +139,6 @@ theorem normal_fixed {t : PTerm} (h : Normal t) : normalize t = t := by
     | free f args => cases f <;> first | exact False.elim (hn _ rfl) | rfl
     | _ => rfl
 
-theorem normalize_idempotent (t : PTerm) : normalize (normalize t) = normalize t :=
-  normal_fixed (normalize_normal t)
-
 theorem project_reduces (first : Bool) (t : PTerm) :
     Reduces (if first then fst t else snd t) (project first t) := by
   cases t with
@@ -185,12 +182,6 @@ theorem reduces_normalize {a b : PTerm} (h : Reduces a b) : normalize a = normal
   | comm f h k ih ik => simp only [normalize, ih, ik]
   | fst a b => rfl
   | snd a b => rfl
-
-/-- Normal forms are unique for the specified rewrite relation. -/
-theorem normal_unique {t a b : PTerm} (ha : Reduces t a) (hb : Reduces t b)
-    (na : Normal a) (nb : Normal b) : a = b := by
-  have h := (reduces_normalize ha).symm.trans (reduces_normalize hb)
-  simpa only [normal_fixed na, normal_fixed nb] using h
 
 theorem pair_sorted {a b : PTerm} (ha : HasSort a .msg) (hb : HasSort b .msg) :
     HasSort (pair a b) .msg := by

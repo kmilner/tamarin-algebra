@@ -1,4 +1,3 @@
-import Tamarin.XorMatchings
 
 /-! Cancellation choices commute with specializing Fresh inputs. Equal
 values can be paired until at most one of each remains, and deleting any
@@ -106,48 +105,5 @@ theorem fixed_parity {α : Type} [DecidableEq α] {n : Nat} (val : Fin n → α)
   rw [List.map_append,List.count_append,← k] at h
   change (((xs.filter fun i => p i == i).map val).count a) % 2 = ((xs.map val).count a) % 2
   omega
-
-private theorem map_even {α β : Type} [DecidableEq α] [DecidableEq β] (f : α → β)
-    (xs : List α) (even : ∀ a, xs.count a % 2 = 0) (b : β) : (xs.map f).count b % 2 = 0 := by
-  match xs with
-  | [] => simp
-  | x :: xs =>
-    have mem : x ∈ xs := by
-      by_cases h : x ∈ xs
-      · exact h
-      · have := even x; simp [List.count_eq_zero.mpr h] at this
-    have perm := (List.perm_cons_erase mem).cons x
-    have rest (a : α) : (xs.erase x).count a % 2 = 0 := by
-      have e := even a
-      rw [perm.count_eq a] at e
-      simp only [List.count_cons] at e
-      split at e <;> omega
-    have ih := map_even f (xs.erase x) rest b
-    rw [(perm.map f).count_eq b]
-    by_cases h : f x = b <;> simp [h] <;> omega
-termination_by xs.length
-decreasing_by have := List.length_erase_le (l := xs) (a := x); simp; omega
-
-/-- Renaming can coalesce previously different labels. Equal parities on
-the original labels still imply equal parities after an arbitrary map. -/
-theorem map_parity {α β : Type} [DecidableEq α] [DecidableEq β] (f : α → β) {xs ys : List α}
-    (same : ∀ a, xs.count a % 2 = ys.count a % 2) (b : β) :
-    (xs.map f).count b % 2 = (ys.map f).count b % 2 := by
-  have even (a) : (xs ++ ys).count a % 2 = 0 := by rw [List.count_append]; have := same a; omega
-  have total := map_even f _ even b
-  simp only [List.map_append,List.count_append] at total
-  omega
-
-/-- For every valuation, an actual returned row cancels just equal terms,
-leaves each remaining value once, and preserves the parity of all inputs. -/
-theorem Correct.fitting {run} (candidate : Correct run) {width rows} (ran : run width = some rows)
-    {α : Type} [DecidableEq α] (val : Fin width.toNat → α) :
-    ∃ row ∈ rows, ∃ p : Fin width.toNat → Fin width.toNat,
-      Encodes p row ∧ (∀ i, p (p i) = i) ∧ (∀ i, val (p i) = val i) ∧
-      let survivors := ((List.finRange width.toNat).filter fun i => p i == i).map val
-      survivors.Nodup ∧ ∀ a, survivors.count a % 2 = ((List.finRange width.toNat).map val).count a % 2 := by
-  obtain ⟨p,inv,keep,distinct⟩ := exists_fitting val
-  exact ⟨_,((candidate width).2 _ ran _).mpr ⟨p,inv,rfl⟩,p,rfl,inv,keep,distinct,
-    fixed_parity val p inv keep⟩
 
 end Tamarin.XorMatchings

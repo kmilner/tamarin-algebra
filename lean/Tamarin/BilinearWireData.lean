@@ -53,6 +53,4 @@ def nodes : Array (Array UInt64) := #[
 
 def ruleRoots : Array UInt64 := #[8, 0, 9, 6, 10, 12, 14, 0, 16, 0, 17, 5, 19, 21, 23, 24, 25, 0, 26, 1, 27, 1, 28, 5, 29, 0, 31, 32, 33, 15, 34, 35, 36, 30, 37, 38, 39, 1, 40, 0, 42, 44]
 
-def observationRoots : Array UInt64 := #[2, 4, 5, 6, 7]
-
 end Tamarin.BilinearWire

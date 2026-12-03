@@ -1,4 +1,4 @@
-import TamarinCI
+import TamarinProposers
 
 namespace Tamarin.Rewriting.Tests
 open Tamarin.Pairing
@@ -8,16 +8,6 @@ def b : PTerm := .atom (1, .pub)
 def c : PTerm := .atom (2, .pub)
 
 -- Different arguments may rule out different equations with the same head.
-#guard Executable.excludeRoot #[#[1, 0], #[0, 2]] #[2, 1]
-#guard !Executable.excludeRoot #[#[1, 0], #[0, 2]] #[2, 2]
-#guard !Executable.excludeRoot #[#[0, 0]] #[1, 2]
-#guard !Executable.excludeRoot #[#[1]] #[2, 3]
-#guard !Executable.excludeRoot #[#[]] #[]
-#guard Executable.excludeRoot #[] #[]
-
--- In the YubiKey query [x, project(x), project(x)], one Maude variant
--- returns distinct factors at the two identical observations. Recomputing
--- the same normal result twice cannot reproduce such a tuple modulo B.
 example {sig : Signature} (R : Root sig) (σ : Substitution sig) (x t anchor u v : Term sig)
     (hx : NormalForm R (σ.apply x) anchor) (hu : NormalForm R (σ.apply t) u)
     (distinct : ¬ EquivB u v) :

@@ -183,39 +183,4 @@ theorem normal_unique_modulo {t a b : PTerm}
   have h := (reducesModulo_normalize ha).symm.trans (reducesModulo_normalize hb)
   simpa only [normal_fixed na, normal_fixed nb] using h
 
-/-- The exact representative-level variant coverage previously proved is
-stronger than coverage modulo B. AC canonicalization may change representatives
-at the boundary, while one shared instantiation must still cover every term. -/
-def CoversModulo (q : List PTerm) (ρ σ : PSubst) : Prop :=
-  ∃ δ : PSubst, Normalized δ ∧
-    (∀ v, Observed q v → EquivB (ρ.image v) (δ.apply (σ.image v))) ∧
-    ∀ t ∈ q, EquivB (normalize (ρ.apply t)) (δ.apply (normalize (σ.apply t)))
-
-theorem covers_modulo {q : List PTerm} {ρ σ : PSubst} (h : Covers q ρ σ) :
-    CoversModulo q ρ σ := by
-  obtain ⟨δ, hn, hv, ht⟩ := h
-  refine ⟨δ, hn, ?_, ?_⟩
-  · intro v h; rw [hv v h]; exact .refl _
-  · intro t h; rw [ht t h]; exact .refl _
-
-/-- Semantic variant validity and coverage modulo the combined theory. The
-normal value remains irreducible in every B-equivalent representative. -/
-def CompleteVariantsModulo (q : List PTerm) (answers : List PSubst) : Prop :=
-  (∀ σ ∈ answers, Normalized σ ∧ ∀ t ∈ q,
-    ReducesModulo (σ.apply t) (normalize (σ.apply t)) ∧
-    ∀ u, EquivB (normalize (σ.apply t)) u → Normal u) ∧
-  ∀ ρ, Normalized ρ → ∃ σ ∈ answers, CoversModulo q ρ σ
-
-theorem complete_variants_modulo {q : List PTerm} {answers : List PSubst}
-    (h : CompleteVariants q answers) : CompleteVariantsModulo q answers := by
-  constructor
-  · intro σ hσ
-    refine ⟨h.1 σ hσ, ?_⟩
-    intro t _
-    refine ⟨.rewrite (normalize_reduces _), ?_⟩
-    intro u hu; exact (normal_equiv hu).mp (normalize_normal _)
-  · intro ρ hρ
-    obtain ⟨σ, hσ, hc⟩ := h.2 ρ hρ
-    exact ⟨σ, hσ, covers_modulo hc⟩
-
 end Tamarin.Pairing

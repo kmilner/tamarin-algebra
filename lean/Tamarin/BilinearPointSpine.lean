@@ -1,7 +1,28 @@
-import Tamarin.BilinearPointStaging
+import Tamarin.BilinearScalars
 
 /-! An arbitrarily nested sequence of point actions has one underlying
 plain point and one signed scalar multiplicity at every factor class. -/
+namespace Tamarin.Rewriting.Bilinear
+open ConstructorVariants DHPeer Cancellation
+variable {sig : Signature} {s : Symbols sig} {T : Table s} {E : ExtraTable T} {β : Operators sig}
+
+/-- A signed argument which exposes a point action is already normal:
+the whole point is an opaque factor for the signed product. -/
+theorem signed_point_normal (β : Operators sig) {R : Root sig} {t : Term sig}
+    (domain : Staging.Signed s R t) (point : head t = .free β.pmult) : Normal R t := by
+  obtain ⟨z,h⟩ := domain (classOf s.product.one)
+  have different {f : sig.FreeSym} (arity : sig.arity f ≠ 2) : head t ≠ .free f := by
+    intro same
+    have eq := Head.free.inj (point.symm.trans same)
+    exact arity (eq ▸ β.arity)
+  rw [Balance.read_alien s _ _ _ (by rw [point]; intro h; cases h)
+    (different (by rw [s.invArity]; decide)) (different (by rw [s.oneArity]; decide))] at h
+  apply Classical.byContradiction
+  intro nn
+  simp [Balance.alien,nn] at h
+
+end Tamarin.Rewriting.Bilinear
+
 namespace Tamarin.Rewriting.Bilinear.PointSpine
 open ConstructorVariants DHPeer Cancellation
 variable {sig : Signature} {s : Symbols sig} {β : Operators sig} {T : Table s} {E : ExtraTable T}
@@ -120,24 +141,6 @@ theorem view (I : Inventory s β T.rules) {x : Term sig} (sx : HasSort x .msg) (
     exact Trace.fold ⟨0+j,.action (.refl _) (.bare (.refl _) np hp) sa (fun k => Balance.defined s _ k na) h⟩ es se rd
   · exact ⟨x,sx,nx,point,fun _ => Trace.fold ⟨0,.bare (.refl _) nx point⟩ es se rd⟩
 
-
-/-- A signed expression used as the underlying point may expose an action
-after reduction. Every normal result of that expression gives the same
-point view, even when an outer action or map has already started reducing. -/
-theorem signed_view [DecidableEq sig.ACSym] (I : Inventory s β T.rules) (g : Balance.Inventory E) {x : Term sig}
-    (sx : HasSort x .msg) (dx : Staging.Signed s (ruleRoot T.rules) x) (es : List (Term sig))
-    (se : ∀ e ∈ es, HasSort e .msg) (rd : ∀ e ∈ es, Staging.Signed s (ruleRoot T.rules) e) :
-    ∃ p, HasSort p .msg ∧ Normal (ruleRoot T.rules) p ∧ head p ≠ .free β.pmult ∧
-      ∀ k, ∃ z, Trace s β (ruleRoot T.rules) k p (spine β x es) z := by
-  obtain ⟨v,red,nv,sv⟩ := g.normal_exists sx (dx _)
-  obtain ⟨p,sp,np,hp,cases⟩ := view I sv nv [] (by simp) (by simp)
-  refine ⟨p,sp,np,hp,fun k => ?_⟩
-  obtain ⟨z,h⟩ := cases k
-  apply Trace.fold (b := x) _ es se rd
-  exact ⟨z,.delayed (v := v) h nv sx dx (fun r n =>
-    Balance.normal_unique g E.presentation (fun _ => Balance.plain_of_inverse E) dx sv
-      (g.reduces_sorted sx (dx _) r) nv n red r)⟩
-
 private inductive Form (s : Symbols sig) (β : Operators sig) : Term sig → Term sig → Term sig → Prop where
   | plain {p : Term sig} : Form s β p s.product.one p
   | acted {a p : Term sig} (nonunit : head a ≠ .free s.one) : Form s β (β.point a p) a p
@@ -190,68 +193,5 @@ theorem unique [DecidableEq sig.ACSym] (I : Inventory s β T.rules) (g : Balance
   | acted ha => cases fy with
     | plain => exact (ha scalars.head_eq).elim
     | acted _ => exact β.point_congr scalars points
-
-theorem point_exists [DecidableEq sig.ACSym] (I : Inventory s β T.rules) (g : Balance.Inventory E)
-    (unit : Normal (ruleRoot T.rules) s.product.one) {a p : Term sig} (sa : HasSort a .msg) (sp : HasSort p .msg)
-    (na : Normal (ruleRoot T.rules) a) (np : Normal (ruleRoot T.rules) p) :
-    ∃ v, NormalForm (ruleRoot T.rules) (β.point a p) v := by
-  by_cases one : head a = .free s.one
-  · obtain rfl : a = s.product.one := nullary s.oneArity one
-    exact ⟨p,(I.point_one g sp np unit).mpr (.refl _)⟩
-  by_cases nested : head p = .free β.pmult
-  · obtain ⟨b,q,rfl⟩ := β.split nested
-    obtain ⟨sb,sq⟩ := β.point_types sp
-    have nb := ((I.point_normal_iff sb sq).mp np).1
-    have domain := Staging.signed_mul (fun k => Balance.defined s _ k na) (fun k => Balance.defined s _ k nb)
-    have typeP := s.mulSort ▸ HasSort.ac s.mul _ _ (s.mulSort ▸ sa) (s.mulSort ▸ sb)
-    obtain ⟨m,r,n,sm⟩ := g.normal_exists typeP (domain _)
-    have prod : NormalForm (ruleRoot T.rules) (s.product.mul a b) m :=
-      ⟨r,n,fun _ h => .widen sm (s.mulSort ▸ Term.rootSort_le h)⟩
-    have lift := fun out => (I.point_lift (out := out) sa sb sq na np one unit).mpr
-    by_cases cancel : head m = .free s.one
-    · exact ⟨q,lift _ ⟨m,prod,.inl ⟨nullary s.oneArity cancel,.refl _⟩⟩⟩
-    · exact ⟨β.point m q,lift _ ⟨m,prod,.inr ⟨cancel,.refl _⟩⟩⟩
-  · exact ⟨_,.basis (.refl _),(I.point_normal_iff sa sp).mpr ⟨na,np,one,nested⟩,fun _ h => h⟩
-
-/-- A point-spine child can be normalized before applying the next signed
-scalar, even when two adjacent actions could have merged earlier. -/
-theorem stage_signed [DecidableEq sig.ACSym] (I : Inventory s β T.rules) (g : Balance.Inventory E)
-    (unit : Normal (ruleRoot T.rules) s.product.one) {a x v p out : Term sig}
-    (sa : HasSort a .msg) (da : Staging.Signed s (ruleRoot T.rules) a)
-    (sx : HasSort x .msg) (dx : Staging.Signed s (ruleRoot T.rules) x) (es : List (Term sig))
-    (se : ∀ e ∈ es, HasSort e .msg) (rd : ∀ e ∈ es, Staging.Signed s (ruleRoot T.rules) e)
-    (scalar : NormalForm (ruleRoot T.rules) a v) (point : NormalForm (ruleRoot T.rules) (spine β x es) p) :
-    NormalForm (ruleRoot T.rules) (β.point a (spine β x es)) out ↔ NormalForm (ruleRoot T.rules) (β.point v p) out := by
-  obtain ⟨base,sb,_,_,init⟩ := signed_view I g sx dx es se rd
-  obtain ⟨_,tr⟩ := init (classOf base)
-  have st := tr.typed sb
-  have sv := scalar.2.2 _ sa
-  have sp := point.2.2 _ st
-  have source := β.point_sorted sa st
-  have dest := β.point_sorted sv sp
-  have red : Reduces (ruleRoot T.rules) (β.point a (spine β x es)) (β.point v p) := by
-    apply Reduces.free; intro i; split <;> first | exact point.1 | exact scalar.1
-  have replay {v} (nf : NormalForm (ruleRoot T.rules) (β.point _ p) v) :
-      NormalForm (ruleRoot T.rules) (β.point a (spine β x es)) v :=
-    ⟨red.trans nf.1,nf.2.1,fun _ h => .widen (nf.2.2 _ dest) (β.pointSort ▸ Term.rootSort_le h)⟩
-  constructor
-  · intro nf
-    obtain ⟨b,nb⟩ := point_exists I g unit sv sp scalar.2.1 point.2.1
-    have eq := unique I g unit source (p := base) (fun k => by
-      obtain ⟨i,h⟩ := init k
-      obtain ⟨j,c⟩ := da k
-      exact ⟨i+j,.action (.refl _) h sa da c⟩) (replay nb) nf
-    exact ⟨nb.1.trans (.basis eq),nf.2.1,fun _ h => .widen (nf.2.2 _ source) (β.pointSort ▸ Term.rootSort_le h)⟩
-  · exact replay
-
-/-- A stable normal point is also an admissible signed base. -/
-theorem stage [DecidableEq sig.ACSym] (I : Inventory s β T.rules) (g : Balance.Inventory E)
-    (unit : Normal (ruleRoot T.rules) s.product.one) {a x v p out : Term sig}
-    (sa : HasSort a .msg) (da : Staging.Signed s (ruleRoot T.rules) a)
-    (sx : HasSort x .msg) (nx : Normal (ruleRoot T.rules) x) (es : List (Term sig))
-    (se : ∀ e ∈ es, HasSort e .msg) (rd : ∀ e ∈ es, Staging.Signed s (ruleRoot T.rules) e)
-    (scalar : NormalForm (ruleRoot T.rules) a v) (point : NormalForm (ruleRoot T.rules) (spine β x es) p) :
-    NormalForm (ruleRoot T.rules) (β.point a (spine β x es)) out ↔ NormalForm (ruleRoot T.rules) (β.point v p) out :=
-  stage_signed I g unit sa da sx (fun k => Balance.defined s _ k nx) es se rd scalar point
 
 end Tamarin.Rewriting.Bilinear.PointSpine

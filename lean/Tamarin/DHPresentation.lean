@@ -28,22 +28,9 @@ namespace ExactTable
 variable (tab : ExactTable E)
 include tab
 
-theorem apps : ∀ r ∈ T.rules, Application r.lhs := by
-  intro eq mem
-  rcases tab eq mem with ⟨r,rfl⟩ | ⟨r,rfl⟩ <;> cases r <;> trivial
-
 theorem heads {r} (mem : r ∈ T.rules) :
     head r.lhs = .ac s.mul ∨ head r.lhs = .free s.inv ∨ head r.lhs = .free s.pow := by
   rcases tab r mem with ⟨r,rfl⟩ | ⟨r,rfl⟩ <;> cases r <;> first | exact .inl rfl | exact .inr (.inl rfl) | exact .inr (.inr rfl)
-
-theorem protectedTable : ProtectedTable E := ⟨tab.apps,fun r mem _ => tab r mem⟩
-
-theorem absent {h : Head sig} (m : h ≠ .ac s.mul) (i : h ≠ .free s.inv) (p : h ≠ .free s.pow) :
-    h ∉ ruleHeads T.rules := by
-  rintro mem
-  obtain ⟨r,hr,eq⟩ := List.mem_map.mp mem
-  rcases tab.heads hr with lhs|lhs|lhs <;> first
-    | exact m (eq.symm.trans lhs) | exact i (eq.symm.trans lhs) | exact p (eq.symm.trans lhs)
 
 end ExactTable
 
@@ -103,27 +90,6 @@ theorem inventory : Inventory E := by
 
 end ProtectedTable
 
-namespace ExactTable
-variable (tab : ExactTable E)
-include tab
-
-theorem power : PowerBucket T := tab.protectedTable.power
-theorem inverse : InverseBucket E := tab.protectedTable.inverse
-theorem product : MulBucket E := tab.protectedTable.product
-theorem unit : Normal (ruleRoot T.rules) s.product.one := tab.protectedTable.unit
-theorem inventory : Inventory E := tab.protectedTable.inventory
-
-/-- A DH rule has only Msg-sorted variables and every instantiated left side
-has sort Msg. Kind-level free-headed redexes with an ill-sorted operand
-therefore cannot fire. -/
-theorem root_typed {a b} (h : ruleRoot T.rules a b) : HasSort a .msg := by
-  obtain ⟨r,mem,σ,rfl,rfl⟩ := h
-  rcases tab r mem with ⟨r,rfl⟩ | ⟨r,rfl⟩
-  · exact (DHPeer.Expr.sorted s _ (fun i => T.actualSort r i ▸ HasSort.var _) _).subst σ.image σ.sorted
-  · exact (DHPeer.Expr.sorted s _ (fun i => E.sorted r i ▸ HasSort.var _) _).subst σ.image σ.sorted
-
-end ExactTable
-
 private theorem free_redex_typed (pow : PowerBucket T) (inv : InverseBucket E) {f : sig.FreeSym}
     (active : f = s.pow ∨ f = s.inv) {xs : Fin (sig.arity f) → Term sig} {out}
     (step : ruleRoot T.rules (.free f xs) out) : HasSort (.free f xs) .msg := by
@@ -172,22 +138,6 @@ theorem free_head_paths [DecidableEq sig.ACSym] (inventory : Inventory E) (mul :
       obtain ⟨y,_,path,ny⟩ := run _ child (norm i)
       exact ⟨y,same ▸ path,ny⟩
     · exact ⟨_,.basis (.refl _),unsorted_free (fun step => free_redex_typed pow inv (.inr rfl) step) norm typed⟩
-
-namespace ExactTable
-variable (tab : ExactTable E)
-include tab
-
-theorem free_paths [DecidableEq sig.ACSym] (f : sig.FreeSym) : ∃ k, ∀ xs, (∀ i, Normal (ruleRoot T.rules) (xs i)) →
-    ∃ u, Path (ruleRoot T.rules) k (.free f xs) u ∧ Normal (ruleRoot T.rules) u := by
-  classical
-  by_cases a : f = s.pow ∨ f = s.inv
-  · exact free_head_paths tab.inventory tab.product tab.inverse tab.unit tab.power f a
-  have p : f ≠ s.pow := fun eq => a (.inl eq)
-  have h : f ≠ s.inv := fun eq => a (.inr eq)
-  exact ⟨0,fun xs norm => ⟨_,.basis (.refl _),constructor_node_normal _ tab.apps _
-    (tab.absent (by intro x; cases x) (fun e => h (Head.free.inj e)) (fun e => p (Head.free.inj e))) norm⟩⟩
-
-end ExactTable
 
 end Tamarin.Rewriting.DHPeer
 
@@ -252,7 +202,6 @@ private theorem injective (i j : Fin 3) (h : v i = v j) : i = j :=
   Fin.ext (Nat.succ.inj (congrArg Variable.id h))
 
 def rules := Schemas.rules s v
-def T := Schemas.T s v typed injective
 def E := Schemas.E s v typed injective
 theorem exactTable : ExactTable E := Schemas.exactTable s v typed injective
 

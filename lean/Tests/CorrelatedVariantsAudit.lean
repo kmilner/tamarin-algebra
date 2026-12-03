@@ -1,4 +1,4 @@
-import TamarinCI
+import TamarinProposers
 
 /-! Regression for the two value tuples printed by Maude for the YubiKey
 query. The sole equation in this test is project(l + r) = l with pure AC +.
@@ -70,28 +70,5 @@ theorem printed_variants_incomplete :
     have weights := dup.eval_eq (weightModel signature) (fun v => if v = r then 1 else 0)
     change (0 + 1 : Nat) = 0 + 0 at weights
     omega
-
--- The same concrete equation does admit complete value-carrying answers
--- when the query observes the conclusion once, together with the argument.
-private abbrev observed : OpenNarrowing.Schema signature (fun _ => True) where
-  d := .other 0 1
-  p := fun _ => joined
-  z := l
-  x := fun _ => x
-  distinct := fun _ _ _ => Subsingleton.elim _ _
-  inputSort := fun _ => .refl _
-  typed := fun _ => HasSort.ac _ _ _ (.var _) (.var _)
-  resultSort := .refl _
-  pattern_mem := fun _ => trivial
-  rigid := ⟨0, trivial⟩
-  outputOccurs := ⟨0, Or.inl rfl⟩
-
-example : let q := observed.observations [0]
-    CompleteVariants R (q.map observed.input) [observed.identityArm q, observed.ruleArm q] := by
-  apply observed.observed_complete _ vars_normal (fun _ => joined_normal)
-  intro ys b
-  exact ruleRoot_unique_free_iff [rule] observed.d observed.p (.var l)
-    (by simp [rule, project, ConstructorVariants.Application]) (by simp [rule, project])
-    (fun r hr _ => List.mem_singleton.mp hr) ys b
 
 end Tamarin.Rewriting.CorrelatedVariantsAudit

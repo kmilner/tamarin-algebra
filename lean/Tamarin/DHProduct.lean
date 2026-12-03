@@ -1,6 +1,6 @@
 import Tamarin.ACRepresentation
 import Tamarin.Cancellation
-import Tamarin.RulePattern
+import Tamarin.MatchingFree
 import Tamarin.ConstructorVariants
 
 /-! Appending one factor to a signed exponent. A cancellation consumes one
@@ -17,15 +17,6 @@ structure Ops (s : Signature) where
 
 def Ops.mul (a : Ops s) (u v : Term s) := Term.ac a.mult u v
 
-structure Laws (a : Ops s) (R : Root s) : Prop where
-  cancel (r : Term s) : HasSort r .msg → Reduces R (a.mul (a.inv r) r) a.one
-  cancelWith (u r : Term s) : HasSort u .msg → HasSort r .msg →
-    Reduces R (a.mul (a.mul u (a.inv r)) r) u
-  cancelInside (v r : Term s) : HasSort v .msg → HasSort r .msg →
-    Reduces R (a.mul (a.inv (a.mul v r)) r) (a.inv v)
-  cancelBoth (u v r : Term s) : HasSort u .msg → HasSort v .msg → HasSort r .msg →
-    Reduces R (a.mul (a.mul u (a.inv (a.mul v r))) r) (a.mul u (a.inv v))
-
 /-- Exactly four oriented rules from the DH table suffice. The operand layouts
 here are the layouts of those rules prior to reassociation/commutation. -/
 structure CancellationRoots (a : Ops s) (R : Root s) : Prop where
@@ -34,16 +25,6 @@ structure CancellationRoots (a : Ops s) (R : Root s) : Prop where
   inside (v r : Term s) : HasSort v .msg → HasSort r .msg → R (a.mul (a.inv (a.mul v r)) r) (a.inv v)
   both (v r u : Term s) : HasSort v .msg → HasSort r .msg → HasSort u .msg →
     R (a.mul (a.inv (a.mul v r)) (a.mul r u)) (a.mul (a.inv v) u)
-
-theorem CancellationRoots.laws {a : Ops s} {R : Root s} (roots : CancellationRoots a R) : Laws a R where
-  cancel r h := .step ⟨_, _, .ac_swap _ _ _, .root (roots.direct r h), .refl _⟩
-  cancelWith u r hu hr := .step ⟨_,_, (EquivB.ac_swap _ _ _).trans (EquivB.ac_congr _ (.refl _) (EquivB.ac_swap _ _ _)),
-    .root (roots.extra r u hr hu), .refl _⟩
-  cancelInside v r hv hr := .step ⟨_,_,.refl _, .root (roots.inside v r hv hr), .refl _⟩
-  cancelBoth u v r hu hv hr := .step ⟨_,_,
-    (EquivB.ac_congr _ (EquivB.ac_swap _ _ _) (.refl _)).trans
-      ((EquivB.ac_assoc _ _ _ _).trans (EquivB.ac_congr _ (.refl _) (EquivB.ac_swap _ _ _))),
-    .root (roots.both v r u hv hr hu), .ac_swap _ _ _⟩
 
 /-- A possible redex consumes a submultiset of the whole product. All
 equivalent presentations of its AC factors count as the same occurrence. -/
@@ -171,12 +152,6 @@ theorem subgroup_normal_iff [DecidableEq s.ACSym] {R : Root s} (f : s.ACSym) (wh
       · exact hn _ ⟨_,_,e,.ac_left _ _ (.root fire),.refl _⟩
   · rintro ⟨hc,hr⟩; exact subgroup_normal f whole hc hr
 
-/-- The inverse occurrence contains the appended factor, possibly after
-permutation or reassociation at either multiplication. -/
-def Opposite [DecidableEq s.ACSym] (a : Ops s) (e r : Term s) : Prop :=
-  ∃ f ∈ flatten a.mult e, ∃ n, EquivB f (a.inv n) ∧
-    ∃ v ∈ flatten a.mult n, EquivB v r
-
 /-- Splitting an occurrence does not fabricate an identity for the empty
 remainder. A nonempty complement is both well sorted and normal. -/
 theorem extract [DecidableEq s.ACSym] (f : s.ACSym) (hs : s.acSort f = .msg)
@@ -199,49 +174,5 @@ theorem extract [DecidableEq s.ACSym] (f : s.ACSym) (hs : s.acSort f = .msg)
     exact Or.inr ⟨rem,rearranged,hs ▸ fold_hasSort f b rest (each b List.mem_cons_self)
       (fun v hv => each v (List.mem_cons_of_mem _ hv)),
       (normal_ac_children f ((normal_equiv R rearranged).mp hn)).1⟩
-
-/-- Shared operands in each shape are real, nonempty, normalized terms. -/
-inductive Shape [DecidableEq s.ACSym] (a : Ops s) (R : Root s) (e r : Term s) : Term s → Prop where
-  | extend (clear : ¬ Opposite a e r) : Shape a R e r (a.mul e r)
-  | cancel (input : EquivB e (a.inv r)) : Shape a R e r a.one
-  | cancelWith (u) (hu : HasSort u .msg) (nu : Normal R u)
-      (input : EquivB e (a.mul u (a.inv r))) : Shape a R e r u
-  | cancelInside (v) (hv : HasSort v .msg) (nv : Normal R v)
-      (input : EquivB e (a.inv (a.mul v r))) : Shape a R e r (a.inv v)
-  | cancelBoth (u v) (hu : HasSort u .msg) (hv : HasSort v .msg) (nu : Normal R u) (nv : Normal R v)
-      (input : EquivB e (a.mul u (a.inv (a.mul v r)))) : Shape a R e r (a.mul u (a.inv v))
-
-theorem classify [DecidableEq s.ACSym] (a : Ops s) (R : Root s)
-    (sort : s.acSort a.mult = .msg) (congrInv : ∀ {x y}, EquivB x y → EquivB (a.inv x) (a.inv y))
-    (invChild : ∀ {n t}, EquivB t (a.inv n) → HasSort t .msg → Normal R t → HasSort n .msg ∧ Normal R n)
-    (e r : Term s) (he : HasSort e .msg) (hn : Normal R e) : ∃ out, Shape a R e r out := by
-  classical
-  by_cases opposed : Opposite a e r
-  · obtain ⟨f, hf, n, ei, k, hk, ek⟩ := opposed
-    have hfSort : HasSort f .msg := sort ▸ flatten_hasSort a.mult e (sort ▸ he) f hf
-    have outer := extract a.mult sort e f he hn hf
-    have hfNormal : Normal R f := by
-      rcases outer with same | ⟨rem,pair,_,_⟩
-      · exact (normal_equiv R same).mp hn
-      · exact (normal_ac_children _ ((normal_equiv R pair).mp hn)).2
-    obtain ⟨nt,nn⟩ := invChild ei hfSort hfNormal
-    have inner := extract a.mult sort n k nt nn hk
-    rcases outer with same | ⟨u,top,hu,nu⟩ <;> rcases inner with single | ⟨v,part,hv,nv⟩
-    · exact ⟨_,.cancel (same.trans (ei.trans (congrInv (single.trans ek))))⟩
-    · exact ⟨_,.cancelInside v hv nv (same.trans (ei.trans (congrInv (part.trans (.ac_congr _ (.refl _) ek)))))⟩
-    · exact ⟨_,.cancelWith u hu nu (top.trans (.ac_congr _ (.refl _) (ei.trans (congrInv (single.trans ek)))))⟩
-    · exact ⟨_,.cancelBoth u v hu hv nu nv (top.trans (.ac_congr _ (.refl _)
-          (ei.trans (congrInv (part.trans (.ac_congr _ (.refl _) ek))))))⟩
-  · exact ⟨_, .extend opposed⟩
-
-theorem Shape.reduces [DecidableEq s.ACSym] {a : Ops s} {R : Root s} (laws : Laws a R)
-    {e r out : Term s} (hr : HasSort r .msg) (h : Shape a R e r out) :
-    Reduces R (a.mul e r) out := by
-  cases h with
-  | extend => exact .basis (.refl _)
-  | cancel input => exact .trans (.basis (.ac_congr _ input (.refl _))) (laws.cancel _ hr)
-  | cancelWith u hu nu input => exact .trans (.basis (.ac_congr _ input (.refl _))) (laws.cancelWith _ _ hu hr)
-  | cancelInside v hv nv input => exact .trans (.basis (.ac_congr _ input (.refl _))) (laws.cancelInside v _ hv hr)
-  | cancelBoth u v hu hv nu nv input => exact .trans (.basis (.ac_congr _ input (.refl _))) (laws.cancelBoth u v _ hu hv hr)
 
 end Tamarin.Rewriting.DHProduct

@@ -32,38 +32,7 @@ def lift (p : ZRow n) (j : Fin n) (rs : List (ZRow n)) (q : ZRow n) (c : Certifi
   let u := p[j]
   ⟨c.scale*u, (c.scale*q[j] - linear c.weights rs j) :: c.weights.map (u*·)⟩
 
-/-- Each nonzero original row is either chosen as a pivot or reduced to
-zero. Retain the row order in the certificate, including redundant rows.
-A failed arithmetic bound stops before using that row in another product. -/
-def search : Nat → List (ZRow n) → ZRow n → Option Certificate
-  | fuel, rs, q => do
-    guard (bounded q && rs.all bounded)
-    if (pivot q).isNone then return ⟨1,List.replicate rs.length 0⟩
-    match fuel,rs with
-    | k+1,p :: tail =>
-      match pivot p with
-      | none =>
-        let c ← search k tail q
-        return ⟨c.scale,0 :: c.weights⟩
-      | some j =>
-        let c ← search k (tail.map (eliminate p j)) (eliminate p j q)
-        return lift p j tail q c
-    | _,_ => none
-
 def dimensions (n m : Nat) : Bool :=
   decide (n ≤ 4096 ∧ m ≤ 64 ∧ (n+1)*(m+1)*(m+1) ≤ 524288)
-
-/-- Verify every coefficient on the original rows. No pivot order,
-positivity assumption, or substitution is trusted by the caller. -/
-def check (rs : List (Row n)) (q : Row n) (c : Certificate) : Bool :=
-  c.scale != 0 && c.weights.length == rs.length &&
-    (List.finRange n).all fun i =>
-      c.scale * LowRank.coeff q i == Separation.column (c.weights.zip rs) i
-
-def run (rs : List (Row n)) (q : Row n) : Option Certificate := do
-  guard (dimensions n rs.length)
-  let c ← search rs.length (rs.map signed) (signed q)
-  guard (check rs q c)
-  return c
 
 end Tamarin.ACBasis.SpanCertificate

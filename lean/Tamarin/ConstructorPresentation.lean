@@ -37,22 +37,4 @@ theorem checkedRow_sound {rs : Problem s} {fuel r} (mem : r ∈ rs)
 def accepts (w : Head s → Nat) (fuel : Nat) (rs : Problem s) : Bool :=
   SymbolWeight.decreasing w rs && TableDecrease.sorted rs && rs.all (checkedRow rs fuel)
 
-/-- Without a builtin theory, the same per-row certificates prove both
-convergence and the finite variant property for all open and kind-level tuples. -/
-theorem accepts_sound {w fuel rs} (ok : accepts (s := s) w fuel rs) :
-    ReferenceReduction.Bound rs ∧ MaudeOperations.CanonicalPresentation (ruleRoot rs) ∧
-      MaudeOperations.FiniteVariantProperty (ruleRoot rs) := by
-  obtain ⟨⟨wf,sorts⟩,rows⟩ := Bool.and_eq_true_iff.mp ok |>.imp_left Bool.and_eq_true_iff.mp
-  have scope := SymbolWeight.bound wf
-  have facts r (h : r ∈ rs) := row_obligations h scope (List.all_eq_true.mp rows r h)
-  have shapes := fun r (hr : r ∈ rs) => (facts r hr).1
-  have apps : ∀ r ∈ rs, Application r.lhs := fun r hr => (shapes r hr).application
-  have base : NormalAlgebra.Presentation rs := ⟨apps,SymbolWeight.terminating wf,TableDecrease.sortPreserving sorts⟩
-  have can := base.canonical_of_inert_ac (by
-    intro f h
-    obtain ⟨r,hr,headEq⟩ := List.mem_map.mp h
-    exact (shapes r hr).not_ac f headEq)
-    (fun r hr => (facts r hr).2 apps)
-  exact ⟨scope,can,SubtermVariants.finiteResultVariants scope can shapes⟩
-
 end Tamarin.ConstructorRows

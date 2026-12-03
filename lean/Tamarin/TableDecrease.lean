@@ -26,9 +26,6 @@ theorem bound_of_nonduplicating (ok : ∀ r ∈ rules, nonduplicating r) : Refer
   have pos := List.count_pos_iff.mpr ((Term.mem_variables ..).mpr hv)
   exact (Term.mem_variables ..).mp (List.count_pos_iff.mp (Nat.lt_of_lt_of_le pos (counts (ok r hr) v)))
 
-theorem bound (ok : decreasing rules = true) : ReferenceReduction.Bound rules :=
-  bound_of_nonduplicating fun r hr => (Bool.and_eq_true_iff.mp (List.all_eq_true.mp ok r hr)).2
-
 theorem sum_lt {n : Nat} (i : Fin n) (xs ys : Fin n → Nat)
     (lt : ys i < xs i) (rest : ∀ j, j ≠ i → ys j = xs j) :
     (List.ofFn ys).sum < (List.ofFn xs).sum := by
@@ -45,32 +42,6 @@ theorem sum_lt {n : Nat} (i : Fin n) (xs ys : Fin n → Nat)
       rw [rest 0 (Fin.ne_of_lt (Nat.zero_lt_succ _))]
       exact Nat.add_lt_add_left (ih i _ _ lt fun j ne =>
         rest j.succ (fun h => ne (Fin.succ_inj.mp h))) _
-
-private theorem inside_lt (ok : decreasing rules = true) {a b : Term s}
-    (h : Step (ruleRoot rules) a b) : nodes b < nodes a := by
-  induction h with
-  | root h =>
-    obtain ⟨r,hr,σ,rfl,rfl⟩ := h
-    have rule := List.all_eq_true.mp ok r hr
-    exact UnifierSize.substituted_lt (of_decide_eq_true (Bool.and_eq_true_iff.mp rule).1) (counts (Bool.and_eq_true_iff.mp rule).2) σ
-  | @free f args i u h ih =>
-    change (List.ofFn (fun j => nodes (if j = i then u else args j))).sum + 1 < (List.ofFn (fun j => nodes (args j))).sum + 1
-    apply Nat.add_lt_add_right _ 1
-    apply sum_lt i
-    · simpa using ih
-    · intro j hj
-      simp [hj]
-  | ac_left _ _ _ ih | comm_left _ _ _ ih => exact Nat.add_lt_add_right (Nat.add_lt_add_right ih _) _
-  | ac_right _ _ _ ih | comm_right _ _ _ ih => exact Nat.add_lt_add_right (Nat.add_lt_add_left ih _) _
-
-theorem step_lt (accepted : decreasing rules = true) {a b : Term s}
-    (step : StepModulo (ruleRoot rules) a b) : nodes b < nodes a := by
-  obtain ⟨_,_,before,one,after⟩ := step
-  simpa only [← nodes_equiv before,nodes_equiv after] using inside_lt accepted one
-
-theorem terminating (accepted : decreasing rules = true) :
-    WellFounded (fun b a => StepModulo (ruleRoot rules) a b) :=
-  Subrelation.wf (fun h => step_lt accepted h) (measure nodes).wf
 
 /-- A strict upper bound on the number of rewrites, with fuel left to
 check that the reached term is irreducible. -/

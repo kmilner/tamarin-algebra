@@ -1,5 +1,5 @@
-/-! Numeric packet produced by Rust for the five DH operator observations.
-The physical_dh_table_matches_the_lean_presentation regression checks every word. -/
+/-! Numeric packet the Rust backend produced for the five DH operator observations,
+when its variant proposers sent whole rule tables; kept as test data. -/
 namespace Tamarin.DHWire
 
 def declarations : Array UInt64 := #[2, 0, 2, 2, 2, 2, 2, 1, 1, 2, 2, 2, 2, 0, 2, 2, 3, 0, 2, 4, 4, 2, 2, 2, 2]

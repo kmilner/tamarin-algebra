@@ -68,19 +68,6 @@ theorem forced_pair_of_holds (f : s.ACSym) (get : Fin n → Term s) (p : Problem
     · exact factor_scope f get p sources (used i (by simp)) l
     · exact factor_scope f get p sources (used j (by simp)) r
 
-theorem forced_pair (f : s.ACSym) (get : Fin n → Term s) (p : Problem s)
-    (rs : List (ACRowElimination.Row (Fin n)))
-    (sources : ∀ r ∈ rs, ∃ e ∈ p, ACRowElimination.Represents r f get e) (i j : Fin n)
-    (used : ∀ k ∈ [i,j], ∃ r ∈ rs, k ∈ r.lhs ++ r.rhs)
-    (certificate : ∃ c, SpanCertificate.Valid (rs.map ACLinearConsequence.incidence)
-      (Row.ofWeights (spike i 1) (spike j 1)) c) : Forced p [⟨get i,get j⟩] := by
-  apply forced_pair_of_holds f get p rs sources i j used
-  intro x common
-  obtain ⟨cert,nonzero,_,span⟩ := certificate
-  have h := ACLinearConsequence.holds_of_combination _ _ cert.weights cert.scale nonzero span x common
-  have swap (v w : Vec n) : dot v w = dot w v := by simp only [dot,Nat.mul_comm]
-  simpa only [Row.ofWeights_holds,swap (spike _ _) x,dot_spike,Nat.mul_one] using h
-
 /-- A factor may be replaced as a whole, under any constructor, in either
 direction and at any number of sites. Basis equivalence allows alternative
 AC associations to expose different occurrences of the same operand. -/
@@ -129,17 +116,6 @@ theorem Refactors.refl (added p : Problem s) : Refactors added p p := by
   induction p with
   | nil => exact .nil
   | cons e _ ih => exact .cons (.basis (.refl e.lhs)) (.basis (.refl e.rhs)) ih
-
-/-- A simultaneous replacement can use a single term transformation for
-the entire input. It only needs evidence at the actual equation sites. -/
-theorem Refactors.map {added : Problem s} (p : Problem s) (replace : Term s → Term s)
-    (sites : ∀ e ∈ p, Replace added e.lhs (replace e.lhs) ∧ Replace added e.rhs (replace e.rhs)) :
-    Refactors added p (p.map fun e => ⟨replace e.lhs,replace e.rhs⟩) := by
-  induction p with
-  | nil => exact .nil
-  | cons e p ih =>
-    obtain ⟨l,r⟩ := sites e List.mem_cons_self
-    exact .cons l r (ih (fun x hx => sites x (List.mem_cons_of_mem _ hx)))
 
 private theorem Refactors.under {added p q : Problem s} (h : Refactors added p q)
     (σ : Substitution s) (sol : added.Solves σ) : p.Solves σ ↔ q.Solves σ := by
@@ -201,12 +177,5 @@ theorem Equivalent.correctIn {p q : Problem s} (h : Equivalent p q) (avoid : Lis
     | stopped why partials => exact fun σ hs => (h.solutions σ).mpr (answer.mathematical σ hs)
   · simpa only [DomainRestricted,scope] using answer.domain
   · simpa only [FreshFor,scope] using answer.fresh
-
-/-- Replacing factors during a residual search preserves the accumulated
-substitution on every observed variable, including those already removed
-from the pending worklist. -/
-theorem Equivalent.residual {p q : Problem s} (h : Equivalent p q) (observed : Variable → Prop)
-    (θ ρ : Substitution s) : Residual.Denotes observed p θ ρ ↔ Residual.Denotes observed q θ ρ :=
-  Residual.equivalent observed h.solutions θ ρ
 
 end Tamarin.ACForcedEquations

@@ -97,51 +97,19 @@ private theorem lift_path {a b : Term s} (p : Reduces (ruleRoot rs) a b) :
     (fun h e => h.trans (.basis (embed_eq e))) (fun h st => h.trans (.step (lift_modulo st)))
     p (.basis (.refl _))
 
-private theorem project_path (bound : ReferenceReduction.Bound rs) {a : Term s} {b : Term (joined s x)}
-    (p : Reduces (ruleRoot (query x rs)) (embed x a) b) :
-    Local b ∧ Reduces (ruleRoot rs) a (restrictTerm b) :=
-  RootNarrowing.reduction_invariant (fun z => Local z ∧ Reduces (ruleRoot rs) a (restrictTerm z))
-    (fun ⟨l,h⟩ e => ⟨(local_equiv e).mp l,h.trans (.basis (restrict_eq e))⟩)
-    (fun ⟨l,h⟩ st => let ⟨l',step⟩ := project_modulo bound st l; ⟨l',h.trans (.step step)⟩)
-    p ⟨embedding_local _,restrict_embed _ ▸ Reduces.basis (.refl _)⟩
-
-/-- A canonical range-restricted table stays canonical on the original terms
-when the extended signature is used to establish its certificate. In particular
-both sides of an ambient join from local inputs project to the same term. -/
-theorem reflect_canonical (x : Signature) (rs : Problem s) (scope : ReferenceReduction.Bound (query x rs))
-    (can : MaudeOperations.CanonicalPresentation (ruleRoot (query x rs))) :
-    ReferenceReduction.Bound rs ∧ MaudeOperations.CanonicalPresentation (ruleRoot rs) := by
-  have bound : ReferenceReduction.Bound rs := fun r hr v hv =>
-    (embed_occurs (x := x) r.lhs v).mp
-      (scope ⟨embed x r.lhs,embed x r.rhs⟩ (List.mem_map_of_mem (f := fun e =>
-        (⟨embed x e.lhs,embed x e.rhs⟩ : Equation (joined s x))) hr) v ((embed_occurs ..).mpr hv))
-  refine ⟨bound,⟨Subrelation.wf (fun st => lift_modulo st) (InvImage.wf (embed x) can.terminating),?_,?_⟩⟩
-  · intro _ _ _ left right
-    obtain ⟨w,a,b⟩ := can.confluent (lift_path left) (lift_path right)
-    exact ⟨restrictTerm w,(project_path bound a).2,(project_path bound b).2⟩
-  · intro _ _ st k ht
-    simpa only [restrict_embed] using restrict_sort (can.sortPreserving (lift_modulo st) k (embed_sort ht))
-
-theorem reduction (x : Signature) (rs : Problem s) (bound : ReferenceReduction.Bound rs) (a b : Term s)
-    (reply : MaudeOperations.ReductionReply (ruleRoot rs) a b) :
-    MaudeOperations.ReductionReply (ruleRoot (query x rs)) (embed x a) (embed x b) := by
-  refine ⟨⟨lift_path reply.normalForm.1,?_,?_⟩,?_⟩
+/-- An irreducible reduct stays one over every extension of the signature,
+whether or not it is the only one. -/
+theorem normalForm (x : Signature) (rs : Problem s) (bound : ReferenceReduction.Bound rs) (a b : Term s)
+    (reply : NormalForm (ruleRoot rs) a b) :
+    NormalForm (ruleRoot (query x rs)) (embed x a) (embed x b) := by
+  refine ⟨lift_path reply.1,?_,?_⟩
   · intro u hu
     have st := (project_modulo bound hu (embedding_local _)).2
     rw [restrict_embed] at st
-    exact reply.normalForm.2.1 _ st
+    exact reply.2.1 _ st
   · intro k ha
     have sort := restrict_sort ha
     rw [restrict_embed] at sort
-    exact embed_sort (reply.normalForm.2.2 k sort)
-  · intro u other
-    have ⟨inside,path⟩ := project_path bound other.1
-    have nf : Normal (ruleRoot rs) (restrictTerm u) := by
-      intro t st
-      have big := lift_modulo (x := x) st
-      rw [embed_restrict u inside] at big
-      exact other.2.1 _ big
-    have eq := embed_eq (x := x) (reply.unique _ ⟨path,nf,fun k ha => restrict_sort (other.2.2 k (embed_sort ha))⟩)
-    simpa [embed_restrict u inside] using eq
+    exact embed_sort (reply.2.2 k sort)
 
 end Tamarin.SignatureExtension

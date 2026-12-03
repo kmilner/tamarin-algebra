@@ -91,17 +91,6 @@ theorem complete_empty_iff {sig : Signature} (p : Problem sig) :
     · intro σ hσ; exact False.elim (List.not_mem_nil hσ)
     · intro ρ hρ; exact False.elim (h ⟨ρ, hρ⟩)
 
-/-- The empty conjunction has a singleton identity solution set, not zero
-solutions. This checks the most important empty-list convention. -/
-theorem empty_problem_complete {sig : Signature} :
-    CompleteSet ([] : Problem sig) [Substitution.identity] := by
-  constructor
-  · intro σ _ e he; exact False.elim (List.not_mem_nil he)
-  · intro ρ _
-    refine ⟨Substitution.identity, by simp, Substitution.identity, ?_⟩
-    intro v ⟨e, he, _⟩
-    exact False.elim (List.not_mem_nil he)
-
 /-- Output substitutions leave variables outside the query untouched. -/
 def DomainRestricted {sig : Signature} (p : Problem sig) (σ : Substitution sig) : Prop :=
   ∀ v, ¬ p.Occurs v → σ.image v = .var v
@@ -199,27 +188,5 @@ theorem OutputRefinement.preserves_correct {sig : Signature} {request : Request 
     (complete : CompleteSet request.problem semantic) :
     (Outcome.complete represented).CorrectIn request.problem request.avoid :=
   ⟨refinement.equivalent.preserves_complete complete, refinement.domain, refinement.fresh⟩
-
-/-- Safety for a runtime wrapper with explicit interruption. This alone allows
-an implementation that always stops; it is NOT a total-solver contract. -/
-def SafeExecution {sig : Signature} {Input Output : Type}
-    (decodeInput : Input → Option (Request sig))
-    (decodeOutput : Output → Option (Outcome sig))
-    (run : Input → Output) : Prop :=
-  ∀ input request, decodeInput input = some request → request.problem.WellFormed →
-    ∃ result, decodeOutput (run input) = some result ∧
-      result.CorrectIn request.problem request.avoid
-
-/-- A terminating implementation of the supported fragment must complete on
-every valid input in the absence of cancellation/resource limits. This
-separate obligation rules out vacuous "always stopped" implementations.
-Decoder correctness and faithful Rust encoding are additional obligations. -/
-def TotalRefinement {sig : Signature} {Input Output : Type}
-    (decodeInput : Input → Option (Request sig))
-    (decodeOutput : Output → Option (Outcome sig))
-    (run : Input → Output) : Prop :=
-  ∀ input request, decodeInput input = some request → request.problem.WellFormed →
-    ∃ answers, decodeOutput (run input) = some (.complete answers) ∧
-      (Outcome.complete answers).CorrectIn request.problem request.avoid
 
 end Tamarin

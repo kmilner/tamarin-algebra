@@ -1,4 +1,5 @@
-import Tamarin.RulePattern
+import Tamarin.ConstructorVariants
+import Tamarin.MatchingFree
 import Tamarin.SpecializedFresh
 import Tamarin.VariablePermutation
 
@@ -6,6 +7,29 @@ import Tamarin.VariablePermutation
 local answers in disjoint scopes, equate their images of the caller variables,
 and keep only joint rows whose images and output values are already normal.
 This also applies when two observations share both a base and an exponent. -/
+namespace Tamarin.Rewriting.RulePattern
+variable {sig : Signature}
+
+/-- Normality of an instantiated pattern implies normality of each variable
+image appearing in it, including below a C or AC node. This implication
+does not require its operators to be constructors. -/
+theorem image_normal {R : Root sig} {t : Term sig} {σ : Substitution sig} {v : Variable}
+    (hn : Normal R (σ.apply t)) (hv : t.Occurs v) : Normal R (σ.image v) := by
+  induction t with
+  | var w => obtain rfl := hv; exact hn
+  | atom => exact False.elim hv
+  | free f args ih =>
+    obtain ⟨i, hi⟩ := hv
+    exact ih i (normal_free_child f _ hn i) hi
+  | comm f a b ia ib =>
+    obtain ⟨ha, hb⟩ := normal_comm_children f hn
+    exact hv.elim (ia ha) (ib hb)
+  | ac f a b ia ib =>
+    obtain ⟨ha, hb⟩ := normal_ac_children f hn
+    exact hv.elim (ia ha) (ib hb)
+
+end Tamarin.Rewriting.RulePattern
+
 namespace Tamarin.Rewriting.VariantJoin
 variable {sig : Signature} {I A B : Type}
 

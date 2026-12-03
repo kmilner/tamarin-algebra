@@ -18,7 +18,6 @@ private theorem total_scale (v : Vec k) (a : Nat) :
     simp only [total,List.ofFn_succ,List.sum_cons,Nat.add_mul]
     exact congrArg (v 0 * a + ·) (ih (fun i => v i.succ))
 
-
 theorem witness_holds (p : Row k) : p.Holds (witness p) := by
   have pos : (fun i => p.pos i * witness p i) = fun i => p.pos i * total p.neg := by
     funext i
@@ -65,30 +64,5 @@ theorem maximal (p : Row k) (c : Vec k) (sol : p.Holds c) (j : Fin k) (cj : 0 < 
     obtain ⟨i,hi,_⟩ := (supported _).mp live
     obtain ⟨l,hl,_⟩ := (supported _).mp (dot_eq ▸ live)
     exact .inl ⟨⟨i,hi⟩,l,hl⟩
-
-theorem feasible_iff (r : Row n) (rs : List (Row n)) (gs : List (Vec n))
-    (basis : BasisCorrect rs gs) :
-    (∃ x, SystemHolds (r :: rs) x ∧ ∀ i, 0 < x i) ↔
-      ∀ i, ∃ j : Fin gs.length, 0 < gs.get j i ∧ enabled (r.pullback gs.get) j := by
-  let p := r.pullback gs.get
-  constructor
-  · rintro ⟨x,sol,live⟩
-    obtain ⟨c,rfl⟩ := (basis x).mp (fun s hs => sol s (List.mem_cons_of_mem r hs))
-    have hc := (r.pullback_iff gs.get c).mpr (sol r List.mem_cons_self)
-    intro i
-    obtain ⟨t,ht,pos⟩ := List.sum_pos_iff_exists_pos_nat.mp (live i)
-    obtain ⟨j,rfl⟩ := List.mem_ofFn.mp ht
-    exact ⟨j,Nat.pos_of_mul_pos_right pos,maximal p c hc j (Nat.pos_of_mul_pos_left pos)⟩
-  · intro all
-    let c := witness p
-    refine ⟨mix gs.get c,?_,?_⟩
-    · intro s hs
-      rcases List.mem_cons.mp hs with rfl | h
-      · exact (s.pullback_iff _ _).mp (witness_holds p)
-      · exact (basis _).mpr ⟨c,rfl⟩ s h
-    · intro i
-      obtain ⟨j,hg,hj⟩ := all i
-      exact List.sum_pos_iff_exists_pos_nat.mpr
-        ⟨_, List.mem_ofFn.mpr ⟨j,rfl⟩,Nat.mul_pos hg ((positive_iff_enabled p j).mpr hj)⟩
 
 end Tamarin.ACBasis.PositiveWitness

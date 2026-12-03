@@ -255,21 +255,5 @@ theorem identity_variants (rules : List (Equation sig)) (query : List (Term sig)
               (fun t ht => ident t (List.mem_cons_of_mem _ ht)) us hv.2⟩
   · exact Variant.safe_identity query avoid
 
-/-- Only a positive decision returns the singleton identity variant. A negative
-decision delegates the entire query to narrowing. Both directions are required. -/
-def DecisionCorrect (run : Array UInt64 → Array UInt64 → Bool) : Prop :=
-  ∀ roots used, run roots used = true ↔ ∀ w ∈ used.toList, w ∉ roots.toList
-
-theorem encoded_identity {run} (hc : DecisionCorrect run) (rules : List (Equation sig))
-    (query : List (Term sig)) (roots used : Array UInt64) (encode : Head sig → UInt64)
-    (apps : ∀ r ∈ rules, Application r.lhs)
-    (hr : ∀ f ∈ ruleHeads rules, encode f ∈ roots.toList)
-    (hu : ∀ t ∈ query, ∀ f ∈ operators t, encode f ∈ used.toList)
-    (ok : run roots used = true) (avoid : List Variable) :
-    let answer : Variant sig := ⟨Substitution.identity, query⟩
-    CompleteVariants (ruleRoot rules) query [answer] ∧ answer.Safe query avoid :=
-  identity_variants rules query apps (fun t ht f hf hm =>
-    (hc roots used).mp ok _ (hu t ht f hf) (hr f hm)) avoid
-
 end ConstructorVariants
 end Tamarin.Rewriting

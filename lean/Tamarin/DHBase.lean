@@ -174,7 +174,6 @@ theorem PowerBucket.tower_tail {T : Table s} (bucket : PowerBucket T) {b p e out
     exact False.elim (blocked _ ⟨_,_,.refl _,.root (T.fireRoot .tower _ (typed3 hb hp he)),.refl _⟩)
   · exact tail
 
-
 private theorem underPower {R : Root sig} {g : sig.FreeSym} {b e : Term sig}
     {xs ys : Fin (sig.arity g) → Term sig} (nb : Normal R b)
     (h : EquivB (s.power b e) (.free g xs)) (r : ∀ i, Reduces R (xs i) (ys i)) :
@@ -238,7 +237,6 @@ theorem PowerBucket.fixed_base {T : Table s} (bucket : PowerBucket T) {b e out :
       | comm_left | comm_right | ac_left | ac_right => cases align.head_eq
   exact walk r e (.refl _)
 
-
 private theorem power_typed {b e : Term sig} (hb : HasSort b .msg) (he : HasSort e .msg) :
     HasSort (s.power b e) .msg := by
   rw [← s.powSort]; apply HasSort.free
@@ -292,7 +290,6 @@ theorem PowerBucket.tower_unique {T : Table s} (bucket : PowerBucket T) {b p e u
     · exact .refl _
     · exact eq
 
-
 /-- For a received base raised to a normalized nonunit exponent, the only outstanding
 uniqueness question lies in the exponent product of a tower. All remaining
 root cases are decided by the three rules at the power head. -/
@@ -327,17 +324,16 @@ theorem PowerBucket.peer_unique_msg {T : Table s} (bucket : PowerBucket T)
   · have norm := (bucket.normal_iff sy sm).mpr ⟨ny,nr,tower,neutral,nonunit⟩
     exact (normal_reduces_equiv nu.1 norm).symm.trans (normal_reduces_equiv nv.1 norm)
 
-theorem PowerBucket.peer_unique {T : Table s} (bucket : PowerBucket T)
-    (unitNormal : Normal (ruleRoot T.rules) s.product.one)
-    (products : ∀ p e, HasSort p .msg → HasSort e .fresh →
-      Normal (ruleRoot T.rules) p → Normal (ruleRoot T.rules) e → head p ≠ .free s.one →
-      ∀ x y, NormalForm (ruleRoot T.rules) (.ac s.mul p e) x →
-        NormalForm (ruleRoot T.rules) (.ac s.mul p e) y → EquivB x y)
-    {Y r u v : Term sig} (sy : HasSort Y .msg) (sr : HasSort r .fresh)
-    (ny : Normal (ruleRoot T.rules) Y) (nr : Normal (ruleRoot T.rules) r)
-    (nu : NormalForm (ruleRoot T.rules) (s.power Y r) u)
-    (nv : NormalForm (ruleRoot T.rules) (s.power Y r) v) : EquivB u v := by
-  exact bucket.peer_unique_msg unitNormal (fun p hp np unit => products p r hp sr np nr unit)
-    sy (.widen sr .fresh_msg) (Factor.of_fresh s sr).nonUnit ny nr nu nv
-
 end Tamarin.Rewriting.DHPeer
+
+namespace Tamarin.Rewriting.DHExponent.Caller
+open DHPeer ConstructorVariants
+variable {sig : Signature}
+
+theorem apply_pow (s : Symbols sig) (σ : Substitution sig) (g e : Term sig) :
+    σ.apply (s.power g e) = s.power (σ.apply g) (σ.apply e) := by
+  apply congrArg (Term.free s.pow); funext i
+  change σ.apply (if _ then _ else _) = (if _ then _ else _)
+  split <;> rfl
+
+end Tamarin.Rewriting.DHExponent.Caller
