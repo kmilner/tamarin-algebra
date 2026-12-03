@@ -1,4 +1,5 @@
-import TamarinAlgebra.Theory.Theory
+import TamarinAlgebra.Wire.SessionTableWire
+import TamarinAlgebra.Spec.Wire.Theory
 
 /-! How the `tamarin_theory_*` exports turn their arguments into the packet of
 an existing export. Arguments that are not those of a valid signature become a

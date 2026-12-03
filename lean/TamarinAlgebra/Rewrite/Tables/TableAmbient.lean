@@ -1,6 +1,7 @@
 import TamarinAlgebra.Theory.MatchingSignatureExtension
 import TamarinAlgebra.Wire.TotalUnifyPacket
 import TamarinAlgebra.Maude.MaudeOperations
+import TamarinAlgebra.Spec.Wire.Tables
 
 /-! The table packet declares all operators in the Tamarin module. Callers
 can also choose arbitrary names, including names absent from the packet.
@@ -9,24 +10,7 @@ reply mentions only names the Rust dictionary can reconstruct. -/
 namespace TamarinAlgebra.TableAmbient
 open TotalUnifyWire SignatureExtension Rewriting
 
-abbrev atoms : Signature where
-  FreeSym := Empty
-  CSym := Empty
-  ACSym := Empty
-  Atom := Nat × SortId
-  arity := Empty.elim
-  inputSort := fun f => nomatch f
-  outputSort := Empty.elim
-  cSort := Empty.elim
-  acSort := Empty.elim
-  atomSort := Prod.snd
-
-abbrev sig (d : Dictionary) := joined d.sig atoms
 variable {d : Dictionary}
-
-def liftTerm (t : Term d.sig) : Term (sig d) := embed atoms t
-
-def liftRules (rs : Problem d.sig) : Problem (sig d) := query atoms rs
 
 def projectSubst (σ : Substitution (sig d)) : Substitution d.sig := restrictSubst σ
 

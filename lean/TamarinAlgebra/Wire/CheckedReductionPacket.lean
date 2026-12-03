@@ -2,14 +2,12 @@ import TamarinAlgebra.Wire.GeneralReductionWire
 import TamarinAlgebra.Theory.ReductionSignatureExtension
 import TamarinAlgebra.Unify.Total.TotalInputBounds
 import TamarinAlgebra.Rewrite.Tables.TablePositions
+import TamarinAlgebra.Spec.Wire.Packets
 
 namespace TamarinAlgebra.CheckedReductionWire
 open TotalUnifyWire TotalUnifyWire.Packet MaudeOperations Rewriting
 
 abbrev Kernel := Array UInt64 → Array (Array UInt64) → Array UInt64 → UInt64 → UInt64 → Array (Array UInt64)
-
-def Decodes (d : Dictionary) (reply : Array (Array UInt64)) (u : Term d.sig) : Prop :=
-  ∃ words tokens, reply = #[#[1],words] ∧ tokenize words.toList = some tokens ∧ execute d tokens [] = some [u]
 
 private theorem fits_iff {d : Dictionary} (widths : ∀ f, d.sig.arity f < UInt64.size) (t : Term d.sig) :
     FieldsFit t ↔ ∀ v, t.Occurs v → v.id < UInt64.size := by

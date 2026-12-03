@@ -1,5 +1,6 @@
 import TamarinAlgebra.Rewrite.Tables.DestructorTable
 import TamarinAlgebra.Variants.SubtermVariants
+import TamarinAlgebra.Spec.SubtermTable
 
 /-! Constructor-pattern projections inside an arbitrary active table. For one
 free head, all matching equations select a common path through free symbols.
@@ -7,10 +8,6 @@ Other heads may have their own rewrite theories. -/
 namespace TamarinAlgebra.ConstructorRows
 open Rewriting ConstructorVariants DestructorTable ContextualReduction
 variable {s : Signature} {rs : Problem s} {r : Equation s}
-
-/-- An argument pattern can inspect any free, C or AC constructors absent
-from the heads of the whole table. Repeated pattern variables are allowed. -/
-def Inert (rs : Problem s) (t : Term s) := ∀ f ∈ operators t, f ∉ ruleHeads rs
 
 def Pattern (rs : Problem s) : Term s → Prop
   | .free _ xs => ∀ i, Inert rs (xs i)

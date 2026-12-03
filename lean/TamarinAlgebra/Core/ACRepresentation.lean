@@ -1,4 +1,5 @@
 import TamarinAlgebra.Core.SortCheck
+import TamarinAlgebra.Spec.Algebra
 
 /-!
 Interpretation of Rust-style nonempty AC argument arrays. Entries may be
@@ -6,10 +7,6 @@ open compound terms. There is no empty product. A singleton is its sole child.
 -/
 namespace TamarinAlgebra.ACRepresentation
 variable {sig : Signature}
-
-def fold (f : sig.ACSym) (a : Term sig) : List (Term sig) → Term sig
-  | [] => a
-  | b :: bs => .ac f a (fold f b bs)
 
 def decode (f : sig.ACSym) : List (Term sig) → Option (Term sig)
   | [] => none

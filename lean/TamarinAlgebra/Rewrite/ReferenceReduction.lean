@@ -1,6 +1,7 @@
 import TamarinAlgebra.Match.ReferenceMatching
 import TamarinAlgebra.Rewrite.ReduceViaSteps
 import TamarinAlgebra.Variants.Narrowing.NarrowingPositions
+import TamarinAlgebra.Spec.Rewriting
 
 /-! Complete ordinary one-step rewriting for the active equation table. At an
 AC head Maude can replace a matched subproduct and retain its complement.
@@ -10,9 +11,6 @@ namespace TamarinAlgebra.ReferenceReduction
 open Rewriting MaudeOperations
 open ACSubproductReduction ContextualReduction
 variable {s : Signature}
-
-def Bound (rules : List (Equation s)) : Prop :=
-  ∀ r ∈ rules, ∀ v, r.rhs.Occurs v → r.lhs.Occurs v
 
 private def Represents (rows : List (Term s)) (t : Term s) : Prop :=
   ∃ u ∈ rows, EquivB u t

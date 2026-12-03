@@ -1,5 +1,5 @@
 import TamarinAlgebra.Wire.SessionTableWire
-import TamarinAlgebra.Theory.Theory
+import TamarinAlgebra.Spec.Wire.Theory
 
 /-!
 # Further rows appended to a variant check call

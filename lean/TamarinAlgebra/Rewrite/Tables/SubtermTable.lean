@@ -2,39 +2,16 @@ import TamarinAlgebra.Theory.PresentationComponents
 import TamarinAlgebra.Rewrite.Tables.SubtermDecrease
 import TamarinAlgebra.Theory.SignatureExtension
 import TamarinAlgebra.Rewrite.Tables.DestructorTable
+import TamarinAlgebra.Spec.SubtermTable
 
-/-! A class of tables that the certifier has to accept: constructor-pattern
-rules whose results are subterms or constants. Every left side is a free
-application over arguments that contain no head of a left side. The rules of
-one head either all return the subterm at one common position below the
-root, or all return one closed term that contains no head of a left side and
-has fewer symbols than the left side. Every result has the sort of its left
-side.
-
-This is the shape of the equations of pairing, symmetric and asymmetric
-encryption, signatures with a `true` constant, and of user equations in the
-subterm-convergent form without nested defined symbols. Nothing here says how
-such a table is recognized. -/
+/-! Facts about the class of constructor-pattern tables whose results are
+subterms or constants (`SubtermTable.Presentation`, in
+`Spec/SubtermTable.lean`), which the certifier has to accept: the class is
+preserved in every extension of the signature, and a table of the class passes
+the certifier's test for tables without components (`accepted`). -/
 namespace TamarinAlgebra.SubtermTable
 open Rewriting ConstructorVariants SignatureExtension
 variable {s : Signature}
-
-/-- The number of positions of a term that hold an operator or a name. -/
-def symbols : Term s → Nat
-  | .var _ => 0
-  | .atom _ => 1
-  | .free _ xs => 1 + (List.ofFn fun i => symbols (xs i)).sum
-  | .comm _ a b => 1 + symbols a + symbols b
-  | .ac _ a b => 1 + symbols a + symbols b
-
-structure Presentation (rs : Problem s) : Prop where
-  patterns : ∀ r ∈ rs, ∃ f xs, r.lhs = .free f xs ∧ ∀ i, ConstructorRows.Inert rs (xs i)
-  results : ∀ r ∈ rs,
-    (∃ p : List Nat, p ≠ [] ∧ ∀ q ∈ rs, head q.lhs = head r.lhs →
-      DestructorTable.atPath q.lhs p = some q.rhs) ∨
-    (r.rhs.Ground ∧ ConstructorRows.Inert rs r.rhs ∧ symbols r.rhs < symbols r.lhs ∧
-      ∀ q ∈ rs, head q.lhs = head r.lhs → q.rhs = r.rhs)
-  typed : ∀ r ∈ rs, HasSort r.rhs r.lhs.rootSort
 
 theorem rank_one (t : Term s) : SymbolWeight.rank (fun _ => 1) t = symbols t := by
   induction t with

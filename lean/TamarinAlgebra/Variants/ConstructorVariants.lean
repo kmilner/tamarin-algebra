@@ -1,5 +1,6 @@
 import TamarinAlgebra.Rewrite.Rewriting
 import TamarinAlgebra.Core.GroundACEquality
+import TamarinAlgebra.Spec.SubtermTable
 
 /-! Constructor variants for a whole finite rewrite table. A constructor may
 be free, commutative or AC. Substitutions may introduce arbitrary normal terms,
@@ -47,8 +48,6 @@ theorem normal_reduces_equiv {t u : Term sig} (h : Reduces R t u) :
       (ih (normal_ac_children f hn).1) (ik (normal_ac_children f hn).2)
 
 namespace ConstructorVariants
-
-def head (t : Term sig) := (headModel sig).eval Head.var t
 
 /-- Normal leaves surrounded by constructors. The B laws can rearrange these
 contexts, including reassociating a subtree supplied by a substitution. -/
@@ -137,12 +136,6 @@ private theorem no_step {t u : Term sig} (hs : Step R t u)
     | leaf hn => exact (normal_comm_children f hn).2 _ ⟨_, _, .refl _, hs, .refl _⟩
     | comm _ _ _ b => exact ih b
 
-def operators : Term sig → List (Head sig)
-  | .var _ | .atom _ => []
-  | .free f xs => .free f :: (List.ofFn fun i => operators (xs i)).flatten
-  | .ac f a b => .ac f :: operators a ++ operators b
-  | .comm f a b => .comm f :: operators a ++ operators b
-
 private theorem build (t : Term sig) (ρ : Substitution sig) (hn : Normalized R ρ)
     (atoms : ∀ a, Normal R (.atom a)) (ht : ∀ f ∈ operators t, safe f) :
     Built R safe (ρ.apply t) := by
@@ -158,8 +151,6 @@ private theorem build (t : Term sig) (ρ : Substitution sig) (hn : Normalized R 
   | comm f _ _ ih ik =>
     exact .comm f (ht _ (by simp [operators]))
       (ih (fun s hs => ht s (by simp [operators, hs]))) (ik (fun s hs => ht s (by simp [operators, hs])))
-
-def ruleHeads (rules : List (Equation sig)) := rules.map (fun r => head r.lhs)
 
 def Application : Term sig → Prop
   | .var _ | .atom _ => False

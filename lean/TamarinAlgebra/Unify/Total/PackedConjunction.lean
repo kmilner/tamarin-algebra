@@ -1,4 +1,5 @@
 import TamarinAlgebra.Match.Matching
+import TamarinAlgebra.Spec.Wire.Packets
 
 /-! Maude's administrative list, cons and nil are free at TOP. Tamarin's
 variables range over the algebraic sorts below TOP, so a substitution acts
@@ -6,24 +7,7 @@ only on the algebraic leaves of these spines. The same decomposition serves
 unification and matching, with different relations on the leaves. -/
 namespace TamarinAlgebra.PackedConjunction
 
-inductive Spine (α : Type) where
-  | leaf (a : α)
-  | nil
-  | cons (head tail : Spine α)
-  deriving Inhabited
-
 variable {α β : Type} {s : Signature}
-
-def Spine.Related (r : α → β → Prop) : Spine α → Spine β → Prop
-  | .leaf a, .leaf b => r a b
-  | .nil, .nil => True
-  | .cons a as, .cons b bs => a.Related r b ∧ as.Related r bs
-  | _, _ => False
-
-def Spine.leaves : Spine α → List α
-  | .leaf a => [a]
-  | .nil => []
-  | .cons a as => a.leaves ++ as.leaves
 
 def pair : Spine α → Spine β → Option (List (α × β))
   | .leaf a, .leaf b => some [(a,b)]
@@ -57,47 +41,12 @@ theorem pair_correct (a : Spine α) (b : Spine β) :
           simp [pair,h,hs,Spine.Related,Spine.leaves,ia.1,ia.2.1,ias.1,ias.2.1,ia.2.2,ias.2.2]
           grind
 
-abbrev Rows := Array (Array UInt64)
-
--- Postorder nodes: [i] references an algebraic leaf, [] is nil, and
--- [a,as] is a cons whose tail must itself be a list. The two roots denote
--- the sequences of left and right sides of a conjunction.
-private def readNode (limit : UInt64) (prior : Array (Spine UInt64)) (row : Array UInt64) :
-    Option (Spine UInt64) := do
-  match row.toList with
-  | [] => return .nil
-  | [i] => guard (i < limit); return .leaf i
-  | [a,as] =>
-    let head ← prior[a.toNat]?
-    let tail ← prior[as.toNat]?
-    if let .leaf _ := tail then none else return .cons head tail
-  | _ => none
-
-def input (nodes : Rows) (limit lhs rhs : UInt64) : Option (Spine UInt64 × Spine UInt64) := do
-  let trees ← nodes.foldlM (fun prior row => return prior.push (← readNode limit prior row)) #[]
-  let a ← trees[lhs.toNat]?
-  let b ← trees[rhs.toNat]?
-  return (a,b)
-
-def emit (qs : List (UInt64 × UInt64)) : Rows := (#[1] :: qs.map (fun (i,j) => #[i,j])).toArray
-
 def run (nodes : Rows) (limit lhs rhs : UInt64) : Rows :=
   match input nodes limit lhs rhs with
   | none => #[#[0]]
   | some (a,b) => match pair a b with
     | none => #[#[2]]
     | some qs => emit qs
-
-/-- No branch may omit a coordinate or lose its variables. Interpret r as
-equivalence of two instantiated leaves for unification, or of the
-instantiated pattern and untouched subject for matching. -/
-def Correct (kernel : Rows → UInt64 → UInt64 → UInt64 → Rows) : Prop :=
-  ∀ ns n l r, match input ns n l r with
-    | none => kernel ns n l r = #[#[0]]
-    | some (a,b) =>
-      (kernel ns n l r = #[#[2]] ∧ ∀ rel : UInt64 → UInt64 → Prop, ¬ a.Related rel b) ∨
-      ∃ qs, kernel ns n l r = emit qs ∧ qs.map Prod.fst = a.leaves ∧ qs.map Prod.snd = b.leaves ∧
-        ∀ rel : UInt64 → UInt64 → Prop, a.Related rel b ↔ ∀ q ∈ qs, rel q.1 q.2
 
 theorem correct : Correct run := by
   intro ns n l r

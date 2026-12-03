@@ -1,6 +1,7 @@
 import TamarinAlgebra.Wire.CertifiedReductionWire
 import TamarinAlgebra.Wire.VariantCheckWire
 import TamarinAlgebra.Unify.Total.TotalInputBounds
+import TamarinAlgebra.Spec.Wire.Tables
 
 /-! Table commands that reuse one certificate for many calls. The table
 packet of a call is exactly the packet `certifyTable` accepted: declarations,
@@ -17,63 +18,7 @@ open TotalUnifyWire TableAmbient SignatureExtension Rewriting MaudeOperations
 
 variable (d : Dictionary)
 
-/-- A table name when the table mentions it, an ambient name otherwise. -/
-def name (id : UInt64) (s : SortId) : (sig d).Atom :=
-  if h : (id,s) ∈ d.atoms then .inl ⟨(id,s),h⟩ else .inr (id.toNat,s)
-
-def leaf (k id arg : UInt64) : Option (Term (sig d)) := do
-  guard (arg ≤ 4)
-  if k == 0 then return .var ⟨id.toNat,sortOf arg⟩
-  if k == 1 then return .atom (name d id (sortOf arg))
-  none
-
-def symbol (ds : List Whole.Decl) (k id : UInt64) : Option (Symbol ds k) :=
-  if h : (decl ds k id).isSome then some ⟨id,h⟩ else none
-
-def app (k id : UInt64) (children : List (Term (sig d))) : Option (Term (sig d)) := do
-  if k == 2 then
-    let f ← symbol d.decls 2 id
-    if h : children.length = d.sig.arity f then
-      return .free (.inl f) fun i => children.get ⟨i.val,h.symm ▸ i.isLt⟩
-    else none
-  else if k == 3 then
-    let f ← symbol d.decls 3 id
-    let [l,r] := children | none
-    return .comm (.inl f) l r
-  else if k == 4 then
-    let f ← symbol d.decls 4 id
-    let l :: r :: rs := children | none
-    return .ac (.inl f) l (ACRepresentation.fold (.inl f) r rs)
-  else none
-
 variable {d}
-
-/-- The term of a node index: a lifted table term, or a term of a further row. -/
-def fetch (base : Array (Term d.sig)) (more : Array (Term (sig d))) (i : Nat) :
-    Option (Term (sig d)) :=
-  if h : i < base.size then some (liftTerm base[i]) else more[i - base.size]?
-
-def node (base : Array (Term d.sig)) (more : Array (Term (sig d))) (row : Array UInt64) :
-    Option (Term (sig d)) := do
-  let k :: id :: tail := row.toList | none
-  if k ≤ 1 then
-    let [arg] := tail | none
-    leaf d k id arg
-  else
-    app d k id (← tail.mapM (fun (i : UInt64) => fetch base more i.toNat))
-
-/-- The terms of the further rows, in order. -/
-def extend (base : Array (Term d.sig)) (extra : Array (Array UInt64)) :
-    Option (Array (Term (sig d))) :=
-  extra.foldlM (fun acc r => do return acc.push (← node base acc r)) #[]
-
-/-- Pairs of node indices, read as equations. -/
-def pairs (base : Array (Term d.sig)) (more : Array (Term (sig d))) :
-    List UInt64 → Option (Problem (sig d))
-  | [] => some []
-  | i :: j :: rest => do
-    return ⟨← fetch base more i.toNat,← fetch base more j.toNat⟩ :: (← pairs base more rest)
-  | [_] => none
 
 /-- Postorder triples of a term over the table and the ambient names. An
 ambient name is written only when its number fits a word and no table name
@@ -94,21 +39,6 @@ def write : Term (sig d) → Option (List Token)
   | .ac (.inr f) _ _ => nomatch f
 
 variable (d)
-
-/-- The reader of a reply: the stack machine of the ordinary packets, with
-the leaves and applications of this module. -/
-def step (stack : List (Term (sig d))) (t : Token) : Option (List (Term (sig d))) := do
-  if t.kind ≤ 1 then return (← leaf d t.kind t.id t.arg) :: stack
-  let n := t.arg.toNat
-  guard (n ≤ stack.length)
-  return (← app d t.kind t.id ((stack.take n).reverse)) :: stack.drop n
-
-def execute (code : List Token) (stack : List (Term (sig d))) := code.foldlM (step d) stack
-
-/-- A reply with status 1 whose words the reader turns into `u`. -/
-def Decodes (reply : Array (Array UInt64)) (u : Term (sig d)) : Prop :=
-  ∃ words tokens, reply = #[#[1],words] ∧ Packet.tokenize words.toList = some tokens ∧
-    execute d tokens [] = some [u]
 
 variable {d}
 
@@ -452,15 +382,6 @@ denotes a malformed packet. -/
 namespace TamarinAlgebra.SessionReductionWire
 open TotalUnifyWire TableAmbient SessionWire Rewriting MaudeOperations
 
-def input (ds : Array UInt64) (ns : Array (Array UInt64)) (es : Array UInt64)
-    (extra : Array (Array UInt64)) (root : UInt64) :
-    Option ((d : Dictionary) × Problem d.sig × Term (sig d)) := do
-  let ⟨d,ts⟩ ← graph ds ns
-  let rules ← equations ts es.toList
-  let more ← extend ts extra
-  let t ← fetch ts more root.toNat
-  return ⟨d,rules,t⟩
-
 /-- The table of a call is the table of the rules-only packet. -/
 theorem input_table {ds ns es extra root d rs t}
     (decoded : input ds ns es extra root = some ⟨d,rs,t⟩) :
@@ -523,12 +444,6 @@ def run (ds : Array UInt64) (ns : Array (Array UInt64)) (es : Array UInt64)
 abbrev Kernel := Array UInt64 → Array (Array UInt64) → Array UInt64 → Array (Array UInt64) →
   UInt64 → UInt64 → Array (Array UInt64)
 
-/-- The reply decodes to the unique normal form of the term that the further
-rows denote, under the lifted rules of the table. -/
-def Answer (d : Dictionary) (rs : Problem d.sig) (t : Term (sig d)) (wire : Array (Array UInt64)) :
-    Prop :=
-  ∃ u, Decodes d wire u ∧ ReductionReply (ruleRoot (liftRules rs)) t u
-
 /-- With a certified table every reply is the unique normal form or a request
 for more depth, and every depth that bounds all rewrite paths from the term
 under the lifted rules produces the normal form. The bound is on the rewrite
@@ -579,17 +494,6 @@ observation roots and the node pairs of the proposed variants index the table
 rows and the further rows. Replies are those of `VariantCheckWire`. -/
 namespace TamarinAlgebra.SessionVariantCheckWire
 open TotalUnifyWire TableAmbient SessionWire Rewriting MaudeOperations
-
-def input (ds : Array UInt64) (ns : Array (Array UInt64)) (es : Array UInt64)
-    (extra : Array (Array UInt64)) (observed : Array UInt64) (family : Array (Array UInt64)) :
-    Option ((d : Dictionary) × Problem d.sig × List (Term (sig d)) × List (Substitution (sig d))) := do
-  let ⟨d,ts⟩ ← graph ds ns
-  let rules ← equations ts es.toList
-  let more ← extend ts extra
-  let terms ← observed.toList.mapM fun id => fetch ts more id.toNat
-  let members ← family.toList.mapM fun row =>
-    (pairs ts more row.toList).bind VariantCheckWire.assign
-  return ⟨d,rules,terms,members⟩
 
 /-- The table of a call is the table of the rules-only packet. -/
 theorem input_table {ds ns es extra roots family d rs q members}

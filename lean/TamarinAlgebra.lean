@@ -6,17 +6,28 @@
 -- from the compiled declarations (see "Layout" in README.md). Each module is
 -- listed under the first of these roles that applies to it.
 
--- Specification: modules that define constants of SpecManifest.txt (the
--- algebra, substitutions, unification, models). Pinned: changing one of those
+-- Specification: the modules under TamarinAlgebra/Spec/, which define every
+-- constant of SpecManifest.txt apart from the exports and the declaration
+-- reader of TamarinAlgebra.Runtime.Wire.Whole. Pinned: changing one of those
 -- constants fails the export audit.
-import TamarinAlgebra.Core.Algebra
-import TamarinAlgebra.Core.Substitution
-import TamarinAlgebra.Core.Unification
-import TamarinAlgebra.Core.Models
-import TamarinAlgebra.Core.GroundTerms
-import TamarinAlgebra.Core.FreshSubstitution
-import TamarinAlgebra.Core.ACRepresentation
-import TamarinAlgebra.Core.GroundACEquality
+import TamarinAlgebra.Spec.Algebra
+import TamarinAlgebra.Spec.Models
+import TamarinAlgebra.Spec.Substitution
+import TamarinAlgebra.Spec.Unification
+import TamarinAlgebra.Spec.Matching
+import TamarinAlgebra.Spec.Rewriting
+import TamarinAlgebra.Spec.Variants
+import TamarinAlgebra.Spec.MaudeOperations
+import TamarinAlgebra.Spec.VariantCheck
+import TamarinAlgebra.Spec.SignatureExtension
+import TamarinAlgebra.Spec.SubtermTable
+import TamarinAlgebra.Spec.Wire.Dictionary
+import TamarinAlgebra.Spec.Wire.Packets
+import TamarinAlgebra.Spec.Wire.UnifierNames
+import TamarinAlgebra.Spec.Wire.Tables
+import TamarinAlgebra.Spec.Wire.Theory
+import TamarinAlgebra.Spec.Wire.Matching
+import TamarinAlgebra.Spec.Wire.VariantDecision
 
 -- Reference code: modules that define constants of BehaviourManifest.txt, the
 -- closures of the two behaviour statements. That is the port of Maude's

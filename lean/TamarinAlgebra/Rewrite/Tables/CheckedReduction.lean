@@ -1,5 +1,6 @@
 import TamarinAlgebra.Rewrite.ReductionHeight
 import TamarinAlgebra.Core.FiniteOccurs
+import TamarinAlgebra.Spec.Rewriting
 
 /-! Check every reachable normal endpoint before accepting a reduction on an
 uncertified table. Fuel bounds rewrite depth; exhausting it yields no answer. -/
@@ -104,12 +105,6 @@ theorem chosen (n : Nat) (t u : Term s) (h : choose rs n t = some u) :
 /-- Two genuinely different, reachable normal forms of the original input. -/
 def Conflicting (rules : Problem s) (t : Term s) : Prop :=
   ∃ a b, NormalForm (ruleRoot rules) t a ∧ NormalForm (ruleRoot rules) t b ∧ ¬ EquivB a b
-
-/-- Every rewrite path from this input has strictly fewer than the given
-number of genuine steps. This uses the semantic relation modulo C/AC. -/
-def Within (rules : Problem s) : Nat → Term s → Prop
-  | 0,_ => False
-  | n+1,t => ∀ u, StepModulo (ruleRoot rules) t u → Within rules n u
 
 /-- A finite stage must decide a bounded tree when every reachable irreducible
 endpoint preserves the sorts of its source. This condition is local to the query. -/

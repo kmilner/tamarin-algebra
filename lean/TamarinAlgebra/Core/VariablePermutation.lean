@@ -1,4 +1,6 @@
 import TamarinAlgebra.Core.VariableElimination
+import TamarinAlgebra.Spec.Algebra
+import TamarinAlgebra.Spec.Unification
 
 /-!
 Finite, sort-preserving renamings with executable inverses. Freshening uses
@@ -9,28 +11,6 @@ namespace TamarinAlgebra
 
 namespace Term
 variable {sig : Signature}
-
-/-- Finite variable inventory. Repetitions are harmless for scope closure. -/
-def variables : Term sig → List Variable
-  | .var v => [v]
-  | .atom _ => []
-  | .free _ args => (List.ofFn fun i => (args i).variables).flatten
-  | .comm _ a b | .ac _ a b => a.variables ++ b.variables
-
-@[simp] theorem mem_variables (t : Term sig) (v : Variable) :
-    v ∈ t.variables ↔ t.Occurs v := by
-  induction t with
-  | var w => simp [variables, Occurs]
-  | atom a => simp [variables, Occurs]
-  | free f args ih =>
-    simp only [variables, List.mem_flatten, List.mem_ofFn, Occurs]
-    constructor
-    · rintro ⟨vs, ⟨i, rfl⟩, hv⟩
-      exact ⟨i, (ih i).mp hv⟩
-    · rintro ⟨i, hv⟩
-      exact ⟨(args i).variables, ⟨i, rfl⟩, (ih i).mpr hv⟩
-  | comm f a b ha hb => simp [variables, Occurs, ha, hb]
-  | ac f a b ha hb => simp [variables, Occurs, ha, hb]
 
 theorem occurs_rename (t : Term sig) (rename : Variable → Variable) (v : Variable) :
     (t.subst (fun w => .var (rename w))).Occurs v ↔
@@ -59,9 +39,6 @@ end Term
 
 namespace Problem
 variable {sig : Signature}
-
-def variables (p : Problem sig) : List Variable :=
-  p.flatMap fun e => e.lhs.variables ++ e.rhs.variables
 
 @[simp] theorem mem_variables (p : Problem sig) (v : Variable) :
     v ∈ p.variables ↔ p.Occurs v := by
@@ -108,12 +85,6 @@ theorem inverse_apply (π : VariablePermutation) {sig : Signature} (t : Term sig
     (fun v => .var (π.backward v)) = t
   rw [Term.subst_comp]
   simpa only [Term.subst, π.left_inverse] using t.subst_id
-
-/-- A fresh starting ID above every listed variable. This uses mathematical
-Nat IDs; a fixed-width ABI must separately check allocation overflow. -/
-def freshBound : List Variable → Nat
-  | [] => 0
-  | v :: vs => max (v.id + 1) (freshBound vs)
 
 theorem lt_freshBound (vs : List Variable) (v : Variable) (hv : v ∈ vs) :
     v.id < freshBound vs := by

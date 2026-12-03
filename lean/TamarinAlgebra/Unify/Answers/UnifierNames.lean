@@ -1,6 +1,7 @@
 import TamarinAlgebra.Wire.TotalUnifyPacket
 import TamarinAlgebra.Unify.Answers.CallerFreshening
 import TamarinAlgebra.Variants.UnavailableSort
+import TamarinAlgebra.Spec.Wire.UnifierNames
 
 /-! Names for the variables that the answers of the unifier add to a query.
 
@@ -30,7 +31,7 @@ for every range variable. It is used when, in each answer, no two variables get 
 one sort; a label of a query variable of that sort makes that variable the
 target. A proposal that fails is ignored as a whole.
 
-The statement of this module (`Correct`) is about every reply of the unifier
+The statement (`Correct`, in `Spec/Wire/UnifierNames.lean`) is about every reply of the unifier
 that decodes to a family for a query, and every way to call the procedure: if
 the reply can be read through the tables, the reading decodes to a family
 that is the given one up to an injective renaming of each answer, hence
@@ -42,246 +43,13 @@ namespace TamarinAlgebra.UnifierNames
 open TotalUnifyWire
 variable {d : Dictionary}
 
-/-- The caller's identifier of a name hint, and an index. -/
-abbrev Label := UInt64 × UInt64
-
-/-- The label of the variable in row `v.id` of the request: words `2 v.id`
-and `2 v.id + 1` of the table. -/
-def label (names : Array UInt64) (v : Variable) : Option Label := do
-  return (← names[2 * v.id]?, ← names[2 * v.id + 1]?)
-
-/-- The variable a label stands for. Its identifier is at least `base`, so
-with `base` above the query it is no variable of the query, and distinct
-labels or sorts give distinct variables. -/
-def named (base : Nat) (l : Label) (s : SortId) : Variable :=
-  ⟨base + (l.1.toNat * UInt64.size + l.2.toNat), s⟩
-
 theorem named_sort (base : Nat) (l : Label) (s : SortId) : (named base l s).sort = s := rfl
-
-/-- The least identifier above the variables of the query. -/
-abbrev base (p : Problem d.sig) : Nat := VariablePermutation.freshBound p.variables
-
-def kindOfSort : SortId → UInt64
-  | .pub => 5 | .fresh => 6 | .msg => 7 | .node => 8 | .nat => 9
-
-def sortOfKind (k : UInt64) : Option SortId :=
-  if k == 5 then some .pub else if k == 6 then some .fresh else if k == 7 then some .msg
-  else if k == 8 then some .node else if k == 9 then some .nat else none
 
 theorem sortOfKind_kind (s : SortId) : sortOfKind (kindOfSort s) = some s := by cases s <;> decide
 
-/-- A token of kind 5 to 9 is a labelled variable of the sort the kind
-stands for, with the index as its second word and the hint as its third. No
-other variable can be written. Every other token is read as in a reply of the
-unifier. -/
-def step (d : Dictionary) (base : Nat) (stack : List (Term d.sig)) (t : Token) :
-    Option (List (Term d.sig)) :=
-  match sortOfKind t.kind with
-  | some s => some (.var (named base (t.arg, t.id) s) :: stack)
-  | none => if t.kind == 0 then none else Packet.step d stack t
-
-def execute (d : Dictionary) (base : Nat) (code : List Token) (stack : List (Term d.sig)) :=
-  code.foldlM (step d base) stack
-
-def readBinding (d : Dictionary) (base : Nat) (row : Array UInt64) : Option (Variable × Term d.sig) := do
-  let v :: s :: words := row.toList | none
-  guard (s ≤ 4)
-  let [t] ← execute d base (← Packet.tokenize words) [] | none
-  return (⟨v.toNat, sortOf s⟩, t)
-
-/-- An arm is a separator and then one row for each query variable it binds,
-in the order of the query. A variable without a row is left alone. -/
-inductive Payload (d : Dictionary) (base : Nat) (vs : List Variable) :
-    List (Array UInt64) → List (Substitution d.sig) → Prop where
-  | nil : Payload d base vs [] []
-  | cons {bindings rest images σ answers} :
-      bindings.mapM (readBinding d base) = some images →
-      (images.map Prod.fst).Sublist vs →
-      (∀ v ∈ vs, σ.image v = (images.lookup v).getD (.var v)) →
-      Payload d base vs rest answers → Payload d base vs (#[] :: bindings ++ rest) (σ :: answers)
-
-def Decodes (p : Problem d.sig) (wire : Array (Array UInt64)) (answers : List (Substitution d.sig)) :=
-  ∃ rows, wire.toList = #[1] :: rows ∧ Payload d (base p) p.variables.eraseDups rows answers
-
-/-- Every query variable has a label, and two of one sort have different ones. -/
-structure Labelled (names : Array UInt64) (p : Problem d.sig) : Prop where
-  total : ∀ v, p.Occurs v → (label names v).isSome
-  distinct : ∀ u v, p.Occurs u → p.Occurs v → u.sort = v.sort → label names u = label names v → u = v
-
-/-- The answer leaves a query variable alone or sends it to a term whose
-variables are labelled, with labels that no query variable of their sort has. -/
-def Fresh (names : Array UInt64) (p : Problem d.sig) (σ : Substitution d.sig) : Prop :=
-  ∀ v, p.Occurs v → σ.image v = .var v ∨
-    ∀ w, (σ.image v).Occurs w → ∃ l, w = named (base p) l w.sort ∧
-      ∀ u, p.Occurs u → u.sort = w.sort → label names u ≠ some l
-
-/-- Every variable of the range has the hint `0` and an index above every
-index of the query. -/
-def Above (names : Array UInt64) (p : Problem d.sig) (σ : Substitution d.sig) : Prop :=
-  ∀ v, p.Occurs v → ∀ w, (σ.image v).Occurs w → ∃ i : UInt64, w = named (base p) (0, i) w.sort ∧
-    ∀ u l, p.Occurs u → label names u = some l → l.2 < i
-
-/-- Every variable of the range has the hint `0` and an index that no
-variable of the query has. -/
-def Unused (names : Array UInt64) (p : Problem d.sig) (σ : Substitution d.sig) : Prop :=
-  ∀ v, p.Occurs v → ∀ w, (σ.image v).Occurs w → ∃ i : UInt64, w = named (base p) (0, i) w.sort ∧
-    ∀ u l, p.Occurs u → label names u = some l → l.2 ≠ i
-
-/-- The answers the caller keeps: all of them, or those without a variable of
-the sort of natural numbers when its module has no such sort. -/
-def kept (nat : Bool) (p : Problem d.sig) (answers : List (Substitution d.sig)) :=
-  if nat then answers else answers.filter (UnavailableSort.noNatWitness p)
-
 /-! ### Reading a reply of the unifier through tables -/
 
-/-- What a range variable becomes: a labelled variable, or the query variable
-in the given row of the arm, which is bound to it alone. -/
-inductive Target where
-  | name (l : Label)
-  | self (row : Nat)
-  deriving DecidableEq
-
-structure Entry where
-  source : Variable
-  target : Target
-
-/-- Five words for each range variable: its identifier and sort, then `0`
-with the hint and the index of its label, or `1` with the row of a query
-variable. -/
-def entries : List UInt64 → Option (List Entry)
-  | id :: sort :: kind :: a :: b :: rest =>
-    if sort ≤ 4 then
-      (entries rest).bind fun es =>
-        if kind == 0 then some (⟨⟨id.toNat, sortOf sort⟩, .name (a, b)⟩ :: es)
-        else if kind == 1 then some (⟨⟨id.toNat, sortOf sort⟩, .self a.toNat⟩ :: es)
-        else none
-    else none
-  | [] => some []
-  | _ => none
-
-/-- The tables of a family: the identifier and sort words of the query
-variables, in the order of the rows of every arm, and for each arm that is
-kept its position in the reply and its entries. -/
-structure Tables where
-  heads : List UInt64
-  arms : List (Nat × List Entry)
-
-def tables (words : Array (Array UInt64)) : Option Tables :=
-  match words.toList with
-  | status :: heads :: rows =>
-    if status = #[1] then
-      (rows.mapM fun (row : Array UInt64) => match row.toList with
-        | arm :: rest => (entries rest).map fun es => (arm.toNat, es)
-        | [] => none).map fun arms => ⟨heads.toList, arms⟩
-    else none
-  | _ => none
-
-def find (es : List Entry) (w : Variable) : Option Target :=
-  (es.find? fun e => e.source == w).map (·.target)
-
-def tokenVariable (t : Token) : Option Variable :=
-  if t.kind == 0 then some ⟨t.id.toNat, sortOf t.arg⟩ else none
-
-/-- The token of a variable becomes the token of its label. -/
-def renameToken (es : List Entry) (t : Token) : Option Token :=
-  match tokenVariable t with
-  | some w =>
-    match find es w with
-    | some (.name l) => some ⟨kindOfSort w.sort, l.2, l.1⟩
-    | _ => none
-  | none => some t
-
-/-- A binding row of a reply of the unifier, with its image left in tokens. -/
-structure Row where
-  key : UInt64
-  sort : UInt64
-  code : List Token
-
 def Row.variable (r : Row) : Variable := ⟨r.key.toNat, sortOf r.sort⟩
-
-def Row.variables (r : Row) : List Variable := r.code.filterMap tokenVariable
-
-def parseRow (row : Array UInt64) : Option Row :=
-  match row.toList with
-  | key :: sort :: words => (Packet.tokenize words).map fun code => ⟨key, sort, code⟩
-  | _ => none
-
-/-- An empty row closes the rows gathered after it into an arm. -/
-def collect (row : Array UInt64) (s : List (Array UInt64) × List (List (Array UInt64))) :
-    List (Array UInt64) × List (List (Array UInt64)) :=
-  if row.size = 0 then ([], s.1 :: s.2) else (row :: s.1, s.2)
-
-/-- The row binds its query variable to a range variable, and nothing else,
-whose target is the query variable of this row. -/
-def stands (es : List Entry) (row : Nat) (r : Row) : Bool :=
-  match r.code with
-  | [t] =>
-    match tokenVariable t with
-    | some w => find es w == some (.self row)
-    | none => false
-  | _ => false
-
-/-- The row with its variables renamed, or nothing for a row that binds a
-query variable to the variable that takes its place. -/
-def emitRow (es : List Entry) (e : Row × Nat) : Option (Option (Array UInt64)) :=
-  if stands es e.2 e.1 then some none
-  else (e.1.code.mapM (renameToken es)).map fun (code : List Token) =>
-    some (e.1.key :: e.1.sort :: code.flatMap Token.words).toArray
-
-def emitArm (es : List Entry) (arm : List Row) : Option (List (Array UInt64)) :=
-  (arm.zipIdx.mapM (emitRow es)).map fun rows => #[] :: rows.filterMap id
-
-/-- No variable of the arm has the sort of natural numbers. -/
-def natFree (arm : List Row) : Bool :=
-  arm.all fun r => r.variables.all fun w => w.sort != .nat
-
-/-- The arms with a table, in order. An arm without one must have a variable
-of the sort of natural numbers, and the caller's module must lack that sort. -/
-def select (nat : Bool) : List (List Row × Nat) → List (Nat × List Entry) →
-    Option (List (List (Array UInt64)))
-  | [], [] => some []
-  | [], _ :: _ => none
-  | arm :: arms, [] => if !nat && !natFree arm.1 then select nat arms [] else none
-  | arm :: arms, t :: ts =>
-    if t.1 = arm.2 then (emitArm t.2 arm.1).bind fun out => (select nat arms ts).map (out :: ·)
-    else if !nat && !natFree arm.1 then select nat arms (t :: ts) else none
-
-/-- The reply of the unifier read through the tables: the status row and, for
-each arm with a table, a separator and the rows the table leaves. Every arm
-must list the query variables as the tables do. -/
-def apply (words : Array (Array UInt64)) (nat : Bool) (reply : Array (Array UInt64)) :
-    Option (Array (Array UInt64)) :=
-  (tables words).bind fun t =>
-    let state := reply.foldr collect ([], [])
-    if state.1 = [#[1]] then
-      (state.2.mapM fun (rows : List (Array UInt64)) => rows.mapM parseRow).bind fun arms =>
-        if arms.all (fun arm => (arm.flatMap fun r => [r.key, r.sort]) = t.heads) then
-          (select nat arms.zipIdx t.arms).map fun out => (#[1] :: out.flatten).toArray
-        else none
-    else none
-
-/-- The procedure takes the labels of the query variables, their identifier
-and sort words, the range variables of each arm as identifier and sort words,
-a proposal, whether the caller's module has natural numbers, and whether the
-caller settles for indices the query does not use where none are left above
-its indices. -/
-abbrev Kernel := Array UInt64 → Array UInt64 → Array (Array UInt64) → Array (Array UInt64) → Bool →
-  Bool → Array (Array UInt64)
-
-/-- What a reading through the tables of the procedure means, for a reply
-that decodes to a family of answers of a request of the unifier. The
-procedure does not see the reply, and nothing is assumed about what it is
-told of it. -/
-structure Correct (kernel : Kernel) : Prop where
-  valid : ∀ ds ns es names heads ranges proposal nat low reply d p raw named,
-    input ds ns es = some ⟨d, p⟩ → Packet.Decodes p reply raw →
-    apply (kernel names heads ranges proposal nat low) nat reply = some named →
-    ∃ answers, Decodes p named answers ∧
-      (answers ≠ [] → Labelled names p) ∧
-      OutputRefinement ⟨p, []⟩ (kept nat p raw) answers ∧
-      (∀ σ ∈ answers, Fresh names p σ) ∧
-      (proposal = #[] → ∀ σ ∈ answers, Unused names p σ) ∧
-      (proposal = #[] → low = false → ∀ σ ∈ answers, Above names p σ)
 
 /-! ### The procedure -/
 

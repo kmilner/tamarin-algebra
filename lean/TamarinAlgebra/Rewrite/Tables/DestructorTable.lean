@@ -1,6 +1,7 @@
 import TamarinAlgebra.Rewrite.Tables.ConstantDefinitions
 import TamarinAlgebra.Rewrite.RootNormalForms
 import TamarinAlgebra.Rewrite.Tables.CheckedReduction
+import TamarinAlgebra.Spec.SubtermTable
 
 /-! Constructor-pattern destructor tables. Each defined free head returns a
 subterm at a common position reached through free heads. Proper patterns
@@ -8,12 +9,6 @@ may contain repeated variables and constructor C/AC symbols. -/
 namespace TamarinAlgebra.DestructorTable
 open Rewriting
 variable {s : Signature}
-
-def atPath (t : Term s) : List Nat → Option (Term s)
-  | [] => some t
-  | i :: p => match t with
-    | .free f xs => if h : i < s.arity f then atPath (xs ⟨i,h⟩) p else none
-    | _ => none
 
 def paths : Term s → List (List Nat)
   | .free f xs => [] :: (List.finRange (s.arity f)).flatMap fun i => (paths (xs i)).map (i.val :: ·)

@@ -1,5 +1,6 @@
 import TamarinAlgebra.Rewrite.Tables.CertifiedTable
 import TamarinAlgebra.Wire.TableWire
+import TamarinAlgebra.Spec.Wire.Tables
 
 /-! One certificate can justify both staged operations on the same complete
 rule table. Its result is independent of which observations are selected. -/
@@ -9,11 +10,6 @@ def run (ds : Array UInt64) (ns : Array (Array UInt64)) (rules : Array UInt64) (
   match TableWire.input ds ns rules #[] with
   | none => false
   | some ⟨_,rs,_⟩ => CertifiedTable.admits rs fuel.toNat
-
-def Certified {d : TotalUnifyWire.Dictionary} (rs : Problem d.sig) : Prop :=
-  ReferenceReduction.Bound (TableAmbient.liftRules rs) ∧
-  MaudeOperations.CanonicalPresentation (Rewriting.ruleRoot (TableAmbient.liftRules rs)) ∧
-  MaudeOperations.FiniteVariantProperty (Rewriting.ruleRoot (TableAmbient.liftRules rs))
 
 /-- A replacement can certify additional theories by proving their semantic
 properties. Recognizing the existing class is a minimum coverage obligation. -/

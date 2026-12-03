@@ -1,4 +1,5 @@
 import TamarinAlgebra.Core.VariablePermutation
+import TamarinAlgebra.Spec.Substitution
 
 /-!
 Reference representation for substitutions whose stored range variables are
@@ -11,39 +12,6 @@ namespace TamarinAlgebra
 
 namespace Substitution
 variable {sig : Signature}
-
-def lookupBinding : List (Variable × Term sig) → Variable → Term sig
-  | [], v => .var v
-  | (w, t) :: rest, v => if v = w then t else lookupBinding rest v
-
-theorem lookupBinding_outside (bindings : List (Variable × Term sig)) (v : Variable)
-    (hv : v ∉ bindings.map Prod.fst) : lookupBinding bindings v = .var v := by
-  induction bindings with
-  | nil => rfl
-  | cons entry rest ih =>
-    obtain ⟨w, t⟩ := entry
-    have hn : v ≠ w := by intro h; exact hv (by simp [h])
-    have hr : v ∉ rest.map Prod.fst := fun h => hv (by simp [h])
-    simp only [lookupBinding, ite_eq_right hn, ih hr]
-
-theorem lookupBinding_sorted (bindings : List (Variable × Term sig))
-    (hs : ∀ v t, (v, t) ∈ bindings → HasSort t v.sort) (v : Variable) :
-    HasSort (lookupBinding bindings v) v.sort := by
-  induction bindings with
-  | nil => exact .var v
-  | cons entry rest ih =>
-    obtain ⟨w, t⟩ := entry
-    unfold lookupBinding
-    split
-    · next he => subst v; exact hs w t (by simp)
-    · exact ih (fun u t h => hs u t (List.mem_cons_of_mem _ h))
-
-def fromBindings (bindings : List (Variable × Term sig))
-    (hs : ∀ v t, (v, t) ∈ bindings → HasSort t v.sort) : Substitution sig where
-  image := lookupBinding bindings
-  support := bindings.map Prod.fst
-  outside := lookupBinding_outside bindings
-  sorted := lookupBinding_sorted bindings hs
 
 theorem lookupBinding_tabulate (observed : List Variable) (image : Variable → Term sig)
     (v : Variable) :

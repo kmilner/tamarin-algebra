@@ -1,5 +1,6 @@
 import TamarinAlgebra.Maude.Variants.MaudeVariantsSearch
-import TamarinAlgebra.Theory.Theory
+import TamarinAlgebra.Wire.SessionTableWire
+import TamarinAlgebra.Spec.Wire.Theory
 
 /-!
 # The request of Maude's `get variants` for a query of the Maude backend

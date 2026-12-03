@@ -1,6 +1,7 @@
 import TamarinAlgebra.Wire.CertifiedReductionWire
 import TamarinAlgebra.Match.GuessedMatching
 import TamarinAlgebra.Variants.Narrowing.CanonicalNarrowing
+import TamarinAlgebra.Spec.Variants
 
 /-! The closure test of the variant certificate checker. A member is a
 substitution that is normal on the variables of the query, together with
@@ -42,28 +43,6 @@ theorem mapM_some_mem {α β : Type} (f : α → Option β) {xs : List α} {ys :
         · exact ⟨b,List.mem_cons_self,ha⟩
         · obtain ⟨y,hy,e⟩ := ih tail x later
           exact ⟨y,List.mem_cons_of_mem _ hy,e⟩
-
-theorem mapM_some_source {α β : Type} (f : α → Option β) {xs : List α} {ys : List β}
-    (h : xs.mapM f = some ys) : ∀ y ∈ ys, ∃ x ∈ xs, f x = some y := by
-  induction xs generalizing ys with
-  | nil =>
-    simp at h
-    subst ys
-    exact fun _ hy => nomatch hy
-  | cons a as ih =>
-    cases ha : f a with
-    | none => simp [ha] at h
-    | some b =>
-      cases tail : as.mapM f with
-      | none => simp [ha,tail] at h
-      | some bs =>
-        simp [ha,tail] at h
-        subst ys
-        intro y hy
-        rcases List.mem_cons.mp hy with rfl | later
-        · exact ⟨a,List.mem_cons_self,ha⟩
-        · obtain ⟨x,hx,e⟩ := ih tail y later
-          exact ⟨x,List.mem_cons_of_mem _ hx,e⟩
 
 theorem mapM_some_zip {α β : Type} (f : α → Option β) {xs : List α} {ys : List β}
     (h : xs.mapM f = some ys) :
@@ -334,13 +313,6 @@ theorem member_form {fuel : Nat} {σ : Substitution s} {p : Point s n}
   obtain ⟨k,rfl,each⟩ := mapM_ofFn _ made
   rw [frozen_ofFn]
   exact ⟨rfl,each⟩
-
-/-- A slot whose query term is a variable holds the image of that variable.
-A narrowing step there makes that image reducible, so the slot has no
-admissible successor. -/
-def idle : Term s → Bool
-  | .var _ => true
-  | _ => false
 
 /-- One narrowing successor of a member. When its substitution is normal on
 the keys, its normalized values must make it an instance of a row. -/
@@ -977,14 +949,6 @@ theorem closedAtF_eq (bound : ReferenceReduction.Bound rules)
   change value = _ at head
   rw [← head]
   cases value <;> rfl
-
-/-- The number of positions of a term that are not variables. -/
-def sites : Term s → Nat
-  | .var _ => 0
-  | .atom _ => 1
-  | .free _ xs => 1 + (List.ofFn fun i => sites (xs i)).sum
-  | .comm _ a b => 1 + sites a + sites b
-  | .ac _ a b => 1 + sites a + sites b
 
 /-- The number of positions at which the narrowing layer of a member looks
 for root branches. -/

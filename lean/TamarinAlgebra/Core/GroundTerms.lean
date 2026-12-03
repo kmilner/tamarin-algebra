@@ -1,15 +1,13 @@
 import TamarinAlgebra.Core.VariableElimination
+import TamarinAlgebra.Spec.Algebra
 
 /-!
 # Ground terms
 
-A term is ground when no variable occurs in it. Every substitution fixes a
-ground term.
+A term is ground when no variable occurs in it (`Term.Ground`, in
+`Spec/Algebra.lean`). Every substitution fixes a ground term.
 -/
 namespace TamarinAlgebra
-
-def Term.Ground {sig : Signature} (t : Term sig) : Prop :=
-  ∀ v, ¬ t.Occurs v
 
 theorem Term.Ground.apply_eq {sig : Signature} {t : Term sig}
     (h : t.Ground) (σ : Substitution sig) : σ.apply t = t := by

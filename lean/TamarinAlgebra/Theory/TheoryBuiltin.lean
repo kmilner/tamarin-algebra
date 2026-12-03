@@ -1,4 +1,5 @@
-import TamarinAlgebra.Theory.Theory
+import TamarinAlgebra.Wire.SessionTableWire
+import TamarinAlgebra.Spec.Wire.Theory
 import TamarinAlgebra.Wire.CertifiedTableWire
 
 /-! Every combination of builtins without user symbols or rules is certified

@@ -1,5 +1,6 @@
 import TamarinAlgebra.Unify.Total.TotalUnifyWire
 import TamarinAlgebra.Core.VariablePermutation
+import TamarinAlgebra.Spec.Wire.Packets
 
 /-! Independent stack interpretation of a returned binding. The statement
 for a complete packet existentially quantifies its family, allowing a future
@@ -7,25 +8,10 @@ export to change the search, witness names, redundancy and answer order. -/
 namespace TamarinAlgebra.TotalUnifyWire.Packet
 variable {d : Dictionary}
 
-def tokenize : List UInt64 → Option (List Token)
-  | [] => some []
-  | k :: id :: a :: rest => do return ⟨k,id,a⟩ :: (← tokenize rest)
-  | _ => none
-
 theorem tokenize_words (ts : List Token) : tokenize (ts.flatMap Token.words) = some ts := by
   induction ts with
   | nil => rfl
   | cons a ts ih => simp [Token.words,tokenize,ih]
-
-def step (d : Dictionary) (stack : List (Term d.sig)) (t : Token) :
-    Option (List (Term d.sig)) := do
-  if t.kind ≤ 1 then return (← leaf d t.kind t.id t.arg) :: stack
-  let n := t.arg.toNat
-  guard (n ≤ stack.length)
-  return (← app d t.kind t.id ((stack.take n).reverse)) :: stack.drop n
-
-def execute (d : Dictionary) (code : List Token) (stack : List (Term d.sig)) :=
-  code.foldlM (step d) stack
 
 private theorem execute_append (xs ys : List Token) (stack : List (Term d.sig)) :
     execute d (xs ++ ys) stack = (execute d xs stack).bind (execute d ys) := List.foldlM_append
@@ -96,12 +82,6 @@ theorem write_executes (t : Term d.sig) (code : List Token) (h : write t = some 
         | exact step_app 3 _ 2 [l,r] stack _ (by decide) rfl (app_comm f l r)
         | exact step_app 4 _ 2 [l,r] stack _ (by decide) rfl (app_ac f l r)
 
-def readBinding (d : Dictionary) (row : Array UInt64) : Option (Variable × Term d.sig) := do
-  let v :: s :: words := row.toList | none
-  guard (s ≤ 4)
-  let [t] ← execute d (← tokenize words) [] | none
-  return (⟨v.toNat,sortOf s⟩,t)
-
 theorem binding_read (σ : Substitution d.sig) (v : Variable) (row)
     (h : binding σ v = some row) : readBinding d row = some (v,σ.image v) := by
   cases id : WordEncoding.pack v.id with
@@ -142,18 +122,6 @@ theorem fits_write (t : Term d.sig) (ok : FieldsFit t) : ∃ ts, write t = some 
     obtain ⟨xa,ha⟩ := ia ok.1
     obtain ⟨xb,hb⟩ := ib ok.2
     simp [write,ha,hb]
-
-/-- Parse one arm separator, then precisely one row for each observed
-variable. Row order follows the query's distinct variables. -/
-inductive Payload (d : Dictionary) (vs : List Variable) :
-    List (Array UInt64) → List (Substitution d.sig) → Prop where
-  | nil : Payload d vs [] []
-  | cons {bindings rest σ answers} :
-      bindings.mapM (readBinding d) = some (vs.map fun v => (v,σ.image v)) →
-      Payload d vs rest answers → Payload d vs (#[] :: bindings ++ rest) (σ :: answers)
-
-def Decodes (p : Problem d.sig) (wire : Array (Array UInt64)) (answers : List (Substitution d.sig)) :=
-  ∃ rows, wire.toList = #[1] :: rows ∧ Payload d p.variables.eraseDups rows answers
 
 private theorem map_read {α β γ : Type} (f : α → Option β) (g : β → Option γ)
     (value : α → γ) (agree : ∀ x y, f x = some y → g y = some (value x))
@@ -209,13 +177,6 @@ theorem pack_exists (p : Problem d.sig) (answers : List (Substitution d.sig))
   simp [pack,hs]
 
 abbrev Kernel := Array UInt64 → Array (Array UInt64) → Array UInt64 → Array (Array UInt64)
-
-/-- The answer adds at least `2^64 - bound` distinct variables to the query,
-where `bound` is the least identifier above every variable of the query. -/
-def Overflows (p : Problem d.sig) (σ : Substitution d.sig) : Prop :=
-  ∃ ws : List Variable, ws.Nodup ∧
-    UInt64.size - VariablePermutation.freshBound p.variables ≤ ws.length ∧
-    ∀ w ∈ ws, ¬ p.Occurs w ∧ ∃ v, p.Occurs v ∧ (σ.image v).Occurs w
 
 /-- The contract names no search. A decodable query has a complete family,
 and the reply either decodes to that family or is the decline word because

@@ -1,5 +1,6 @@
 import TamarinAlgebra.Wire.TotalMatchWire
 import TamarinAlgebra.Unify.Total.TotalInputBounds
+import TamarinAlgebra.Spec.Wire.Matching
 
 namespace TamarinAlgebra.TotalMatchWire
 open TotalUnifyWire Packet
@@ -43,11 +44,6 @@ theorem representable {p : Problem d.sig} {allowed} {answers : List (Substitutio
     exact image_fits _ σ v hit ((fit_equiv (sol a ha)).mpr (hs a ha).2)
   · rw [inScope v (fun h => live h.1)]
     exact bounded
-
-/-- The spec reads a caller's list of bindable numeric IDs directly. Only
-pattern occurrences can be assigned, independently of the implementation's
-choice of worklist. -/
-def Bindable (ids : Array UInt64) (v : Variable) : Prop := ∃ i ∈ ids, i.toNat = v.id
 
 private theorem correct_scope (p : Problem d.sig) (ids : Array UInt64) (v : Variable)
     (obs : Matching.Observed p v) : v ∈ domain p ids ↔ Bindable ids v := by

@@ -1,4 +1,4 @@
-import TamarinAlgebra.Wire.SessionTableWire
+import TamarinAlgebra.Spec.Wire.Tables
 
 /-!
 # The theory of a Tamarin file
@@ -18,34 +18,48 @@ sorts…` with kind 2 free, 3 C, 4 AC; a node row is `0, variable, sort`,
 `1, name, sort` or `kind, id, child row…` naming earlier rows; sorts are pub 0,
 fresh 1, msg 2, node 3, nat 4.
 -/
+
 namespace TamarinAlgebra.Theory
 
 /-- Sort codes (`TotalUnifyWire.sortCode`). -/
 def msgSort : UInt64 := 2
+
 def natSort : UInt64 := 4
 
-/-! Ids of the builtin free symbols. -/
 namespace Free
+
 def exp : UInt64 := 0
+
 def inv : UInt64 := 1
+
 def one : UInt64 := 2
+
 def dhNeutral : UInt64 := 3
+
 def zero : UInt64 := 4
+
 def pmult : UInt64 := 5
+
 def tone : UInt64 := 6
+
 end Free
 
-/-! Ids of the builtin AC symbols. -/
 namespace AC
+
 def mult : UInt64 := 0
+
 def xor : UInt64 := 1
+
 def union : UInt64 := 2
+
 def tplus : UInt64 := 3
+
 end AC
 
-/-! Id of the builtin C symbol. -/
 namespace C
+
 def em : UInt64 := 0
+
 end C
 
 /-- First id of the user symbols. -/
@@ -103,24 +117,33 @@ def Signature.ofWire (flags : UInt64) (free : Array UInt64) (ac : UInt64) : Opti
     flags &&& 16 != 0, free, ac⟩
   if sig.flags == flags && sig.valid then some sig else none
 
-/-! ## Builtin rules -/
-
 /-- A term of a builtin rule: a variable of sort msg or an application. -/
 inductive Term where
   | var (i : UInt64)
   | app (kind id : UInt64) (args : List Term)
 
 def x1 : Term := .var 1
+
 def x2 : Term := .var 2
+
 def x3 : Term := .var 3
+
 def exp (a b : Term) : Term := .app 2 Free.exp [a, b]
+
 def inv (a : Term) : Term := .app 2 Free.inv [a]
+
 def one : Term := .app 2 Free.one []
+
 def dhNeutral : Term := .app 2 Free.dhNeutral []
+
 def mult (a b : Term) : Term := .app 4 AC.mult [a, b]
+
 def xor (a b : Term) : Term := .app 4 AC.xor [a, b]
+
 def zero : Term := .app 2 Free.zero []
+
 def pmult (a b : Term) : Term := .app 2 Free.pmult [a, b]
+
 def em (a b : Term) : Term := .app 3 C.em [a, b]
 
 /-- Diffie–Hellman, oriented left to right. -/
@@ -185,8 +208,6 @@ def ruleRows : List (Term × Term) → Array (Array UInt64) × Array UInt64 → 
     let rows := rhs.rows rows
     ruleRows rest (rows, roots ++ #[l.toUInt64, (rows.size - 1).toUInt64])
 
-/-! ## Tables and packets -/
-
 /-- A signature with the user rules: node rows (indices local, from 0) and
 `(lhs, rhs)` root pairs into them. -/
 structure Table extends Signature where
@@ -229,8 +250,6 @@ def Table.further (T : Table) (extra : Array (Array UInt64)) : Array (Array UInt
 def Table.term (T : Table) (extra : Array (Array UInt64)) (i : UInt64) : UInt64 :=
   place T.packet.ns.size extra.size i
 
-/-! ## What a call reads -/
-
 /-- The query of a unification or matching call: equations between the roots
 `roots` of `nodes`, over the signature. -/
 def Signature.query (sig : Signature) (nodes : Array (Array UInt64)) (roots : Array UInt64) :=
@@ -261,8 +280,6 @@ def Table.checkInput (T : Table) (extra : Array (Array UInt64)) (roots : Array U
     SessionVariantCheckWire.input T.packet.ds T.packet.ns T.packet.es (T.further extra)
       (roots.map (T.term extra)) (family.map (·.map (T.term extra)))
   else none
-
-/-! ## The rules of a table, as terms -/
 
 mutual
 /-- A builtin rule term as a term over a decoded dictionary `d`: the variable
