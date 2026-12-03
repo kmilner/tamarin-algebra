@@ -312,6 +312,12 @@ def Theory.wellFormed (T : Theory) : Bool := T.signature.valid && T.equations.is
 def Theory.encodable (T : Theory) : Bool :=
   Api.encodable T.signature (sides T.rules) && decide (T.table.packet.ns.size < UInt64.size)
 
+/-- The rows of the terms `ts` of a call on the table of the theory can be
+written after the rows of the table. -/
+def Theory.callFits (T : Theory) (ts : List Term) : Bool :=
+  T.encodable && Api.encodable T.signature ts &&
+    decide (T.table.packet.ns.size + (encode T.signature ts).1.size < UInt64.size)
+
 /-- A `poll` that never says stop. -/
 def never : Unit → Bool := fun _ => false
 
@@ -392,8 +398,7 @@ terminating and confluent modulo the axioms, keep sorts, and have the finite
 variant property. `false` claims nothing. -/
 def certify (T : Theory) (budget : Nat) : Bool :=
   T.wellFormed && T.encodable &&
-    Executable.theoryCertify T.signature.flags T.signature.free T.signature.ac T.table.nodes T.table.rules
-      (clamp budget)
+    Executable.theoryCertify T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules (clamp budget)
 
 /-- The normal form of a term under the rules of the theory
 (`tamarin_theory_reduce`), searched to depth `fuel`. The answer is the normal
@@ -401,10 +406,10 @@ form once `certify` accepted the theory. -/
 def reduce (T : Theory) (t : Term) (fuel : Nat) : Reply Term :=
   let S := T.signature
   if !(T.wellFormed && (T.denote t).isSome) then .malformed
-  else if !(T.encodable && encodable S [t]) then .gaveUp
+  else if !T.callFits [t] then .gaveUp
   else
     let e := encode S [t]
-    let reply := Executable.theoryReduce never S.flags S.free S.ac T.table.nodes T.table.rules e.1
+    let reply := Executable.theoryReduce never T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules e.1
       (e.2.getD 0 0) (clamp fuel)
     match readTerm (dictionary S) reply with
     | some u => .answer (readback u)
@@ -433,11 +438,12 @@ once `certify` accepted the theory. -/
 def variants (T : Theory) (ts : List Term) (fuel : Nat) : Reply (List Variant) :=
   let S := T.signature
   if !(T.wellFormed && (ts.mapM T.denote).isSome) then .malformed
-  else if !(T.encodable && encodable S ts) then .gaveUp
+  else if !T.callFits ts then .gaveUp
   else
     let e := encode S ts
     let P := T.table.packet
-    let reply := Executable.theoryMaudeVariants never S.flags S.free S.ac T.table.nodes T.table.rules e.1 e.2
+    let reply := Executable.theoryMaudeVariants never T.table.flags T.table.free T.table.ac T.table.nodes
+      T.table.rules e.1 e.2
       #[] (clamp fuel) P.ns P.es
     match reply.toList with
     | header :: rest =>
