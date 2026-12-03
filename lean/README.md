@@ -40,6 +40,24 @@ drivers retry unfinished stages while the budget and result fit the numeric inte
 | `Tests/` | Regression tests, each run by [CI](../.github/workflows/ci.yml); the export audit `ExportAudit.lean` and its mutation tests `check_audit.py`; the Maude comparison `check_maude_operations.py`. `NativeCoverage.lean` is run by a tamarin-rs test. |
 | `ExportManifest.txt`, `SpecManifest.txt`, `BehaviourManifest.txt` | The records the audit compares the compiled modules with (below). |
 
+`Tamarin/` is grouped by subsystem, and `TamarinRuntime/` mirrors the same directories for the
+executable code of each:
+
+| Directory | What it holds |
+| --- | --- |
+| [`Core/`](Tamarin/Core/) | Terms, sorts, substitutions and equality modulo the axioms; small facts every other directory uses. |
+| [`Theory/`](Tamarin/Theory/) | The theory of a Tamarin file as tables, and the builtin theories: [`Pairing/`](Tamarin/Theory/Pairing/), [`DH/`](Tamarin/Theory/DH/), [`Bilinear/`](Tamarin/Theory/Bilinear/), [`Xor/`](Tamarin/Theory/Xor/). |
+| [`AC/`](Tamarin/AC/) | Unification modulo associativity and commutativity as linear systems: the systems ([`System/`](Tamarin/AC/System/)), their bases of solutions ([`Basis/`](Tamarin/AC/Basis/)), feasibility tests ([`Feasibility/`](Tamarin/AC/Feasibility/)) and the homogeneous case ([`Homogeneous/`](Tamarin/AC/Homogeneous/)). |
+| [`Unify/`](Tamarin/Unify/) | Unification of whole conjunctions: the total unifier ([`Total/`](Tamarin/Unify/Total/)), the combination of theories ([`Mixed/`](Tamarin/Unify/Mixed/)) and the naming of answers ([`Answers/`](Tamarin/Unify/Answers/)). |
+| [`Match/`](Tamarin/Match/) | Matching. |
+| [`Rewrite/`](Tamarin/Rewrite/) | Reduction to normal form, and the certified rewrite tables ([`Tables/`](Tamarin/Rewrite/Tables/)), with the certifier and the refuter of convergence. |
+| [`Variants/`](Tamarin/Variants/) | Variants: narrowing ([`Narrowing/`](Tamarin/Variants/Narrowing/)), joining the variants of subterms ([`Join/`](Tamarin/Variants/Join/)) and the checker of a proposed family ([`Check/`](Tamarin/Variants/Check/)). |
+| [`Maude/`](Tamarin/Maude/) | The whole-module specification of the commands Tamarin sends to Maude, and the ports of Maude 3.5.1 that reproduce its answers in its order: unification ([`Unify/`](Tamarin/Maude/Unify/)), `get variants` ([`Variants/`](Tamarin/Maude/Variants/)) and its use on a theory's tables ([`TheoryVariants/`](Tamarin/Maude/TheoryVariants/)). These ports are derived from Maude's source and carry its licence (see the [top-level README](../README.md#licence)). |
+| [`Wire/`](Tamarin/Wire/) | The decoders of the numeric packets Rust sends, with fixed packets used by tests ([`Fixtures/`](Tamarin/Wire/Fixtures/)). |
+
+The directories do not appear in namespaces: `Tamarin/Rewrite/Tables/CertifiedTable.lean`
+declares its names under `Tamarin.CertifiedTable`.
+
 A module of `Tamarin/` or `TamarinRuntime/` has one or more of these roles, and `Tamarin.lean`
 lists the modules it imports under the first that applies:
 
