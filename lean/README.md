@@ -508,10 +508,22 @@ API" of the proof root, say what an answer means about the denotations of the in
 | --- | --- |
 | `unify` | The rows do not fit in words (`encodable`: identifiers below `2^64`, fewer than `2^64` rows), or a member of the complete family adds at least `2^64 - bound` variables (`TotalUnifyWire.Packet.Overflows`, `theoryUnify_correct`). Never for equations without a solution that fit (`Api.unify_unsatisfiable`). |
 | `matchTerms` | The rows do not fit, or the bindable variables cannot be told apart by identifier (`bindableIds`). Otherwise never (`Api.matchTerms_answers`). |
-| `certify` | `false` claims nothing; where the certifier must accept is `theoryCertify_subterm` and `theoryCertify_builtin` on the table of the theory. |
+| `certify` | `false` claims nothing; where the certifier must accept is `theoryCertify_subterm` and `theoryCertify_builtin` on the table of the theory. `certifyReport` says why (below). |
 | `reduce` | The rows of the call do not fit after those of the table (`Theory.callFits`), or, on a certified theory, `fuel` does not bound every rewrite path from the term (`Api.reduce_complete`). |
 | `variants` | The rows do not fit; the export gives up (fuel or work, rules that are not AC-coherent, a kind-level product, a structural check: limited by no statement, `theoryMaudeVariants_behaviour`); its family does not fit in words; or `reduce` gives up on a value. |
 
+- **Why `certify` refuses.** `certifyReport T budget` replies `.accepted` exactly when `certify`
+  accepts (`Api.certifyReport_accepted`); `.malformed rule` or `.tooLarge` when the theory is not
+  well formed or does not fit; `.outOfBudget check rule` when a check that spends the budget failed,
+  so that a larger budget may or may not help; and `.rejected check rule` only when `certify`
+  refuses at every budget (`Api.certifyReport_rejected`). `check` (`Api.CertifyCheck`) names the
+  first check that failed and `rule` the index of the user rule it failed on. A second traversal of
+  the certifier's checks computes them (`Rewrite/Tables/CertifiedTableReport.lean`, over
+  `CertifiedTable.strategies`); the checks other than the row check read no budget, and a failed
+  row check counts as `.rejected` only when the refuter, run with the same budget, finds two normal
+  forms of a left side. These theorems are in `TamarinAlgebra/Api/Report.lean`, not in the proof
+  root: pinning them would record the certifier's checks, and with them about 400 constants of
+  implementation code that may change in place, in `SpecManifest.txt`.
 - **Audit.** The operations are no exports. The thirteen statements of "Typed API" mention none,
   so `ExportManifest.txt` lists them under `other`; everything they depend on, down to the exports
   they call (followed by type only), is recorded in `SpecManifest.txt` by value, the operations

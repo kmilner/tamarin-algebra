@@ -1,5 +1,6 @@
 import TamarinAlgebra.Spec
 import TamarinAlgebra.Runtime
+import TamarinAlgebra.Rewrite.Tables.CertifiedTableReport
 
 /-!
 # The typed interface
@@ -416,6 +417,70 @@ does not fit in words. -/
 def certify (T : Theory) (budget : Nat) : Bool :=
   T.wellFormed && T.encodable &&
     Executable.theoryCertify T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules (clamp budget)
+
+/-- The checks of the certifier that `certifyReport` names; the constructors
+of `CertifiedTableReport.Check` say what each one checks. -/
+abbrev CertifyCheck := CertifiedTableReport.Check
+
+/-- Why `certify` accepts or refuses a theory at a budget (`certifyReport`).
+`rule` is the index of a user rule in `Theory.rules`, `none` when the check is
+about the table as a whole or fails on a builtin rule (or a rule of a
+recognised component that the theory lacks). -/
+inductive CertifyReport where
+  /-- `certify` accepts the theory at this budget. -/
+  | accepted
+  /-- The theory is not well formed (`Theory.wellFormed`): the signature is not
+  valid (`rule` is `none`), or the user rule `rule` contains a name or does not
+  denote. -/
+  | malformed (rule : Option Nat)
+  /-- The table of the theory does not fit in words (`Theory.encodable`). -/
+  | tooLarge
+  /-- The check `check`, which spends the budget, failed: a larger budget may
+  certify the theory, or may not. -/
+  | outOfBudget (check : CertifyCheck) (rule : Option Nat)
+  /-- The check `check` failed in a way no budget changes: `certify` refuses the
+  theory at every budget. This does not say that the rules lack the
+  properties `certify` certifies, only that this certifier cannot show them,
+  except for the check `confluence`, whose failure shows that the rules are
+  not confluent. -/
+  | rejected (check : CertifyCheck) (rule : Option Nat)
+  deriving DecidableEq, Repr
+
+/-- The first user rule that contains a name or does not denote, when the
+signature is valid. -/
+def Theory.malformedRule (T : Theory) : Option Nat :=
+  if !T.signature.valid then none
+  else T.rules.findIdx? fun e =>
+    e.1.hasName || e.2.hasName || (T.denote e.1).isNone || (T.denote e.2).isNone
+
+/-- Why `certify T budget` replies as it does: the same verdict, with the
+first check that failed and the user rule it failed on (advice; its
+explanations are not proved). `.accepted` exactly when `certify` accepts
+(`Api.certifyReport_accepted`), and `.rejected` only when `certify` refuses
+at every budget (`Api.certifyReport_rejected`). The certifier tries the
+Diffie–Hellman presentation of the rules when they contain the DH rules, and
+then the presentation without it (`CertifiedTable.strategies`). When every
+presentation fails a check that reads no budget, the report is `.rejected`
+with the failure of the first one (DH when it applies, the one meant for those
+rules). When one fails only at the row check (`CertifyCheck.rowCheck`), which
+spends the budget, the report is `.outOfBudget` with the failure of the first
+such, unless the refuter of `tamarin_theory_refute`, run with the same budget,
+finds a rule with two normal forms: then it is `.rejected .confluence`. -/
+def certifyReport (T : Theory) (budget : Nat) : CertifyReport :=
+  if !T.wellFormed then .malformed T.malformedRule
+  else if !T.encodable then .tooLarge
+  else
+    let p := TamarinAlgebra.Theory.wirePacket T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules
+    match TableWire.input p.ds p.ns p.es #[] with
+    | none => .rejected .decoding none
+    | some ⟨_, rs, _⟩ =>
+      let builtin := T.signature.builtinRules.length
+      let rule := fun (row : Option (Equation _)) => row.bind fun r =>
+        (CertifiedTableReport.ruleIndex rs r).bind fun i => if i < builtin then none else some (i - builtin)
+      match CertifiedTableReport.explain rs (clamp budget).toNat with
+      | .accepted => .accepted
+      | .outOfBudget f => .outOfBudget f.check (rule f.row)
+      | .rejected f => .rejected f.check (rule f.row)
 
 /-- The normal form of a term under the rules of the theory
 (`tamarin_theory_reduce`), searched to depth `fuel`. The answer is the unique

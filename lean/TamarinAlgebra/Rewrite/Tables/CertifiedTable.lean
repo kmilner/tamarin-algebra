@@ -234,4 +234,87 @@ theorem admits_of_budgetFree {rs : Problem d.sig} (ok : budgetFree rs) (fuel : N
     obtain ⟨zero,free⟩ := Bool.and_eq_true_iff.mp ok
     exact accepts_budget free zero fuel
 
+/-! ## The strategies of `admits`
+
+`admits` tries at most two presentations of the table, in this order: the DH
+presentation, when the rules contain the DH tower (`detect`), and the
+presentation by the components without DH. Each is a precondition and a call
+of `PresentationComponents.accepts` with weights chosen from the table, and
+`admits` accepts exactly when one of them passes (`admits_strategies`).
+`CertifiedTableReport` reads a refusal through them. -/
+
+/-- One presentation `admits` tries: `ready` and then
+`PresentationComponents.accepts parts (fun _ => weight) fuel rows`. -/
+structure Strategy (d : Dictionary) where
+  /-- The DH presentation (`dh`), or the presentation without DH (`withoutDH`). -/
+  dh : Bool
+  /-- The precondition: the variables of the DH rules are messages and distinct. -/
+  ready : Bool
+  parts : List (PresentationComponents.Part (TableAmbient.sig d))
+  weight : Head (TableAmbient.sig d) → Nat
+  rows : Problem (TableAmbient.sig d)
+
+private def dhStrategy (rs : Problem d.sig) (s : Symbols d.sig)
+    (ks : Fin 3 → Variable) (xs : List (XorTable.Schema d.sig))
+    (parts : List (PresentationComponents.Independent (TableAmbient.sig d))) : Strategy d :=
+  let ambient := TableAmbient.liftRules rs
+  let dh := DHWire.liftSymbols s
+  let extensions := parts.map (GroupTable.independent dh) ++
+    (BilinearTable.detect s rs).map (fun b => GroupTable.bilinear dh (BilinearTable.liftSchema b))
+  let base : Head (TableAmbient.sig d) → Nat
+    | .ac (.inl f) => if xs.any (fun a => a.f == f) then 2 else 1
+    | h => ExactTable.weight h
+  let one : Head (TableAmbient.sig d) → Nat := fun _ => 1
+  let ps := GroupPresentationParts.dhPart dh ks :: extensions.map GroupTable.Extension.toPart
+  let whole := PresentationComponents.table ps ambient
+  let inferred := (SubtermDecrease.propose one whole).weight one
+  { dh := true
+    ready := decide (∀ i, (ks i).sort = .msg) && decide (∀ i j, ks i = ks j → i = j)
+    parts := ps
+    weight := if SymbolWeight.decreasing inferred whole then inferred
+      else (SubtermDecrease.propose base whole).weight base
+    rows := ambient }
+
+private def plainStrategy (rs : Problem (TableAmbient.sig d))
+    (parts : List (PresentationComponents.Independent (TableAmbient.sig d))) : Strategy d :=
+  let ps := parts.map PresentationComponents.Independent.toPart
+  let one : Head (TableAmbient.sig d) → Nat := fun _ => 1
+  { dh := false, ready := true, parts := ps
+    weight := (SubtermDecrease.propose one (PresentationComponents.table ps rs)).weight one
+    rows := rs }
+
+/-- The presentations `admits` tries, in its order. -/
+def strategies (rs : Problem d.sig) : List (Strategy d) :=
+  let ambient := TableAmbient.liftRules rs
+  if rs.any (fun r => match r.lhs with | .ac .. => true | _ => false) then
+    let xs := XorTable.candidates rs
+    let parts := components xs (UserAC.candidates rs)
+    (detect rs).toList.map (fun (s,ks) => dhStrategy rs s ks xs parts) ++ [plainStrategy ambient parts]
+  else [plainStrategy ambient []]
+
+/-- What a strategy checks at a budget. -/
+def Strategy.passes (st : Strategy d) (fuel : Nat) : Bool :=
+  st.ready && PresentationComponents.accepts st.parts (fun _ => st.weight) fuel st.rows
+
+theorem admits_strategies (rs : Problem d.sig) (fuel : Nat) :
+    admits rs fuel = (strategies rs).any (·.passes fuel) := by
+  have plain (rs : Problem (TableAmbient.sig d)) parts :
+      withoutDH rs fuel parts = (plainStrategy rs parts).passes fuel := by
+    rw [withoutDH_eq_proposed]
+    rfl
+  have viaDH s ks xs parts : dh rs fuel s ks xs parts = (dhStrategy rs s ks xs parts).passes fuel := by
+    rw [dh_eq_proposed]
+    rfl
+  unfold admits strategies
+  dsimp only
+  split
+  · cases detect rs with
+    | none => simp only [Option.any_none, Bool.false_or, Option.toList_none, List.map_nil,
+        List.nil_append, List.any_cons, List.any_nil, Bool.or_false, plain]
+    | some p =>
+      obtain ⟨s,ks⟩ := p
+      simp only [Option.any_some, Option.toList_some, List.map_cons, List.map_nil, List.cons_append,
+        List.nil_append, List.any_cons, List.any_nil, Bool.or_false, plain, viaDH]
+  · simp only [List.any_cons, List.any_nil, Bool.or_false, plain]
+
 end TamarinAlgebra.CertifiedTable

@@ -79,4 +79,62 @@ def fst (a : Api.Term) : Api.Term := .app (.user 1) [a]
 #guard certify { xorPair with rules := [(fst g, g)] } 100 == false
 #guard reduce { xorPair with rules := [(fst g, g)] } x 100 == .malformed
 
+/-! ## Why `certify` refuses
+
+`certifyReport` gives the verdict of `certify` with the first check that
+failed and the index of the user rule it failed on. `.accepted` exactly when
+`certify` accepts (`Api.certifyReport_accepted`); `.rejected` only when no
+budget certifies the theory (`Api.certifyReport_rejected`); `.outOfBudget`
+when a check that spends the budget failed, so that a larger budget may help.
+The theorems are in `TamarinAlgebra/Api/Report.lean`. -/
+
+#guard certifyReport dh 100 == .accepted
+#guard certifyReport xorPair 100 == .accepted
+
+-- The rule `fst(g) → g` contains a name: user rule 0 does not denote.
+#guard certifyReport { xorPair with rules := [(fst g, g)] } 100 == .malformed (some 0)
+
+-- An identifier that does not fit in a word.
+#guard certifyReport { xorPair with rules := [(fst (.var (2 ^ 64) .msg), .var (2 ^ 64) .msg)] } 100 == .tooLarge
+
+-- `h(x) → y` is not range restricted. The builtin DH rules come first in the
+-- table, but the index is that of the user rule.
+#guard certifyReport { dh with rules := [(h x, y)] } 100 == .rejected .variables (some 0)
+
+-- `h(x) → h(x)` does not terminate: no weight decreases along it.
+#guard certifyReport { dh with rules := [(h x, h x)] } 100 == .rejected .weight (some 0)
+
+/-- The trapdoor commitment of regression/diff/issue223 with pairing as user
+rules: `commit` 0/3, `fake` 1/4, `fst` 2/1, `open` 3/3, `pair` 4/2, `pk` 5/1,
+`snd` 6/1. The left sides nest defined symbols, so the certifier searches for
+the variants of each, which a budget of 4 does not cover. -/
+def trapdoor : Api.Theory where
+  signature := { dh := false, xor := false, bp := false, mset := false, nat := false,
+                 free := #[3, 4, 1, 3, 2, 1, 1], ac := 0 }
+  rules :=
+    let v (i : Nat) : Api.Term := .var i .msg
+    let f (i : Nat) (args : List Api.Term) : Api.Term := .app (.user i) args
+    [(f 0 [v 0, f 1 [v 1, v 2, v 3, v 0], f 5 [v 3]], f 0 [v 1, v 2, f 5 [v 3]]),
+     (f 1 [v 0, f 1 [v 1, v 2, v 3, v 0], v 3, v 4], f 1 [v 1, v 2, v 3, v 4]),
+     (f 2 [f 4 [v 5, v 6]], v 5),
+     (f 3 [f 0 [v 7, v 2, f 5 [v 3]], v 2, v 3], v 7),
+     (f 3 [f 0 [v 1, v 2, f 5 [v 3]], f 1 [v 1, v 2, v 3, v 0], v 3], v 0),
+     (f 6 [f 4 [v 5, v 6]], v 6)]
+
+#guard certifyReport trapdoor 4 == .outOfBudget .rowCheck (some 0)
+#guard certifyReport trapdoor 64 == .accepted
+
+/-- `f(x) → c` and `f(a) → b`, with `f` 0/1 and constants `a` 1, `b` 2, `c` 3:
+`f(a)` has the two normal forms `b` and `c`. -/
+def overlap : Api.Theory where
+  signature := { dh := false, xor := false, bp := false, mset := false, nat := false,
+                 free := #[1, 0, 0, 0], ac := 0 }
+  rules := [(.app (.user 0) [x], .app (.user 3) []), (.app (.user 0) [.app (.user 1) []], .app (.user 2) [])]
+
+-- The refuter, run with the same budget, finds the two normal forms of the
+-- left side of rule 1, which no budget certifies. With no budget it finds
+-- nothing, and the failed row check is all the report can say.
+#guard certifyReport overlap 100 == .rejected .confluence (some 1)
+#guard certifyReport overlap 0 == .outOfBudget .rowCheck (some 0)
+
 end ApiExample
