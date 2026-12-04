@@ -142,7 +142,8 @@ variable [DecidableEq (joined s x).FreeSym] [DecidableEq (joined s x).CSym]
   [DecidableEq (joined s x).ACSym] [DecidableEq (joined s x).Atom]
 
 /-- A table of the class passes the test for tables without components, in
-every extension of its signature and at every depth. -/
+every extension of its signature and with every work counter: each row passes
+a structural test that needs no work. -/
 theorem accepted {rs : Problem s} (cls : Presentation rs) (fuel : Nat) :
     PresentationComponents.accepts [] (SubtermDecrease.proposeWeight (fun _ => 1)) fuel
       (query x rs) = true := by
@@ -191,7 +192,7 @@ theorem accepted {rs : Problem s} (cls : Presentation rs) (fuel : Nat) :
     obtain ⟨r,hr,rfl⟩ := source r' hr'
     obtain ⟨f,xs,shape,kids⟩ := cls.patterns r hr
     have shape' : embed x r.lhs = .free (.inl f) fun i => embed x (xs i) := by rw [shape]; rfl
-    unfold ConstructorRows.checkedRow
+    unfold ConstructorRows.freeRow
     rcases cls.results r hr with ⟨p,below,path⟩ | ⟨ground,inert,_,same⟩
     · have row : ConstructorRows.projectionRow (query x rs) ⟨embed x r.lhs,embed x r.rhs⟩ = true := by
         apply (ConstructorRows.projectionRow_iff _ _ hr').mpr
@@ -200,17 +201,21 @@ theorem accepted {rs : Problem s} (cls : Presentation rs) (fuel : Nat) :
         rw [atPath_embed,path q hq (same_head at_head)]
         rfl
       simp [row]
-    · have row : ConstructorRows.groundRow (query x rs) fuel ⟨embed x r.lhs,embed x r.rhs⟩ = true := by
-        apply ConstructorRows.groundRow_of_constant
+    · have row : ConstructorRows.constantRow (query x rs) ⟨embed x r.lhs,embed x r.rhs⟩ = true := by
+        simp only [ConstructorRows.constantRow, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true,
+          Bool.not_eq_true', beq_iff_eq]
+        refine ⟨⟨⟨(ConstructorRows.pattern_iff ..).mpr ?_,by simp [closed_embed ground]⟩,
+          (ConstructorRows.constructorPattern_iff ..).mpr (inert_embed inert)⟩,fun q' hq' => ?_⟩
         · change ConstructorRows.Pattern (query x rs) (embed x r.lhs)
           rw [shape']
           exact fun i => inert_embed (kids i)
-        · simp [closed_embed ground]
-        · exact inert_embed inert
-        · intro q' hq' at_head
-          obtain ⟨q,hq,rfl⟩ := source q' hq'
-          change embed x q.rhs = embed x r.rhs
-          rw [same q hq (same_head at_head)]
+        · by_cases at_head : head q'.lhs = head (embed x r.lhs)
+          · obtain ⟨q,hq,rfl⟩ := source q' hq'
+            right
+            change embed x q.rhs = embed x r.rhs
+            rw [same q hq (same_head at_head)]
+          · left
+            exact (ConstructorRows.headEq_false ..).mpr at_head
       simp [row]
 
 end TamarinAlgebra.SubtermTable

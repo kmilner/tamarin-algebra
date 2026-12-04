@@ -1,6 +1,7 @@
 import TamarinAlgebra.Variants.Check.CheckedVariantAgreement
 import TamarinAlgebra.Variants.Narrowing.CompleteNarrowing
 import TamarinAlgebra.Variants.Narrowing.FrontierWork
+import TamarinAlgebra.Core.Work
 
 /-! A finite family can be complete while specializing two of its rows to
 the same input gives distinct normal values. Re-open the right row even
@@ -57,17 +58,24 @@ private theorem disjoint {I : Type} (ks : List I) (allKeys : ∀ i, i ∈ ks) (p
 
 variable [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom]
 
-private def differentImpossible (rs : List (Equation s)) (fuel : Nat) (a b : Term s) :=
-  FrontierWork.admits rs [a,b] (fuel+1) &&
-    (ReferenceMatching.equal a b || !(ReferenceReduction.successors rs a).isEmpty ||
-      !(ReferenceReduction.successors rs b).isEmpty)
+/-- The values of two rows that agree whenever both are normal: equal modulo
+the C and AC laws, or one of them reducible. -/
+private def sameOrReducible (rs : List (Equation s)) (a b : Term s) : Bool :=
+  ReferenceMatching.equal a b || !(ReferenceReduction.successors rs a).isEmpty ||
+    !(ReferenceReduction.successors rs b).isEmpty
 
-private theorem sameIfNormal (bound : ReferenceReduction.Bound rs) (fuel : Nat) (a b : Term s)
-    (ok : differentImpossible rs fuel a b) (na : Normal (ruleRoot rs) a) (nb : Normal (ruleRoot rs) b) : EquivB a b := by
+private theorem sameIfNormal (bound : ReferenceReduction.Bound rs) (a b : Term s)
+    (ok : sameOrReducible rs a b) (na : Normal (ruleRoot rs) a) (nb : Normal (ruleRoot rs) b) : EquivB a b := by
   have no (t : Term s) (norm : Normal (ruleRoot rs) t) : (ReferenceReduction.successors rs t).isEmpty = true := by
     apply List.isEmpty_iff.mpr
     exact List.eq_nil_iff_forall_not_mem.mpr (fun u hu => norm u ((ReferenceReduction.exactSteps _ bound ..).mp ⟨u,hu,.refl _⟩))
-  exact (ReferenceMatching.equal_iff ..).mp (by simpa [differentImpossible,no _ na,no _ nb] using (Bool.and_eq_true_iff.mp ok).2)
+  exact (ReferenceMatching.equal_iff ..).mp (by simpa [sameOrReducible,no _ na,no _ nb] using ok)
+
+/-- `sameOrReducible`, charging the work of computing the successors. -/
+private def differentImpossible (rs : List (Equation s)) (a b : Term s) :
+    Work {ok : Bool // ok = sameOrReducible rs a b} := do
+  Work.charge (FrontierWork.cost rs [a,b])
+  pure ⟨sameOrReducible rs a b, rfl⟩
 
 /-- The variables of a term that occur below a commutative or AC operator. -/
 private def branching : Term s → List Variable
@@ -75,34 +83,13 @@ private def branching : Term s → List Variable
   | .free _ xs => (List.ofFn fun i => branching (xs i)).flatten
   | .comm _ a b | .ac _ a b => a.variables ++ b.variables
 
-/-- Unify the inputs of two rows and compare their values on every unifier.
-Before the unifier runs, the work is bounded twice. The positions of the
-problem, an AC product of `k` operands counting `2 ^ k`, are at most
-`64 * (fuel + 1)` (`FrontierWork.admits`). And with `b` the distinct variables
-below a commutative or AC operator, which can make the unifier branch, and `f`
-the other distinct variables, which cannot, `5 ^ min 12 b * 2 ^ min 28 f` is
-at most `1024 * (fuel + 1)`: a variable that can branch is charged 5, as
-every variable was before, and any other variable 2. A problem with `b = 0` is
-syntactic and has at most one most general unifier. For `fuel < 238418` every pair the former charge
-`5 ^ min 12 (b + f)` admitted is admitted. -/
-private def checkPair {I : Type} (rs : List (Equation s)) (fuel : Nat) (ks : List I) (p q : State s I) :=
-  let r := opened ks p q
-  let problem := VariantJoin.problem p r ks []
-  let keep := [p.value (),r.value ()].flatMap Term.variables
-  let u := MixedUnification.verified (s := s)
-  let fields := problem.variables.eraseDups.length
-  let branches := (problem.flatMap fun e => branching e.lhs ++ branching e.rhs).eraseDups.length
-  (determined ks p q fuel).val ||
-    (5 ^ min 12 branches * 2 ^ min 28 (fields - branches) ≤ 1024 * (fuel+1) &&
-    FrontierWork.admits [] (problem.flatMap fun e => [e.lhs,e.rhs]) (fuel+1)) &&
-    (u.solve problem trivial keep).all fun μ =>
-      differentImpossible rs fuel (μ.apply (p.value ())) (μ.apply (r.value ()))
-
 private theorem pair_correct {I : Type} (bound : ReferenceReduction.Bound rs)
-    (vars : Normalized (ruleRoot rs) Substitution.identity) (fuel : Nat) (ks : List I) (allKeys : ∀ i, i ∈ ks)
-    (p q : State s I) (ok : checkPair rs fuel ks p q) : CompatibleValues (ruleRoot rs) p q := by
-  rcases Bool.or_eq_true_iff.mp ok with known | ok
-  · exact ((determined ks p q fuel).property known).agrees.compatible
+    (vars : Normalized (ruleRoot rs) Substitution.identity) (ks : List I) (allKeys : ∀ i, i ∈ ks)
+    (p q : State s I)
+    (ok : (MixedUnification.verified.solve (VariantJoin.problem p (opened ks p q) ks []) trivial
+      ([p.value (),(opened ks p q).value ()].flatMap Term.variables)).all fun μ =>
+        sameOrReducible rs (μ.apply (p.value ())) (μ.apply ((opened ks p q).value ()))) :
+    CompatibleValues (ruleRoot rs) p q := by
   let r := opened ks p q
   let u := MixedUnification.verified (s := s)
   let problem := VariantJoin.problem p r ks []
@@ -114,21 +101,55 @@ private theorem pair_correct {I : Type} (bound : ReferenceReduction.Bound rs)
     apply Reserves.of_scoped (u.domain _ trivial _ μ hm) (u.fresh _ trivial _ μ hm)
     exact fun w hw => by simpa [keep,List.mem_flatMap,Observed] using hw.1
   · intro μ hm normal
-    exact sameIfNormal bound fuel _ _ (List.all_eq_true.mp (Bool.and_eq_true_iff.mp ok).2 μ hm)
+    exact sameIfNormal bound _ _ (List.all_eq_true.mp ok μ hm)
       (normal.2 (.inl ())) (normal.2 (.inr ()))
+
+/-- Whether the values of two rows agree on every common instance of their
+inputs: the inputs determine both values (`determined`), or the values agree
+on every unifier of the inputs (one of them reducible, or equal). Before the
+unifier runs it charges the work of the problem twice: its positions, an AC
+product of `k` operands counting `2 ^ k` (`FrontierWork.cost`), and, with `b`
+the distinct variables below a commutative or AC operator, which can make the
+unifier branch, and `f` the other distinct variables, which cannot,
+`5 ^ min 12 b * 2 ^ min 28 f`. A problem with `b = 0` is syntactic and has at
+most one most general unifier. -/
+private def checkPair {I : Type} (bound : ReferenceReduction.Bound rs)
+    (vars : Normalized (ruleRoot rs) Substitution.identity) (ks : List I) (allKeys : ∀ i, i ∈ ks)
+    (p q : State s I) : Work {ok : Bool // ok → CompatibleValues (ruleRoot rs) p q} :=
+  if known : (determined ks p q).val then
+    pure ⟨true,fun _ => ((determined ks p q).property known).agrees.compatible⟩
+  else do
+    let r := opened ks p q
+    let problem := VariantJoin.problem p r ks []
+    let keep := [p.value (),r.value ()].flatMap Term.variables
+    let fields := problem.variables.eraseDups.length
+    let branches := (problem.flatMap fun e => branching e.lhs ++ branching e.rhs).eraseDups.length
+    Work.charge (5 ^ min 12 branches * 2 ^ min 28 (fields - branches))
+    Work.charge (FrontierWork.cost [] (problem.flatMap fun e => [e.lhs,e.rhs]))
+    let ⟨ok,same⟩ ← Work.allEq (MixedUnification.verified.solve problem trivial keep) fun μ =>
+      differentImpossible rs (μ.apply (p.value ())) (μ.apply (r.value ()))
+    pure ⟨ok,fun yes => pair_correct bound vars ks allKeys p q (same ▸ yes)⟩
 
 private def coordinate (keys : List Variable) (p : Point s n) (i : Fin n) : State s (Key keys) :=
   ⟨(p.row keys).input,fun _ => p.value i⟩
 
-def compatible (rs : List (Equation s)) (fuel : Nat) (keys : List Variable) (points : List (Point s n)) :=
-  n * points.length * points.length ≤ 256 * (fuel+1) &&
-    points.all fun p => points.all fun q => (List.finRange n).all fun i =>
-    checkPair rs fuel keys.attach (coordinate keys p i) (coordinate keys q i)
+/-- The values of every two rows of `points` agree at each coordinate on every
+common instance of their inputs (`checkPair`). It charges one unit for each
+pair of rows at each coordinate, and then the work of each pair. -/
+def compatible (bound : ReferenceReduction.Bound rs) (vars : Normalized (ruleRoot rs) Substitution.identity)
+    (keys : List Variable) (points : List (Point s n)) :
+    Work {ok : Bool // ok → ∀ p ∈ points, ∀ q ∈ points, ∀ i ∈ List.finRange n,
+      CompatibleValues (ruleRoot rs) (coordinate keys p i) (coordinate keys q i)} := do
+  Work.charge (n * points.length * points.length)
+  Work.allP points fun p => Work.allP points fun q => Work.allP (List.finRange n) fun i =>
+    checkPair bound vars keys.attach (List.mem_attach keys) (coordinate keys p i) (coordinate keys q i)
 
-theorem unique_of_checked (bound : ReferenceReduction.Bound rs) (vars : Normalized (ruleRoot rs) Substitution.identity)
-    (query : Fin n → Term s) (fuel : Nat) (points : List (Point s n))
+omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
+theorem unique_of_checked (query : Fin n → Term s) (points : List (Point s n))
     (family : CompleteVariants (ruleRoot rs) (List.ofFn query) (points.map (Point.answer · (keysOf query))))
-    (ok : compatible rs fuel (keysOf query) points) : UniqueValues (ruleRoot rs) (List.ofFn query) := by
+    (ok : ∀ p ∈ points, ∀ q ∈ points, ∀ i ∈ List.finRange n,
+      CompatibleValues (ruleRoot rs) (coordinate (keysOf query) p i) (coordinate (keysOf query) q i)) :
+    UniqueValues (ruleRoot rs) (List.ofFn query) := by
   let keys := keysOf query
   intro ρ nρ xs ys left right
   obtain ⟨a,rfl,normA⟩ := read_aligned query xs left
@@ -148,70 +169,7 @@ theorem unique_of_checked (bound : ReferenceReduction.Bound rs) (vars : Normaliz
   obtain ⟨q,hq,qb⟩ := getRow b normB
   apply alignedFn
   intro i
-  have good := List.all_eq_true.mp (List.all_eq_true.mp (List.all_eq_true.mp (Bool.and_eq_true_iff.mp ok).2 p hp) q hq) i (List.mem_finRange _)
-  exact pair_correct bound vars fuel _ (List.mem_attach keys) _ _ good _ _ _ (fun j => nρ j.val)
+  exact ok p hp q hq i (List.mem_finRange _) _ _ _ (fun j => nρ j.val)
     (normA i).2.1 (normB i).2.1 (pa i) (qb i)
-
-end TamarinAlgebra.CheckedVariants
-
-/-! ## Failures of `compatible` that no budget changes
-
-Diagnostics only: `compatibleRefuted` names a pair of rows whose values
-`determined` does not relate at any depth (`determined_of_refuted`) and whose
-inputs have a unifier giving distinct irreducible values; `compatible` then
-fails at every budget (`compatible_of_refuted`). -/
-namespace TamarinAlgebra.CheckedVariants
-open Rewriting MaudeOperations VariantJoin RootNarrowing ReferenceVariantFrontier
-variable {s : Signature} {n : Nat}
-variable [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom]
-
-private def pairRefuted {I : Type} (rs : List (Equation s)) (ks : List I) (p q : State s I) : Bool :=
-  let r := opened ks p q
-  let problem := VariantJoin.problem p r ks []
-  let keep := [p.value (),r.value ()].flatMap Term.variables
-  let u := MixedUnification.verified (s := s)
-  determinedRefuted ks p q &&
-    (u.solve problem trivial keep).any fun μ =>
-      let a := μ.apply (p.value ())
-      let b := μ.apply (r.value ())
-      !(ReferenceMatching.equal a b || !(ReferenceReduction.successors rs a).isEmpty ||
-        !(ReferenceReduction.successors rs b).isEmpty)
-
-private theorem checkPair_of_refuted {I : Type} {rs : List (Equation s)} {ks : List I} {p q : State s I}
-    (h : pairRefuted rs ks p q) (fuel : Nat) : checkPair rs fuel ks p q = false := by
-  unfold pairRefuted at h
-  unfold checkPair
-  dsimp only at h ⊢
-  obtain ⟨refuted, found⟩ := Bool.and_eq_true_iff.mp h
-  rw [determined_of_refuted refuted fuel, Bool.false_or]
-  obtain ⟨μ, mem, hμ⟩ := List.any_eq_true.mp found
-  apply Bool.and_eq_false_iff.mpr
-  right
-  apply List.all_eq_false.mpr
-  refine ⟨μ, mem, ?_⟩
-  unfold differentImpossible
-  simp only [Bool.not_eq_true'] at hμ
-  simp [hμ]
-
-/-- Two rows of `points` whose values differ, at some coordinate, on an
-instance of their inputs, which no budget changes. -/
-def compatibleRefuted (rs : List (Equation s)) (keys : List Variable) (points : List (Point s n)) : Bool :=
-  points.any fun p => points.any fun q => (List.finRange n).any fun i =>
-    pairRefuted rs keys.attach (coordinate keys p i) (coordinate keys q i)
-
-theorem compatible_of_refuted {rs : List (Equation s)} {keys : List Variable} {points : List (Point s n)}
-    (h : compatibleRefuted rs keys points) (fuel : Nat) : compatible rs fuel keys points = false := by
-  unfold compatibleRefuted at h
-  unfold compatible
-  obtain ⟨p, hp, h⟩ := List.any_eq_true.mp h
-  obtain ⟨q, hq, h⟩ := List.any_eq_true.mp h
-  obtain ⟨i, hi, h⟩ := List.any_eq_true.mp h
-  apply Bool.and_eq_false_iff.mpr
-  right
-  have bad := checkPair_of_refuted h fuel
-  apply List.all_eq_false.mpr
-  refine ⟨p, hp, ?_⟩
-  simp only [Bool.not_eq_true, List.all_eq_false]
-  exact ⟨q, hq, i, hi, bad⟩
 
 end TamarinAlgebra.CheckedVariants

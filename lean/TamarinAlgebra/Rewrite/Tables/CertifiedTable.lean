@@ -132,13 +132,23 @@ private def withoutDHProposed (rs : Problem (TableAmbient.sig d)) (fuel : Nat)
   conv => lhs; rw [PresentationComponents.accepts_table_weights (s := TableAmbient.sig d)]
   simp only [SubtermDecrease.propose_weight]
 
+/-- The work units of the counter the row check of each strategy receives at
+a budget: 2048 for each unit of the budget. On the user equations of the
+Tamarin corpus, the budgets 4, 16 and 384 of the Rust prover give several
+times the work that every table accepted at that budget before the counter
+was introduced needs. -/
+def counter (budget : Nat) : Nat := budget * 2048
+
+/-- Whether the certifier accepts the table at a budget: the DH presentation,
+when the rules contain the DH rules, or the presentation without DH passes,
+the row check of each running in its own counter of `counter fuel` units. -/
 def admits (rs : Problem d.sig) (fuel : Nat) : Bool :=
   let ambient := TableAmbient.liftRules rs
   if rs.any (fun r => match r.lhs with | .ac .. => true | _ => false) then
     let xs := XorTable.candidates rs
     let parts := components xs (UserAC.candidates rs)
-    (detect rs).any (fun (s,ks) => dh rs fuel s ks xs parts) || withoutDH ambient fuel parts
-  else withoutDH ambient fuel []
+    (detect rs).any (fun (s,ks) => dh rs (counter fuel) s ks xs parts) || withoutDH ambient (counter fuel) parts
+  else withoutDH ambient (counter fuel) []
 
 theorem admits_sound {rs : Problem d.sig} {fuel} (ok : admits rs fuel) :
     ReferenceReduction.Bound (TableAmbient.liftRules rs) ∧ CanonicalPresentation (ruleRoot (TableAmbient.liftRules rs)) ∧
@@ -166,7 +176,7 @@ theorem admits_subterm {rs : Problem d.sig} (cls : SubtermTable.Presentation rs)
     simp
   unfold admits
   simp only [plain]
-  exact SubtermTable.accepted cls fuel
+  exact SubtermTable.accepted cls (counter fuel)
 
 /-! The budget is spent only on rows that no component claims. A table that
 `admits` accepts at budget zero through components that claim each of its rows
@@ -182,12 +192,9 @@ private theorem accepts_budget {s : Signature} [DecidableEq s.FreeSym] [Decidabl
     (claims : claimsAll ps rs) (ok : PresentationComponents.accepts ps w a rs) (b : Nat) :
     PresentationComponents.accepts ps w b rs := by
   have owned := List.all_eq_true.mp claims
-  have every (check : Equation s → Bool) : ((PresentationComponents.table ps rs).all fun r =>
-      PresentationComponents.claimed ps (ConstructorVariants.head r.lhs) || check r) = true :=
-    List.all_eq_true.mpr fun r hr => by simp [owned r hr]
   unfold PresentationComponents.accepts at ok ⊢
   simp only [Bool.and_eq_true] at ok ⊢
-  exact ⟨ok.1,every _⟩
+  exact ⟨ok.1,Work.passes_of_always (PresentationComponents.rows_always owned) b⟩
 
 private def dhBudgetFree (rs : Problem d.sig) (s : Symbols d.sig)
     (ks : Fin 3 → Variable) (parts : List (PresentationComponents.Independent (TableAmbient.sig d))) :
@@ -226,13 +233,13 @@ theorem admits_of_budgetFree {rs : Problem d.sig} (ok : budgetFree rs) (fuel : N
     · obtain ⟨⟨s,ks⟩,found,hit⟩ := (Option.any_eq_true _ _).mp dhOK
       obtain ⟨zero,free⟩ := Bool.and_eq_true_iff.mp hit
       exact Bool.or_eq_true_iff.mpr (.inl ((Option.any_eq_true _ _).mpr
-        ⟨⟨s,ks⟩,found,dh_budget free zero fuel⟩))
+        ⟨⟨s,ks⟩,found,dh_budget free zero (counter fuel)⟩))
     · obtain ⟨zero,free⟩ := Bool.and_eq_true_iff.mp otherOK
-      exact Bool.or_eq_true_iff.mpr (.inr (accepts_budget free zero fuel))
+      exact Bool.or_eq_true_iff.mpr (.inr (accepts_budget free zero (counter fuel)))
   · rename_i plain
     simp only [plain]
     obtain ⟨zero,free⟩ := Bool.and_eq_true_iff.mp ok
-    exact accepts_budget free zero fuel
+    exact accepts_budget free zero (counter fuel)
 
 /-! ## The strategies of `admits`
 
@@ -294,15 +301,20 @@ def strategies (rs : Problem d.sig) : List (Strategy d) :=
 
 /-- What a strategy checks at a budget. -/
 def Strategy.passes (st : Strategy d) (fuel : Nat) : Bool :=
-  st.ready && PresentationComponents.accepts st.parts (fun _ => st.weight) fuel st.rows
+  st.ready && PresentationComponents.accepts st.parts (fun _ => st.weight) (counter fuel) st.rows
+
+theorem Strategy.passes_mono {st : Strategy d} {fuel fuel' : Nat} (ok : st.passes fuel) (le : fuel ≤ fuel') :
+    st.passes fuel' := by
+  simp only [Strategy.passes, Bool.and_eq_true] at ok ⊢
+  exact ⟨ok.1,PresentationComponents.accepts_mono ok.2 (Nat.mul_le_mul_right _ le)⟩
 
 theorem admits_strategies (rs : Problem d.sig) (fuel : Nat) :
     admits rs fuel = (strategies rs).any (·.passes fuel) := by
   have plain (rs : Problem (TableAmbient.sig d)) parts :
-      withoutDH rs fuel parts = (plainStrategy rs parts).passes fuel := by
+      withoutDH rs (counter fuel) parts = (plainStrategy rs parts).passes fuel := by
     rw [withoutDH_eq_proposed]
     rfl
-  have viaDH s ks xs parts : dh rs fuel s ks xs parts = (dhStrategy rs s ks xs parts).passes fuel := by
+  have viaDH s ks xs parts : dh rs (counter fuel) s ks xs parts = (dhStrategy rs s ks xs parts).passes fuel := by
     rw [dh_eq_proposed]
     rfl
   unfold admits strategies
@@ -316,5 +328,13 @@ theorem admits_strategies (rs : Problem d.sig) (fuel : Nat) :
       simp only [Option.any_some, Option.toList_some, List.map_cons, List.map_nil, List.cons_append,
         List.nil_append, List.any_cons, List.any_nil, Bool.or_false, plain, viaDH]
   · simp only [List.any_cons, List.any_nil, Bool.or_false, plain]
+
+/-- Acceptance is monotone in the budget: a table accepted at a budget is
+accepted at every larger one. -/
+theorem admits_mono {rs : Problem d.sig} {fuel fuel' : Nat} (ok : admits rs fuel) (le : fuel ≤ fuel') :
+    admits rs fuel' := by
+  rw [admits_strategies] at ok ⊢
+  obtain ⟨st,mem,passes⟩ := List.any_eq_true.mp ok
+  exact List.any_eq_true.mpr ⟨st,mem,Strategy.passes_mono passes le⟩
 
 end TamarinAlgebra.CertifiedTable

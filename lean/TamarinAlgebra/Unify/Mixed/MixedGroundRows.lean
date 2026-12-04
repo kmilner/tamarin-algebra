@@ -3,6 +3,7 @@ import TamarinAlgebra.Rewrite.Tables.CheckedReduction
 import TamarinAlgebra.Variants.Narrowing.TableNarrowing
 import TamarinAlgebra.Unify.Mixed.MixedUnification
 import TamarinAlgebra.Variants.Narrowing.FrontierWork
+import TamarinAlgebra.Core.Work
 
 /-! Ground outputs of competing constructor-pattern rules can require
 further rewriting. Check the finitely many fixed output terms against the
@@ -40,12 +41,15 @@ private theorem ground_of_empty {t : Term s} (h : t.variables.isEmpty) : t.Groun
 variable [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom]
 
 /-- A closed constructor expression is already irreducible in the whole
-table. Other fixed outputs can use the bounded all-path reduction check. -/
-private def agrees (rs : Problem s) (v : Term s) (fuel : Nat) (t : Term s) : Bool :=
-  if constructorPattern rs t then t == v || ReferenceMatching.equal t v else CheckedReduction.agrees rs v fuel t
+table. Other fixed outputs can use the bounded all-path reduction check, to
+the depth `depth` gives each term. -/
+private def agrees (rs : Problem s) (v : Term s) (depth : Term s → Nat) (t : Term s) : Bool :=
+  if constructorPattern rs t then t == v || ReferenceMatching.equal t v
+  else CheckedReduction.agrees rs v (depth t) t
 
 private theorem agrees_sound (scope : ReferenceReduction.Bound rs) (apps : ∀ q ∈ rs, Application q.lhs)
-    {t v fuel u} (ok : agrees rs v fuel t) (path : Reduces (ruleRoot rs) t u) (nf : Normal (ruleRoot rs) u) : EquivB u v := by
+    {t v depth u} (ok : agrees rs v depth t) (path : Reduces (ruleRoot rs) t u) (nf : Normal (ruleRoot rs) u) :
+    EquivB u v := by
   unfold agrees at ok
   split at ok
   · rename_i pat
@@ -55,34 +59,35 @@ private theorem agrees_sound (scope : ReferenceReduction.Bound rs) (apps : ∀ q
     have eq : EquivB t v := (Bool.or_eq_true_iff.mp ok).elim
       (fun h => eq_of_beq h ▸ .refl _) ((ReferenceMatching.equal_iff ..).mp)
     exact (normal_reduces_equiv path normal).symm.trans eq
-  · exact CheckedReduction.agrees_sound scope v fuel t u ok path nf
+  · exact CheckedReduction.agrees_sound scope v _ t u ok path nf
 
 /-- Each same-head competitor can certify its fixed output without unification.
-Only the remaining pairs enter narrowing, subject to the admission work bound.
-All ground endpoint checks use the complete active table. -/
-private def pairResults (rs : Problem s) (r q : Equation s) (v : Term s) (fuel : Nat) : Bool :=
+The remaining pairs enter narrowing. All ground endpoint checks use the
+complete active table. -/
+private def pairResults (rs : Problem s) (r q : Equation s) (v : Term s) (depth : Term s → Nat) : Bool :=
   !headEq (head q.lhs) (head r.lhs) ||
-  (q.rhs.variables.isEmpty && agrees rs v fuel q.rhs) ||
-  (FrontierWork.admitsRootPair r.lhs q.lhs &&
-    if scope : CheckedReduction.rangeBound [q] then
-      (TableNarrowing.roots MixedUnification.verified ((CheckedReduction.rangeBound_iff [q]).mp scope) [] r.lhs).all
-        fun b => b.value.variables.isEmpty && agrees rs v fuel b.value
-    else false)
+  (q.rhs.variables.isEmpty && agrees rs v depth q.rhs) ||
+  (if scope : CheckedReduction.rangeBound [q] then
+    (TableNarrowing.roots MixedUnification.verified ((CheckedReduction.rangeBound_iff [q]).mp scope) [] r.lhs).all
+      fun b => b.value.variables.isEmpty && agrees rs v depth b.value
+  else false)
 
 /-- Only competing instances of these very constructor patterns need agree.
 The complete ordinary unifier supplies the overlaps modulo C/AC. A competing
-rule may return a variable that the overlap specializes to a ground value. -/
-def groundRow (rs : Problem s) (fuel : Nat) (r : Equation s) : Bool :=
+rule may return a variable that the overlap specializes to a ground value.
+Each reduction has the depth `depth` gives its term. -/
+def groundRow (rs : Problem s) (depth : Term s → Nat) (r : Equation s) : Bool :=
   pattern rs r.lhs && r.rhs.variables.isEmpty &&
-    (if constructorPattern rs r.rhs then some r.rhs else CheckedReduction.choose rs fuel r.rhs).any fun v =>
-      rs.all fun q => pairResults rs r q v fuel
+    (if constructorPattern rs r.rhs then some r.rhs else CheckedReduction.choose rs (depth r.rhs) r.rhs).any fun v =>
+      rs.all fun q => pairResults rs r q v depth
 
-theorem groundRow_sound (scope : ReferenceReduction.Bound rs) {fuel}
-    (accepted : groundRow rs fuel r) : GroundRow rs r := by
+theorem groundRow_sound (scope : ReferenceReduction.Bound rs) {depth}
+    (accepted : groundRow rs depth r) : GroundRow rs r := by
   simp only [groundRow,Bool.and_eq_true] at accepted
   obtain ⟨⟨pat,clean⟩,all⟩ := accepted
   refine ⟨(pattern_iff ..).mp pat,ground_of_empty clean,fun mem apps => ?_⟩
-  generalize h : (if constructorPattern rs r.rhs then some r.rhs else CheckedReduction.choose rs fuel r.rhs) = choice at all
+  generalize h : (if constructorPattern rs r.rhs then some r.rhs
+    else CheckedReduction.choose rs (depth r.rhs) r.rhs) = choice at all
   cases choice with
   | none => contradiction
   | some v =>
@@ -92,7 +97,7 @@ theorem groundRow_sound (scope : ReferenceReduction.Bound rs) {fuel}
     have pair := List.all_eq_true.mp all q hq
     simp only [pairResults,(headEq_iff (head q.lhs) (head r.lhs)).mpr same,
       Bool.not_true,Bool.false_or,Bool.or_eq_true,Bool.and_eq_true] at pair
-    rcases pair with ⟨clean,result⟩ | ⟨_,overlaps⟩
+    rcases pair with ⟨clean,result⟩ | overlaps
     · rw [(ground_of_empty clean).apply_eq τ] at post
       exact agrees_sound scope apps result ((Reduces.basis post).trans path) nf
     · have localScope : ReferenceReduction.Bound [q] := by
@@ -108,9 +113,9 @@ theorem groundRow_sound (scope : ReferenceReduction.Bound rs) {fuel}
 /-- A rule over constructor patterns whose result is a closed constructor
 expression passes when every rule with its head returns that expression. No
 unification and no reduction is needed for it. -/
-theorem groundRow_of_constant {fuel} (pat : Pattern rs r.lhs) (closed : r.rhs.variables.isEmpty = true)
+theorem groundRow_of_constant {depth} (pat : Pattern rs r.lhs) (closed : r.rhs.variables.isEmpty = true)
     (inert : Inert rs r.rhs) (same : ∀ q ∈ rs, head q.lhs = head r.lhs → q.rhs = r.rhs) :
-    groundRow rs fuel r = true := by
+    groundRow rs depth r = true := by
   have ctor := (constructorPattern_iff rs r.rhs).mpr inert
   unfold groundRow
   simp only [(pattern_iff rs r.lhs).mpr pat,closed,ctor,Bool.and_self,↓reduceIte,Option.any_some,
@@ -119,7 +124,7 @@ theorem groundRow_of_constant {fuel} (pat : Pattern rs r.lhs) (closed : r.rhs.va
   unfold pairResults
   by_cases at_head : head q.lhs = head r.lhs
   · have value := same q hq at_head
-    have agreed : agrees rs r.rhs fuel q.rhs = true := by
+    have agreed : agrees rs r.rhs depth q.rhs = true := by
       unfold agrees
       rw [value]
       simp [ctor]
@@ -127,109 +132,71 @@ theorem groundRow_of_constant {fuel} (pat : Pattern rs r.lhs) (closed : r.rhs.va
     simp [value,closed,agreed]
   · simp [(headEq_false _ _).mpr at_head]
 
-end TamarinAlgebra.ConstructorRows
 
-/-! ## Failures of `groundRow` that no depth changes
+/-- A rule over constructor patterns whose result is a closed constructor
+expression that every rule with its head returns. `groundRow` passes it at
+every depth with no reduction and no unification (`groundRow_of_constantRow`). -/
+def constantRow (rs : Problem s) (r : Equation s) : Bool :=
+  pattern rs r.lhs && r.rhs.variables.isEmpty && constructorPattern rs r.rhs &&
+    rs.all fun q => !headEq (head q.lhs) (head r.lhs) || q.rhs == r.rhs
 
-Diagnostics only (see `CheckedReduction.agreesRefuted`): `groundRowRefuted`
-names a failure of `groundRow` that does not come from the depth of its
-reductions, and `groundRow_of_refuted` says `groundRow` then fails at every
-depth. -/
-namespace TamarinAlgebra.ConstructorRows
-open Rewriting ConstructorVariants
-variable {s : Signature} [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom]
+theorem groundRow_of_constantRow {depth} (ok : constantRow rs r) : groundRow rs depth r = true := by
+  simp only [constantRow, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+    beq_iff_eq] at ok
+  obtain ⟨⟨⟨pat, closed⟩, inert⟩, same⟩ := ok
+  exact groundRow_of_constant ((pattern_iff ..).mp pat) closed ((constructorPattern_iff ..).mp inert)
+    fun q hq at_head => (same q hq).resolve_left (by simp [(headEq_iff ..).mpr at_head])
 
-private def agreesRefuted (rs : Problem s) (v : Term s) (fuel : Nat) (t : Term s) : Bool :=
-  if constructorPattern rs t then !(t == v || ReferenceMatching.equal t v)
-  else CheckedReduction.agreesRefuted rs v fuel t
+/-! ### In the work counter
 
-private theorem agrees_of_refuted {rs : Problem s} {v : Term s} {fuel : Nat} {t : Term s}
-    (h : agreesRefuted rs v fuel t) (fuel' : Nat) : agrees rs v fuel' t = false := by
-  unfold agreesRefuted at h
-  unfold agrees
-  split
-  · rename_i pat
-    simpa [pat] using h
-  · rename_i pat
-    simp only [pat, Bool.false_eq_true, ↓reduceIte] at h
-    exact CheckedReduction.agrees_of_refuted h fuel'
+`groundRowWork` computes `groundRow` and charges the work counter for each
+term a reduction visits (`CheckedReduction.agreesWork`) and for each
+unification of two left sides (`FrontierWork.rootPairCost`). -/
 
-private def pairRefuted (rs : Problem s) (r q : Equation s) (v : Term s) (fuel : Nat) : Bool :=
-  headEq (head q.lhs) (head r.lhs) &&
-  (!q.rhs.variables.isEmpty || agreesRefuted rs v fuel q.rhs) &&
-  (!FrontierWork.admitsRootPair r.lhs q.lhs ||
-    if scope : CheckedReduction.rangeBound [q] then
-      (TableNarrowing.roots MixedUnification.verified ((CheckedReduction.rangeBound_iff [q]).mp scope) [] r.lhs).any
-        fun b => !b.value.variables.isEmpty || agreesRefuted rs v fuel b.value
-    else true)
+private def agreesWork (rs : Problem s) (v : Term s) (depth : Term s → Nat) (t : Term s) :
+    Work {b : Bool // b = agrees rs v depth t} :=
+  if pat : constructorPattern rs t then pure ⟨t == v || ReferenceMatching.equal t v, by simp [agrees, pat]⟩
+  else do
+    let ⟨b, e⟩ ← CheckedReduction.agreesWork rs v (depth t) t
+    pure ⟨b, by simp [agrees, pat, e]⟩
 
-private theorem pair_of_refuted {rs : Problem s} {r q : Equation s} {v : Term s} {fuel : Nat}
-    (h : pairRefuted rs r q v fuel) (fuel' : Nat) : pairResults rs r q v fuel' = false := by
-  unfold pairRefuted at h
-  unfold pairResults
-  simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at h
-  obtain ⟨⟨same, closed⟩, overlaps⟩ := h
-  simp only [same, Bool.not_true, Bool.false_or, Bool.or_eq_false_iff, Bool.and_eq_false_iff]
-  refine ⟨?_, ?_⟩
-  · rcases closed with open_ | refuted
-    · exact .inl open_
-    · exact .inr (agrees_of_refuted refuted fuel')
-  · rcases overlaps with skipped | found
-    · exact .inl skipped
-    · right
-      split
-      · rename_i scope
-        simp only [scope, ↓reduceDIte, List.any_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at found
-        obtain ⟨b, mem, hb⟩ := found
-        apply List.all_eq_false.mpr
-        refine ⟨b, mem, ?_⟩
-        rcases hb with open_ | refuted
-        · simp [open_]
-        · simp [agrees_of_refuted refuted fuel']
-      · rfl
+private def pairResultsWork (rs : Problem s) (r q : Equation s) (v : Term s) (depth : Term s → Nat) :
+    Work {b : Bool // b = pairResults rs r q v depth} :=
+  if other : !headEq (head q.lhs) (head r.lhs) then pure ⟨true, by simp [pairResults, other]⟩
+  else do
+    let ⟨fixed, e⟩ ← (if closed : q.rhs.variables.isEmpty then do
+        let ⟨x, e⟩ ← agreesWork rs v depth q.rhs
+        pure ⟨x, by simp [closed, e]⟩
+      else pure ⟨false, by simp [closed]⟩ :
+        Work {b : Bool // b = (q.rhs.variables.isEmpty && agrees rs v depth q.rhs)})
+    if yes : fixed then pure ⟨true, by simp [pairResults, ← e, yes]⟩
+    else do
+      Work.charge (FrontierWork.rootPairCost r.lhs q.lhs)
+      if scope : CheckedReduction.rangeBound [q] then
+        let ⟨b, e'⟩ ← Work.allEq (g := fun b => b.value.variables.isEmpty && agrees rs v depth b.value)
+          (TableNarrowing.roots MixedUnification.verified ((CheckedReduction.rangeBound_iff [q]).mp scope) [] r.lhs)
+          fun b => if closed : b.value.variables.isEmpty then do
+              let ⟨x, e⟩ ← agreesWork rs v depth b.value
+              pure ⟨x, by simp [closed, e]⟩
+            else pure ⟨false, by simp [closed]⟩
+        pure ⟨b, by simp only [Bool.not_eq_true'] at other; simp [pairResults, ← e, yes, other, scope, e']⟩
+      else pure ⟨false, by simp only [Bool.not_eq_true'] at other; simp [pairResults, ← e, yes, other, scope]⟩
 
-/-- `groundRow` fails at every depth: the left side is not a constructor
-pattern, the result has a variable, or a competing rule reaches another value. -/
-def groundRowRefuted (rs : Problem s) (fuel : Nat) (r : Equation s) : Bool :=
-  !pattern rs r.lhs || !r.rhs.variables.isEmpty ||
-    match (if constructorPattern rs r.rhs then some r.rhs else CheckedReduction.choose rs fuel r.rhs) with
-    | none => false
-    | some v => rs.any fun q => pairRefuted rs r q v fuel
-
-theorem groundRow_of_refuted {rs : Problem s} {fuel : Nat} {r : Equation s} (h : groundRowRefuted rs fuel r)
-    (fuel' : Nat) : groundRow rs fuel' r = false := by
-  unfold groundRowRefuted at h
-  unfold groundRow
-  simp only [Bool.or_eq_true, Bool.not_eq_true'] at h
-  rcases h with (bad | bad) | found
-  · simp [bad]
-  · simp [bad]
-  · apply Bool.eq_false_iff.mpr
-    intro ok
-    simp only [Bool.and_eq_true] at ok
-    obtain ⟨_, chosen⟩ := ok
-    split at found
-    · cases found
-    · rename_i v hv
-      obtain ⟨q, mem, hq⟩ := List.any_eq_true.mp found
-      have same : (if constructorPattern rs r.rhs then some r.rhs
-          else CheckedReduction.choose rs fuel' r.rhs) = some v ∨
-          (if constructorPattern rs r.rhs then some r.rhs
-          else CheckedReduction.choose rs fuel' r.rhs) = none := by
-        split
-        · rename_i ctor
-          simp only [ctor, ↓reduceIte] at hv
-          exact .inl hv
-        · rename_i ctor
-          simp only [ctor, Bool.false_eq_true, ↓reduceIte] at hv
-          exact CheckedReduction.choose_det hv fuel'
-      rcases same with same | same
-      · rw [same] at chosen
-        simp only [Option.any_some] at chosen
-        have := List.all_eq_true.mp chosen q mem
-        rw [pair_of_refuted hq fuel'] at this
-        cases this
-      · rw [same] at chosen
-        cases chosen
+/-- `groundRow`, in the work counter. -/
+def groundRowWork (rs : Problem s) (depth : Term s → Nat) (r : Equation s) :
+    Work {b : Bool // b = groundRow rs depth r} :=
+  if shape : pattern rs r.lhs && r.rhs.variables.isEmpty then do
+    let ⟨c, e⟩ ← (if inert : constructorPattern rs r.rhs then pure ⟨some r.rhs, by simp [inert]⟩
+      else do
+        let ⟨o, e⟩ ← CheckedReduction.chooseWork rs (depth r.rhs) r.rhs
+        pure ⟨o, by simp [inert, e]⟩ :
+        Work {o : Option (Term s) // o = if constructorPattern rs r.rhs then some r.rhs
+          else CheckedReduction.choose rs (depth r.rhs) r.rhs})
+    match c, e with
+    | none, e => pure ⟨false, by simp [groundRow, shape, ← e]⟩
+    | some v, e =>
+      let ⟨b, e'⟩ ← Work.allEq rs fun q => pairResultsWork rs r q v depth
+      pure ⟨b, by simp [groundRow, shape, ← e, e']⟩
+  else pure ⟨false, by simp only [Bool.not_eq_true] at shape; simp [groundRow, shape]⟩
 
 end TamarinAlgebra.ConstructorRows

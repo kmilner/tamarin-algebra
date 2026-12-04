@@ -21,8 +21,10 @@ private def eqB := ReferenceMatching.equal (s := S)
 #guard !(TableDecrease.decreasing ([⟨f (f (f v)),plus v v⟩] : List (Equation S)))
 #guard !(TableDecrease.sorted ([⟨f a,n⟩] : List (Equation S)))
 
-private def answers (rs : List (Equation S)) (ts : List (Term S)) (depth := 2) :=
-  (solve rs ts depth 6).map Subtype.val
+private def answers (rs : List (Equation S)) (ts : List (Term S)) (work := 4096) :=
+  match (solve rs (fun _ => 1) ts).eval work with
+  | some found => found.map Subtype.val
+  | none => none
 
 -- The value of the second coordinate and the image of its input must
 -- agree in both the identity branch and the branch exposed by x = a.
@@ -60,11 +62,11 @@ private def row (input value : Term S) : RootNarrowing.State S Unit :=
   ⟨fun _ => input, fun _ => value⟩
 -- Recover an unknown below a free input and reuse it under an AC output.
 #guard (determined [()] (row (pick a v) (plus v c))
-  (row (pick a (.var y)) (plus (.var y) c)) 4).val
+  (row (pick a (.var y)) (plus (.var y) c))).val
 -- Knowing an unordered pair does not determine its left factor.
-#guard !(determined [()] (row (plus a b) a) (row (plus b a) b) 4).val
+#guard !(determined [()] (row (plus a b) a) (row (plus b a) b)).val
 -- Identically named invisible output variables have independent scopes.
-#guard !(determined [()] (row a v) (row a v) 4).val
+#guard !(determined [()] (row a v) (row a v)).val
 private def overlap : List (Equation S) :=
   [⟨pick a (.var y),b⟩, ⟨pick v b,c⟩]
 #guard (answers overlap [pick v (.var y),v,.var y]).isNone

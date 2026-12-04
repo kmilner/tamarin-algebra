@@ -111,11 +111,13 @@ private def constructorDecls : Array UInt64 := #[
 private def constructorNodes : Array (Array UInt64) := #[
   #[0,0,2], #[0,1,2], #[2,1,0], #[2,0,2], #[2,2,0], #[3,3,0,1], #[2,4,0,1],
   #[3,5,0,1], #[4,6,0,1], #[3,3,0,0], #[2,2,1], #[2,4,1,0], #[2,1,7], #[2,1,6]]
-private def admitsResult (roots : Array UInt64) := CertifiedTableWire.run constructorDecls constructorNodes roots 0
+-- A constructor result is checked against every overlap of the left sides,
+-- whose unification spends work: these tables need a budget above zero.
+private def admitsResult (roots : Array UInt64) := CertifiedTableWire.run constructorDecls constructorNodes roots 1
 
 -- Every conforming replacement must handle decode(box(x)) -> ok(x).
 example {check} (contract : CertifiedTableWire.Correct check) :
-    check constructorDecls constructorNodes #[3,4] 0 = true :=
+    check constructorDecls constructorNodes #[3,4] 1 = true :=
   contract.admits (by decide +kernel)
 
 -- select(x,y) admits exactly the displayed results invariant under x/y exchange.

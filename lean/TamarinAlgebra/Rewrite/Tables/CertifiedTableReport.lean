@@ -4,20 +4,20 @@ import TamarinAlgebra.Rewrite.Tables.RefutedTable
 /-! Why `CertifiedTable.admits` refuses a table: a second traversal of the
 checks of each strategy of the certifier (`CertifiedTable.strategies`), which
 names the first check that fails and the row it fails on. It is advice, tied
-to the certifier by two theorems: it reports acceptance exactly when the
-certifier accepts (`explain_accepted`), and a refusal it calls independent of
-the budget is one at every budget (`explain_rejected`).
+to the certifier by three theorems: it reports acceptance exactly when the
+certifier accepts (`explain_accepted`), a refusal it calls independent of the
+budget is one at every budget (`explain_rejected`), and a refusal it calls out
+of budget is one where the work counter of a row check ran out
+(`explain_outOfBudget`).
 
-The checks of `PresentationComponents.accepts` other than the row check
-(`checkOther`) read no budget, and so a failure of one of them is a failure at
-every budget. The row check is a structural test or a bounded search for the
-variants of the left side. A failed row check is independent of the budget
-when the check fails in a way no budget changes (`rowRefuted`, which reruns the
-bounded parts and records whether a limit stopped them; `otherRow_of_refuted`),
-and is reported as budgeted only when, on every row that fails it, a limit of
-the budget stopped the check (`acceptsFailure_budgeted`). A failed row check is
-reported as a failure of confluence when the refuter of `RefutedTable` finds
-two normal forms of a left side, which no budget can certify. -/
+The checks of `PresentationComponents.accepts` other than the row check read
+no budget, and so a failure of one of them is a failure at every budget. The
+row check runs in a work counter (`Work`): it ends with a verdict, or it runs
+out. A verdict does not depend on the counter (`Work.run_mono`), so a row
+check that ended with `false` fails at every budget, and one that ran out is
+reported as out of budget. A failed row check is reported as a failure of
+confluence when the refuter of `RefutedTable` finds two normal forms of a left
+side, which no budget can certify. -/
 namespace TamarinAlgebra.CertifiedTableReport
 open Rewriting ConstructorVariants
 
@@ -53,17 +53,12 @@ inductive Check where
   /-- For a rule outside the recognised components, the certifier did not show
   that each instance of its left side by normal forms has one normal form and
   finitely many variants: no structural test applies (projection, ground
-  result, constructor overlap) and the bounded search for the variants of the
-  left side did not close. The ground-result test and the search spend the
-  budget. The failure is budgeted when one of their limits stopped them (the
-  depth of a reduction or of the search, its credits, the work allowance of a
-  layer or of a unification), and independent of the budget otherwise: for
-  instance, two rows of the closed set of variants give different irreducible
-  values on a common instance of their inputs. Some limits of the check do not
-  depend on the budget (the work allowance of each reduction, the depth a
-  size-decreasing table gives it, the size of the overlaps the ground-result
-  test unifies); a failure at one of them is a failure at every budget, and is
-  reported as one. -/
+  result, constructor overlap) and the search for the variants of the left
+  side did not close. The ground-result test, the overlap test and the search
+  spend the work counter of the budget. A row check that ran out of work is
+  reported out of budget; one that ended fails at every budget: for instance,
+  two rows of the closed set of variants give different irreducible values on
+  a common instance of their inputs. -/
   | rowCheck
   /-- The left side of a rule has two irreducible reducts that differ modulo
   the C and AC laws (found by the search of `tamarin_theory_refute` within the
@@ -74,17 +69,17 @@ inductive Check where
   deriving DecidableEq, Repr, Inhabited
 
 /-- A failed check: which, the row of the table it failed on when it is about
-one row, and whether it spends the budget. -/
+one row, and whether the work counter ran out. -/
 structure Failure (s : Signature) where
   check : Check
   row : Option (Equation s)
-  budgeted : Bool
+  exhausted : Bool
 
 /-- What `explain` reports on a table. -/
 inductive Outcome (s : Signature) where
   | accepted
-  /-- A check that spends the budget failed because a limit of the budget
-  stopped it; a larger budget may pass it, or may not. -/
+  /-- The work counter of a row check ran out; a larger budget may pass it,
+  or may not. -/
   | outOfBudget (f : Failure s)
   /-- No budget passes the table. -/
   | rejected (f : Failure s)
@@ -128,12 +123,6 @@ def present (b : Problem s) (r : Equation s) : Bool :=
 def ownRow (p : PresentationComponents.Part s) (r : Equation s) : Bool :=
   !p.owns (head r.lhs) || p.rows.any fun q => r.lhs == q.lhs && r.rhs == q.rhs
 
-/-- The row check, which spends the budget. -/
-def otherRow (ps : List (PresentationComponents.Part s)) (whole : Problem s) (fuel : Nat) (r : Equation s) :
-    Bool :=
-  PresentationComponents.claimed ps (head r.lhs) ||
-    (ConstructorRows.checkedRow whole fuel r || (DefinedPatterns.frontier whole fuel r).isSome)
-
 /-- The weight decreases along the rule. -/
 def lighter (w : Head s → Nat) (r : Equation s) : Bool :=
   decide (SymbolWeight.rank w r.rhs < SymbolWeight.rank w r.lhs)
@@ -148,13 +137,13 @@ def fixedChecks (ps : List (PresentationComponents.Part s)) (w : Head s → Nat)
 theorem accepts_split (ps : List (PresentationComponents.Part s)) (w : Head s → Nat) (fuel : Nat)
     (rs : Problem s) :
     PresentationComponents.accepts ps (fun _ => w) fuel rs =
-      (fixedChecks ps w rs && (PresentationComponents.table ps rs).all
-        (otherRow ps (PresentationComponents.table ps rs) fuel)) := by
+      (fixedChecks ps w rs &&
+        (PresentationComponents.rows ps (PresentationComponents.table ps rs) w).passes fuel) := by
   have unfolded : PresentationComponents.accepts ps (fun _ => w) fuel rs =
       let whole := PresentationComponents.table ps rs
       (whole.all (shapeOK ps) && (ps.isEmpty || (rs.all (present whole) && whole.all (present rs))) &&
         ps.all (fun p => whole.all (ownRow p)) && TableDecrease.sorted whole &&
-        SymbolWeight.decreasing w whole && whole.all (otherRow ps whole fuel)) := rfl
+        SymbolWeight.decreasing w whole && (PresentationComponents.rows ps whole w).passes fuel) := rfl
   rw [unfolded]
   dsimp only [fixedChecks]
   apply Bool.eq_iff_iff.mpr
@@ -196,38 +185,28 @@ theorem fixedFailure_none {ps : List (PresentationComponents.Part s)} {w : Head 
     refine ⟨shape, dup, sorted, ?_, List.all_eq_true.mp own, light⟩
     simp [agree]
 
-/-- The row check fails at every budget (`otherRow_of_refuted`): no component
-claims the row, no structural test applies, the ground-result test fails in a
-way no depth changes (`ConstructorRows.groundRowRefuted`), and so does the
-search for the variants of the left side (`CheckedVariants.solveRefuted`). -/
-def rowRefuted (ps : List (PresentationComponents.Part s)) (whole : Problem s) (fuel : Nat) (r : Equation s) :
-    Bool :=
-  !PresentationComponents.claimed ps (head r.lhs) &&
-    (!ConstructorRows.projectionRow whole r && ConstructorRows.groundRowRefuted whole fuel r &&
-      !ConstructorRows.overlapRow whole r) &&
-    CheckedVariants.solveRefuted whole [r.lhs] fuel
+/-- The row on which the row check stopped with the counter `n`: the first row
+no component claims whose check ended with `false` or ran out of work. Advice:
+nothing is proved of it. -/
+def stoppedRow (ps : List (PresentationComponents.Part s)) (whole : Problem s) (w : Head s → Nat) :
+    List (Equation s) → Nat → Option (Equation s)
+  | [], _ => none
+  | r :: rest, n =>
+    if PresentationComponents.claimed ps (head r.lhs) then stoppedRow ps whole w rest n
+    else match (PresentationComponents.checkOther whole w r).run n with
+      | some (⟨true, _⟩, k) => stoppedRow ps whole w rest k
+      | _ => some r
 
-theorem otherRow_of_refuted {ps : List (PresentationComponents.Part s)} {whole : Problem s} {fuel : Nat}
-    {r : Equation s} (h : rowRefuted ps whole fuel r) (fuel' : Nat) : otherRow ps whole fuel' r = false := by
-  unfold rowRefuted at h
-  simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
-  obtain ⟨⟨unclaimed, ⟨⟨projection, ground⟩, overlap⟩⟩, search⟩ := h
-  unfold otherRow ConstructorRows.checkedRow DefinedPatterns.frontier
-  rw [unclaimed, projection, overlap, ConstructorRows.groundRow_of_refuted ground fuel',
-    CheckedVariants.solve_of_refuted search fuel' fuel']
-  rfl
-
-/-- The first check of `PresentationComponents.accepts` that fails. A failed
-row check is reported independent of the budget on the first row whose check
-fails at every budget (`rowRefuted`), if there is one, and otherwise as
-budgeted on the first row whose check fails. -/
+/-- The first check of `PresentationComponents.accepts` that fails with the
+counter `fuel`: a check of `fixedChecks`, or the row check, which either ended
+with `false` or ran out of work (`exhausted`). -/
 def acceptsFailure (ps : List (PresentationComponents.Part s)) (w : Head s → Nat) (fuel : Nat)
     (rs : Problem s) : Option (Failure s) :=
   let whole := PresentationComponents.table ps rs
   first (fixedFailure ps w rs) fun _ =>
-    match whole.find? (fun r => !otherRow ps whole fuel r && rowRefuted ps whole fuel r) with
-    | some r => some ⟨.rowCheck, some r, false⟩
-    | none => (firstFailing (otherRow ps whole fuel) whole).map fun r => ⟨.rowCheck, some r, true⟩
+    match (PresentationComponents.rows ps whole w).run fuel with
+    | none => some ⟨.rowCheck, stoppedRow ps whole w whole fuel, true⟩
+    | some (v, _) => if v.val then none else some ⟨.rowCheck, stoppedRow ps whole w whole fuel, false⟩
 
 theorem acceptsFailure_none {ps : List (PresentationComponents.Part s)} {w : Head s → Nat} {fuel : Nat}
     {rs : Problem s} :
@@ -236,21 +215,17 @@ theorem acceptsFailure_none {ps : List (PresentationComponents.Part s)} {w : Hea
   simp only [acceptsFailure, first_none, fixedFailure_none, Bool.and_eq_true]
   apply and_congr_right
   intro _
+  simp only [Work.passes, Work.eval]
   split
-  · rename_i r found
-    have hit := List.find?_some found
-    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hit
-    have failing := hit.1
-    simp only [reduceCtorEq, false_iff, List.all_eq_true]
-    intro all
-    have := all r (List.mem_of_find?_eq_some found)
-    rw [failing] at this
-    cases this
-  · simp only [Option.map_eq_none_iff, firstFailing_none]
+  · rename_i none_
+    simp [none_]
+  · rename_i v k some_
+    simp only [some_, Option.map_some]
+    cases v.val <;> simp
 
-/-- A failure that spends no budget is a failure at every budget. -/
+/-- A failure that is not an exhausted counter is a failure at every budget. -/
 theorem acceptsFailure_fixed {ps : List (PresentationComponents.Part s)} {w : Head s → Nat} {fuel : Nat}
-    {rs : Problem s} {f : Failure s} (h : acceptsFailure ps w fuel rs = some f) (fixed : f.budgeted = false)
+    {rs : Problem s} {f : Failure s} (h : acceptsFailure ps w fuel rs = some f) (fixed : f.exhausted = false)
     (fuel' : Nat) : PresentationComponents.accepts ps (fun _ => w) fuel' rs = false := by
   cases hf : fixedFailure ps w rs with
   | some _ =>
@@ -260,24 +235,28 @@ theorem acceptsFailure_fixed {ps : List (PresentationComponents.Part s)} {w : He
   | none =>
     simp only [acceptsFailure, hf, first] at h
     split at h
-    · rename_i r found
-      have hit := List.find?_some found
-      simp only [Bool.and_eq_true] at hit
-      have refuted := hit.2
-      rw [accepts_split, Bool.and_eq_false_iff]
-      right
-      exact List.all_eq_false.mpr ⟨r, List.mem_of_find?_eq_some found,
-        by simp [otherRow_of_refuted refuted fuel']⟩
-    · obtain ⟨r, _, rfl⟩ := Option.map_eq_some_iff.mp h
-      cases fixed
+    · cases h; cases fixed
+    · rename_i v k ran
+      split at h
+      · cases h
+      · rename_i failed
+        rw [accepts_split, Bool.and_eq_false_iff]
+        right
+        apply Bool.eq_false_iff.mpr
+        intro passes
+        rcases Nat.le_total fuel fuel' with le | le
+        · have later := Work.run_mono ran le
+          simp [Work.passes, Work.eval, later, failed] at passes
+        · have earlier := Work.passes_mono passes le
+          simp [Work.passes, Work.eval, ran, failed] at earlier
 
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
 private theorem first_some {α : Type} {a : Option α} {b : Unit → Option α} {x : α} (h : first a b = some x) :
     a = some x ∨ b () = some x := by
   cases a <;> simp_all [first]
 
-private theorem fixedFailure_budgeted {ps : List (PresentationComponents.Part s)} {w : Head s → Nat}
-    {rs : Problem s} {f : Failure s} (h : fixedFailure ps w rs = some f) : f.budgeted = false := by
+private theorem fixedFailure_exhausted {ps : List (PresentationComponents.Part s)} {w : Head s → Nat}
+    {rs : Problem s} {f : Failure s} (h : fixedFailure ps w rs = some f) : f.exhausted = false := by
   unfold fixedFailure at h
   dsimp only at h
   rcases first_some h with h | h
@@ -294,40 +273,44 @@ private theorem fixedFailure_budgeted {ps : List (PresentationComponents.Part s)
   · obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h; rfl
   · obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h; rfl
 
-/-- A failure reported as budgeted is a failed row check, and no failing row's
-check fails at every budget in a way `rowRefuted` finds: each failing row
-stopped at a limit of the budget (see `CheckedVariants.solveRefuted` and
-`ConstructorRows.groundRowRefuted` for the limits). -/
-theorem acceptsFailure_budgeted {ps : List (PresentationComponents.Part s)} {w : Head s → Nat} {fuel : Nat}
-    {rs : Problem s} {f : Failure s} (h : acceptsFailure ps w fuel rs = some f) (budgeted : f.budgeted = true) :
-    f.check = .rowCheck ∧ ∀ r ∈ PresentationComponents.table ps rs,
-      otherRow ps (PresentationComponents.table ps rs) fuel r = false →
-        rowRefuted ps (PresentationComponents.table ps rs) fuel r = false := by
+/-- A failure reported as an exhausted counter is the row check, and it ran
+out of work: with the counter `fuel` it gives no verdict. -/
+theorem acceptsFailure_exhausted {ps : List (PresentationComponents.Part s)} {w : Head s → Nat} {fuel : Nat}
+    {rs : Problem s} {f : Failure s} (h : acceptsFailure ps w fuel rs = some f) (out : f.exhausted = true) :
+    f.check = .rowCheck ∧ fixedChecks ps w rs = true ∧
+      (PresentationComponents.rows ps (PresentationComponents.table ps rs) w).run fuel = none := by
   cases hf : fixedFailure ps w rs with
   | some g =>
     simp only [acceptsFailure, hf, first] at h
     cases h
-    rw [fixedFailure_budgeted hf] at budgeted
-    cases budgeted
+    rw [fixedFailure_exhausted hf] at out
+    cases out
   | none =>
     simp only [acceptsFailure, hf, first] at h
     split at h
-    · cases h
-      cases budgeted
-    · rename_i none_
-      obtain ⟨r, _, rfl⟩ := Option.map_eq_some_iff.mp h
-      refine ⟨rfl, fun q mem failing => ?_⟩
-      have := List.find?_eq_none.mp none_ q mem
-      simpa [failing] using this
+    · rename_i ran
+      cases h
+      exact ⟨rfl, fixedFailure_none.mp hf, ran⟩
+    · split at h
+      · cases h
+      · cases h; cases out
 
 /-! ### The strategies -/
 
 variable {d : TotalUnifyWire.Dictionary}
 
-/-- The first check of a strategy that fails. -/
+/-- The first check of a strategy that fails at the budget. -/
 def strategyFailure (st : CertifiedTable.Strategy d) (fuel : Nat) : Option (Failure (TableAmbient.sig d)) :=
-  if st.ready then acceptsFailure st.parts st.weight fuel st.rows
+  if st.ready then acceptsFailure st.parts st.weight (CertifiedTable.counter fuel) st.rows
   else some ⟨.dhVariables, none, false⟩
+
+/-- The row check of the strategy ran out of work at the budget: the other
+checks of the strategy pass, and its row check gives no verdict within the
+counter `CertifiedTable.counter fuel`. -/
+def Exhausted (st : CertifiedTable.Strategy d) (fuel : Nat) : Prop :=
+  st.ready = true ∧ fixedChecks st.parts st.weight st.rows = true ∧
+    (PresentationComponents.rows st.parts (PresentationComponents.table st.parts st.rows) st.weight).run
+      (CertifiedTable.counter fuel) = none
 
 theorem strategyFailure_none {st : CertifiedTable.Strategy d} {fuel : Nat} :
     strategyFailure st fuel = none ↔ st.passes fuel = true := by
@@ -335,7 +318,7 @@ theorem strategyFailure_none {st : CertifiedTable.Strategy d} {fuel : Nat} :
   cases st.ready <;> simp [acceptsFailure_none]
 
 theorem strategyFailure_fixed {st : CertifiedTable.Strategy d} {fuel : Nat} {f : Failure (TableAmbient.sig d)}
-    (h : strategyFailure st fuel = some f) (fixed : f.budgeted = false) (fuel' : Nat) :
+    (h : strategyFailure st fuel = some f) (fixed : f.exhausted = false) (fuel' : Nat) :
     st.passes fuel' = false := by
   unfold strategyFailure at h
   unfold CertifiedTable.Strategy.passes
@@ -343,7 +326,18 @@ theorem strategyFailure_fixed {st : CertifiedTable.Strategy d} {fuel : Nat} {f :
   · rfl
   · simp only [ready, ite_true] at h
     simp only [Bool.true_and]
-    exact acceptsFailure_fixed h fixed fuel'
+    exact acceptsFailure_fixed h fixed (CertifiedTable.counter fuel')
+
+theorem strategyFailure_exhausted {st : CertifiedTable.Strategy d} {fuel : Nat}
+    {f : Failure (TableAmbient.sig d)} (h : strategyFailure st fuel = some f) (out : f.exhausted = true) :
+    f.check = .rowCheck ∧ Exhausted st fuel := by
+  unfold strategyFailure at h
+  split at h
+  · rename_i ready
+    obtain ⟨check, fixed, ran⟩ := acceptsFailure_exhausted h out
+    exact ⟨check, ready, fixed, ran⟩
+  · cases h
+    cases out
 
 /-! ### The refuter -/
 
@@ -365,11 +359,10 @@ theorem refutation_refutes {rs : Problem s} {work : Nat} {r : Equation s} (h : r
 /-! ### The table -/
 
 /-- What the certifier makes of the table at the budget: accepted when a
-strategy passes. Otherwise, when a strategy failed its row check because a limit
-of the budget stopped it, `outOfBudget` with the failure of the first such
-strategy, unless the refuter, with the budget as its allowance, finds a rule
+strategy passes. Otherwise, when the row check of a strategy ran out of work,
+`outOfBudget` with the failure of the first such strategy, unless the refuter, with the budget as its allowance, finds a rule
 with two normal forms (`rejected` with check `confluence`). When every strategy
-failed a check in a way no budget changes, `rejected` with the failure of the
+failed a check with a verdict, which no budget changes, `rejected` with the failure of the
 first strategy (the DH presentation when the rules contain DH, which is the one
 meant for them); when that failure is the row check, the refuter is tried
 first in the same way. -/
@@ -378,7 +371,7 @@ def explain (rs : Problem d.sig) (fuel : Nat) : Outcome (TableAmbient.sig d) :=
   if fs.any (·.isNone) then .accepted
   else
     let failures := fs.filterMap id
-    match failures.find? (·.budgeted) with
+    match failures.find? (·.exhausted) with
     | some f =>
       match refutation (TableAmbient.liftRules rs) fuel with
       | some r => .rejected ⟨.confluence, some r, false⟩
@@ -437,7 +430,7 @@ theorem explain_rejected {rs : Problem d.sig} {fuel : Nat} {f : Failure (TableAm
         exact RefutedTable.refutes_sound (refutation_refutes refuted)
           (CertifiedTable.admits_sound accepted).2.1
       · cases h
-    · rename_i none_budgeted
+    · rename_i none_exhausted
       rw [CertifiedTable.admits_strategies]
       apply List.any_eq_false.mpr
       intro st mem
@@ -445,31 +438,18 @@ theorem explain_rejected {rs : Problem d.sig} {fuel : Nat} {f : Failure (TableAm
       cases hg : strategyFailure st fuel with
       | none => simp [hg] at failing
       | some g =>
-        have fixed : g.budgeted = false := by
-          have := List.find?_eq_none.mp none_budgeted g
+        have fixed : g.exhausted = false := by
+          have := List.find?_eq_none.mp none_exhausted g
             (List.mem_filterMap.mpr ⟨_, List.mem_map_of_mem mem, hg⟩)
           simpa using this
         simp [strategyFailure_fixed hg fixed fuel']
 
-theorem strategyFailure_budgeted {st : CertifiedTable.Strategy d} {fuel : Nat} {f : Failure (TableAmbient.sig d)}
-    (h : strategyFailure st fuel = some f) (budgeted : f.budgeted = true) :
-    f.check = .rowCheck ∧ ∀ r ∈ PresentationComponents.table st.parts st.rows,
-      otherRow st.parts (PresentationComponents.table st.parts st.rows) fuel r = false →
-        rowRefuted st.parts (PresentationComponents.table st.parts st.rows) fuel r = false := by
-  unfold strategyFailure at h
-  split at h
-  · exact acceptsFailure_budgeted h budgeted
-  · cases h
-    cases budgeted
-
 /-- An `outOfBudget` explanation: the certifier refuses the table at this
-budget, and some strategy failed its row check with no failing row refuted
-(`strategyFailure_budgeted`): each of its failing rows stopped at a limit of
-the budget. -/
+budget, and the row check of some strategy ran out of work (`Exhausted`). -/
 theorem explain_outOfBudget {rs : Problem d.sig} {fuel : Nat} {f : Failure (TableAmbient.sig d)}
     (h : explain rs fuel = .outOfBudget f) :
     CertifiedTable.admits rs fuel = false ∧ f.check = .rowCheck ∧
-      ∃ st ∈ CertifiedTable.strategies rs, strategyFailure st fuel = some f ∧ f.budgeted = true := by
+      ∃ st ∈ CertifiedTable.strategies rs, strategyFailure st fuel = some f ∧ Exhausted st fuel := by
   have refused : CertifiedTable.admits rs fuel = false :=
     Bool.eq_false_iff.mpr fun ok => by simp [(explain_accepted rs fuel).mpr ok] at h
   unfold explain at h
@@ -481,10 +461,11 @@ theorem explain_outOfBudget {rs : Problem d.sig} {fuel : Nat} {f : Failure (Tabl
     split at h
     · cases h
     · cases h
-      have budgeted : f.budgeted = true := by simpa using List.find?_some found
+      have out : f.exhausted = true := by simpa using List.find?_some found
       obtain ⟨o, mem, hg⟩ := List.mem_filterMap.mp (List.mem_of_find?_eq_some found)
       obtain ⟨st, hst, rfl⟩ := List.mem_map.mp mem
-      exact ⟨refused, (strategyFailure_budgeted hg budgeted).1, st, hst, hg, budgeted⟩
+      obtain ⟨check, exhausted⟩ := strategyFailure_exhausted hg out
+      exact ⟨refused, check, st, hst, hg, exhausted⟩
   · split at h
     · split at h
       · split at h <;> cases h

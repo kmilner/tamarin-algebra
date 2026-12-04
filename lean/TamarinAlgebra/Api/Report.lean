@@ -13,6 +13,32 @@ private theorem certify_unfold (T : Theory) (budget : Nat) :
       | none => false
       | some ⟨_, rs, _⟩ => CertifiedTable.admits rs (clamp budget).toNat) := rfl
 
+private theorem clamp_toNat (n : Nat) : (clamp n).toNat = min n (UInt64.size - 1) := by
+  have size : UInt64.size = 18446744073709551616 := rfl
+  unfold clamp
+  split
+  · rename_i lt
+    simp [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' lt]
+    omega
+  · simp [size]
+    omega
+
+private theorem clamp_le {b b' : Nat} (le : b ≤ b') : (clamp b).toNat ≤ (clamp b').toNat := by
+  rw [clamp_toNat, clamp_toNat]
+  omega
+
+/-- `certify` is monotone in the budget: a theory accepted at a budget is
+accepted at every larger one. -/
+theorem certify_mono {T : Theory} {budget budget' : Nat} (h : certify T budget = true) (le : budget ≤ budget') :
+    certify T budget' = true := by
+  rw [certify_unfold] at h ⊢
+  cases wf : T.wellFormed <;> cases enc : T.encodable <;> simp only [wf, enc, Bool.false_and,
+    Bool.and_false, Bool.false_eq_true, Bool.true_and] at h ⊢
+  generalize TableWire.input _ _ _ #[] = decoded at h ⊢
+  rcases decoded with _ | ⟨_, rs, _⟩
+  · cases h
+  · exact CertifiedTable.admits_mono h (clamp_le le)
+
 /-- The report is `.accepted` exactly when `certify` accepts. -/
 theorem certifyReport_accepted (T : Theory) (budget : Nat) :
     certifyReport T budget = .accepted ↔ certify T budget = true := by
@@ -47,9 +73,8 @@ theorem certifyReport_rejected {T : Theory} {budget : Nat} {check : CertifyCheck
       exact CertifiedTableReport.explain_rejected explained _
 
 /-- An `.outOfBudget` report is about the row check, and `certify` refuses the
-theory at this budget. The row check of each strategy that failed it this way
-stopped at a limit of the budget on every row that failed it
-(`CertifiedTableReport.explain_outOfBudget`): a failure that no budget changes
+theory at this budget. The work counter of the row check ran out
+(`certifyReport_outOfBudget_exhausted`); a row check that ended with a verdict
 is reported `.rejected` instead. A larger budget may still not help, for
 instance when the variants of a left side are infinitely many. -/
 theorem certifyReport_outOfBudget {T : Theory} {budget : Nat} {check : CertifyCheck} {rule : Option Nat}
@@ -69,6 +94,31 @@ theorem certifyReport_outOfBudget {T : Theory} {budget : Nat} {check : CertifyCh
       obtain ⟨refused, row, _⟩ := CertifiedTableReport.explain_outOfBudget explained
       cases h
       exact ⟨refused, row⟩
+    · cases h
+
+/-- An `.outOfBudget` report says that the work counter ran out: the table of
+the theory decodes, and the row check of one of the strategies of the
+certifier (`CertifiedTable.strategies`), whose other checks pass, gives no
+verdict within the counter of the budget (`CertifiedTableReport.Exhausted`). -/
+theorem certifyReport_outOfBudget_exhausted {T : Theory} {budget : Nat} {check : CertifyCheck}
+    {rule : Option Nat} (h : certifyReport T budget = .outOfBudget check rule) :
+    ∃ d rs q, TableWire.input
+        (TamarinAlgebra.Theory.wirePacket T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules).ds
+        (TamarinAlgebra.Theory.wirePacket T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules).ns
+        (TamarinAlgebra.Theory.wirePacket T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules).es
+        #[] = some ⟨d, rs, q⟩ ∧
+      ∃ st ∈ CertifiedTable.strategies rs, CertifiedTableReport.Exhausted st (clamp budget).toNat := by
+  unfold certifyReport at h
+  cases wf : T.wellFormed <;> cases enc : T.encodable <;> simp only [wf, enc, Bool.not_false,
+    Bool.not_true, ↓reduceIte, reduceCtorEq, Bool.false_eq_true] at h
+  split at h
+  · cases h
+  · rename_i d rs q decoded
+    split at h
+    · cases h
+    · rename_i f explained
+      obtain ⟨_, _, st, mem, _, exhausted⟩ := CertifiedTableReport.explain_outOfBudget explained
+      exact ⟨d, rs, q, decoded, st, mem, exhausted⟩
     · cases h
 
 /-- `.malformed` exactly when the theory is not well formed. -/

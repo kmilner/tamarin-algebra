@@ -413,7 +413,9 @@ def matchTerms (T : Theory) (eqs : List (Term × Term)) (bindable : List Variabl
 terminating and confluent modulo the axioms, keep sorts, and have the finite
 variant property (`Api.certify_sound`). `false` claims nothing; it is the
 reply to a theory that is not well formed (`Theory.wellFormed`) or whose table
-does not fit in words. -/
+does not fit in words. The budget is a work counter for the checks of the
+rules that no builtin component accounts for (`CertifiedTable.counter`);
+acceptance is monotone in it (`Api.certify_mono`). -/
 def certify (T : Theory) (budget : Nat) : Bool :=
   T.wellFormed && T.encodable &&
     Executable.theoryCertify T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules (clamp budget)
@@ -435,10 +437,11 @@ inductive CertifyReport where
   | malformed (rule : Option Nat)
   /-- The table of the theory does not fit in words (`Theory.encodable`). -/
   | tooLarge
-  /-- The check `check`, which spends the budget, failed because a limit of the
-  budget stopped it (`Api.certifyReport_outOfBudget`; the check is the row
-  check): a larger budget may certify the theory, or may not. A row check that
-  fails in a way no budget changes is reported `.rejected`. -/
+  /-- The check `check`, the row check, ran out of the work counter the budget
+  gives it (`Api.certifyReport_outOfBudget`,
+  `Api.certifyReport_outOfBudget_exhausted`): a larger budget may certify the
+  theory, or may not. A row check that ends with a verdict is reported
+  `.rejected`. -/
   | outOfBudget (check : CertifyCheck) (rule : Option Nat)
   /-- The check `check` failed in a way no budget changes: `certify` refuses the
   theory at every budget. This does not say that the rules lack the
@@ -464,10 +467,11 @@ Diffie–Hellman presentation of the rules when they contain the DH rules, and
 then the presentation without it (`CertifiedTable.strategies`). When every
 presentation fails a check that reads no budget, the report is `.rejected`
 with the failure of the first one (DH when it applies, the one meant for those
-rules). When one fails only at the row check (`CertifyCheck.rowCheck`), which
-spends the budget, because a limit of the budget stopped it, the report is
-`.outOfBudget` with the failure of the first such; a row check that fails in a
-way no budget changes is `.rejected .rowCheck`. In both cases, when the refuter
+rules). The row check (`CertifyCheck.rowCheck`) runs in a work counter of
+`CertifiedTable.counter budget` units: when it runs out for a presentation,
+the report is `.outOfBudget` with the failure of the first such; a row check
+that ends with `false` does so at every budget and is `.rejected .rowCheck`.
+In both cases, when the refuter
 of `tamarin_theory_refute`, run with the same budget, finds a rule with two
 normal forms, the report is `.rejected .confluence`. -/
 def certifyReport (T : Theory) (budget : Nat) : CertifyReport :=

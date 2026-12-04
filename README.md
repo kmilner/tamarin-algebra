@@ -212,7 +212,7 @@ theorem certify_sound {T : Theory} {budget : Nat} (h : certify T budget = true) 
       FiniteVariantProperty (ruleRoot R) :=
 ```
 
-`false` claims nothing. `certifyReport T budget` says why: `.accepted` exactly when `certify` accepts, `.malformed` or `.tooLarge`, `.outOfBudget check rule` when a check that spends the budget failed because a limit of the budget stopped it (a larger budget may help), or `.rejected check rule` only when no budget certifies the theory, with the check that failed and the index of the user rule it failed on. Those two properties are proved in [`lean/TamarinAlgebra/Api/Report.lean`](lean/TamarinAlgebra/Api/Report.lean), outside the contract; the check and the rule are advice.
+`false` claims nothing. `certifyReport T budget` says why: `.accepted` exactly when `certify` accepts, `.malformed` or `.tooLarge`, `.outOfBudget check rule` when the work counter the budget gives the row check ran out (a larger budget may help), or `.rejected check rule` only when no budget certifies the theory, with the check that failed and the index of the user rule it failed on. Those properties, and that acceptance is monotone in the budget (`certify_mono`), are proved in [`lean/TamarinAlgebra/Api/Report.lean`](lean/TamarinAlgebra/Api/Report.lean), outside the contract; the check and the rule are advice.
 
 On such a theory the answer of `reduce` is the unique normal form ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
 

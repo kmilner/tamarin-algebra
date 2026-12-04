@@ -513,22 +513,31 @@ API" of the proof root, say what an answer means about the denotations of the in
 | `reduce` | The rows of the call do not fit after those of the table (`Theory.callFits`), or, on a certified theory, `fuel` does not bound every rewrite path from the term (`Api.reduce_complete`). |
 | `variants` | The rows do not fit; the export gives up (fuel or work, rules that are not AC-coherent, a kind-level product, a structural check: limited by no statement, `theoryMaudeVariants_behaviour`); its family does not fit in words; or `reduce` gives up on a value. |
 
+- **The budget.** `certify` runs the row check of the certifier (the rules that no recognised
+  component claims) in one work counter of `CertifiedTable.counter budget` units for each
+  presentation it tries (`Core/Work.lean`). Each step charges the counter: a term a reduction
+  visits, a unification of two left sides, a point of the variant search and its successors, a
+  pair of variants compared. A run either ends with a verdict or runs out; a verdict does not
+  depend on the counter (`Work.run_mono`), so acceptance is monotone in the budget
+  (`Api.certify_mono`). Reductions inside the certifier have no fuel of their own: their depth is
+  one more than the weight rank of the term (`SymbolWeight.depth`), which bounds every path once
+  the weight check has passed. Rules that a structural test settles without reduction or
+  unification (`ConstructorRows.freeRow`), and rules a component claims, spend nothing, so the
+  builtin theories and the subterm class are accepted at every budget.
 - **Why `certify` refuses.** `certifyReport T budget` replies `.accepted` exactly when `certify`
   accepts (`Api.certifyReport_accepted`); `.malformed rule` or `.tooLarge` when the theory is not
-  well formed or does not fit; `.outOfBudget check rule` when a check that spends the budget failed
-  because a limit of the budget stopped it, so that a larger budget may or may not help; and `.rejected check rule` only when `certify`
-  refuses at every budget (`Api.certifyReport_rejected`). `check` (`Api.CertifyCheck`) names the
-  first check that failed and `rule` the index of the user rule it failed on. A second traversal of
-  the certifier's checks computes them (`Rewrite/Tables/CertifiedTableReport.lean`, over
-  `CertifiedTable.strategies`); the checks other than the row check read no budget. A failed row
-  check is `.outOfBudget` only when a limit of the budget stopped it on each row that failed it
-  (the depth of a reduction or of the variant search, its credits, a work allowance;
-  `Api.certifyReport_outOfBudget`, `CertifiedTableReport.acceptsFailure_budgeted`), and
-  `.rejected .rowCheck` when it fails in a way no budget changes (`CheckedVariants.solve_of_refuted`
-  and `ConstructorRows.groundRow_of_refuted` carry the argument). It is `.rejected .confluence`
-  when the refuter, run with the same budget, finds two normal forms of a left side. These theorems are in `TamarinAlgebra/Api/Report.lean`, not in the proof
-  root: pinning them would record the certifier's checks, and with them about 400 constants of
-  implementation code that may change in place, in `SpecManifest.txt`.
+  well formed or does not fit; `.outOfBudget check rule` when the work counter of a row check ran
+  out (`Api.certifyReport_outOfBudget`, `Api.certifyReport_outOfBudget_exhausted`), so that a
+  larger budget may or may not help; and `.rejected check rule` only when `certify` refuses at
+  every budget (`Api.certifyReport_rejected`). `check` (`Api.CertifyCheck`) names the first check
+  that failed and `rule` the index of the user rule it failed on. A second traversal of the
+  certifier's checks computes them (`Rewrite/Tables/CertifiedTableReport.lean`, over
+  `CertifiedTable.strategies`); the checks other than the row check read no budget, and a row
+  check that ended with a verdict fails at every budget. It is `.rejected .confluence` when the
+  refuter, run with the same budget, finds two normal forms of a left side. These theorems are in
+  `TamarinAlgebra/Api/Report.lean`, not in the proof root: pinning them would record the
+  certifier's checks, and with them about 400 constants of implementation code that may change in
+  place, in `SpecManifest.txt`.
 - **Audit.** The operations are no exports. The thirteen statements of "Typed API" mention none,
   so `ExportManifest.txt` lists them under `other`; everything they depend on, down to the exports
   they call (followed by type only), is recorded in `SpecManifest.txt` by value, the operations
@@ -921,8 +930,8 @@ When this criterion is inconclusive, Lean can compute a finite covering family o
 for a single rule's left side in the entire table. Agreement on every overlap gives a unique
 normal form for each normalized instance. The finite family also bounds the path to that
 form. This works for defined calls in a result, such as `decode(box(x)) → check(x)`, and
-for calls nested in a pattern, such as `inspect(check(x)) → x`. Search can defer if it
-cannot certify the family within its budget. [Rule check](TamarinAlgebra/Rewrite/Tables/DefinedPatterns.lean) ·
+for calls nested in a pattern, such as `inspect(check(x)) → x`. The search runs in the
+certifier's work counter and gives up when the counter runs out. [Rule check](TamarinAlgebra/Rewrite/Tables/DefinedPatterns.lean) ·
 [Uniform bound](TamarinAlgebra/Variants/OperatorVariantBounds.lean) · [Whole-table proof](TamarinAlgebra/Theory/PresentationComponents.lean)
 
 For a user-declared AC symbol with the single law `join(x,e) → x`, Lean checks that `e`

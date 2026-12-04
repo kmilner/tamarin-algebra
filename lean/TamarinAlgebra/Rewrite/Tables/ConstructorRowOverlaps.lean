@@ -2,6 +2,7 @@ import TamarinAlgebra.Unify.Mixed.MixedConstructorRows
 import TamarinAlgebra.Variants.Narrowing.TableNarrowing
 import TamarinAlgebra.Unify.Mixed.MixedUnification
 import TamarinAlgebra.Variants.Narrowing.FrontierWork
+import TamarinAlgebra.Core.Work
 
 /-! Check competing constructor-pattern rules with the complete ordinary
 unifier modulo C/AC. Each competing rule is renamed apart. The same
@@ -49,12 +50,10 @@ private theorem commonPath_sound {q : Equation s} (h : commonPath r q) (σ τ : 
     (DestructorTable.apply_path τ (eq_of_beq k))
 
 /-- Check one pair at a time, short-circuiting after a rejected competitor.
-The automatic work allowance affects only admission; rootAgreement_iff
-characterizes the unrestricted finite check. -/
+rootAgreement_iff characterizes the finite check. -/
 private def pairAgrees (r q : Equation s) : Bool :=
   !(headEq (head r.lhs) (head q.lhs)) || commonPath r q ||
-    (FrontierWork.admitsRootPair r.lhs q.lhs &&
-      if h : CheckedReduction.rangeBound [q] then rootAgreement ((CheckedReduction.rangeBound_iff [q]).mp h) r
+    (if h : CheckedReduction.rangeBound [q] then rootAgreement ((CheckedReduction.rangeBound_iff [q]).mp h) r
       else false)
 
 /-- A normalized substitution makes every constructor result normal. The pair
@@ -76,7 +75,7 @@ private theorem pairAgrees_sound {q : Equation s} (ok : pairAgrees r q)
     · have atHead := (instance_head r app σ).symm.trans (eq.head_eq.trans (instance_head q other τ))
       exact (headEq_false .. |>.mp (by simpa using distinct) atHead).elim
     · exact (commonPath_sound path σ τ eq).symm
-  · have certified := (Bool.and_eq_true_iff.mp symbolic).2
+  · have certified := symbolic
     split at certified
     next scope =>
       exact (rootAgreement_iff ((CheckedReduction.rangeBound_iff [q]).mp scope) r).mp certified σ _
@@ -100,5 +99,24 @@ theorem overlapRow_result (ok : overlapRow rs r) (mem : r ∈ rs) (apps : ∀ q 
   have eq := same v (root_of_pattern apps σ norm pat step)
   have nf := (constructor_normal rs apps).2 r.rhs rhs σ norm
   exact (normal_reduces_equiv tail ((normal_equiv _ eq).mpr nf)).symm.trans eq
+
+
+/-! ### In the work counter -/
+
+/-- `pairAgrees`, charging the unification of the two left sides
+(`FrontierWork.rootPairCost`) when neither cheap test settles the pair. -/
+private def pairAgreesWork (r q : Equation s) : Work {b : Bool // b = pairAgrees r q} :=
+  if cheap : !(headEq (head r.lhs) (head q.lhs)) || commonPath r q then
+    pure ⟨true, by simp [pairAgrees, cheap]⟩
+  else do
+    Work.charge (FrontierWork.rootPairCost r.lhs q.lhs)
+    pure ⟨pairAgrees r q, rfl⟩
+
+/-- `overlapRow`, in the work counter. -/
+def overlapRowWork (rs : Problem s) (r : Equation s) : Work {b : Bool // b = overlapRow rs r} :=
+  if shape : pattern rs r.lhs && constructorPattern rs r.rhs then do
+    let ⟨b, e⟩ ← Work.allEq rs (pairAgreesWork r)
+    pure ⟨b, by simp [overlapRow, shape, e]⟩
+  else pure ⟨false, by simp only [Bool.not_eq_true] at shape; simp [overlapRow, shape]⟩
 
 end TamarinAlgebra.ConstructorRows

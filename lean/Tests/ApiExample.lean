@@ -85,9 +85,10 @@ def fst (a : Api.Term) : Api.Term := .app (.user 1) [a]
 failed and the index of the user rule it failed on. `.accepted` exactly when
 `certify` accepts (`Api.certifyReport_accepted`); `.rejected` only when no
 budget certifies the theory (`Api.certifyReport_rejected`); `.outOfBudget`
-when a check that spends the budget failed because a limit of the budget
-stopped it, so that a larger budget may help (`Api.certifyReport_outOfBudget`).
-The theorems are in `TamarinAlgebra/Api/Report.lean`. -/
+when the work counter the budget gives the row check ran out, so that a larger
+budget may help (`Api.certifyReport_outOfBudget`). Acceptance is monotone in
+the budget (`Api.certify_mono`). The theorems are in
+`TamarinAlgebra/Api/Report.lean`. -/
 
 #guard certifyReport dh 100 == .accepted
 #guard certifyReport xorPair 100 == .accepted
@@ -108,7 +109,7 @@ The theorems are in `TamarinAlgebra/Api/Report.lean`. -/
 /-- The trapdoor commitment of regression/diff/issue223 with pairing as user
 rules: `commit` 0/3, `fake` 1/4, `fst` 2/1, `open` 3/3, `pair` 4/2, `pk` 5/1,
 `snd` 6/1. The left sides nest defined symbols, so the certifier searches for
-the variants of each, which a budget of 4 does not cover. -/
+the variants of each, which the work of a budget of 16 does not cover. -/
 def trapdoor : Api.Theory where
   signature := { dh := false, xor := false, bp := false, mset := false, nat := false,
                  free := #[3, 4, 1, 3, 2, 1, 1], ac := 0 }
@@ -122,7 +123,8 @@ def trapdoor : Api.Theory where
      (f 3 [f 0 [v 1, v 2, f 5 [v 3]], f 1 [v 1, v 2, v 3, v 0], v 3], v 0),
      (f 6 [f 4 [v 5, v 6]], v 6)]
 
-#guard certifyReport trapdoor 4 == .outOfBudget .rowCheck (some 0)
+#guard certifyReport trapdoor 16 == .outOfBudget .rowCheck (some 4)
+#guard certifyReport trapdoor 21 == .accepted
 #guard certifyReport trapdoor 64 == .accepted
 
 /-- `f(x) → c` and `f(a) → b`, with `f` 0/1 and constants `a` 1, `b` 2, `c` 3:
@@ -133,11 +135,13 @@ def overlap : Api.Theory where
   rules := [(.app (.user 0) [x], .app (.user 3) []), (.app (.user 0) [.app (.user 1) []], .app (.user 2) [])]
 
 -- The refuter, run with the same budget, finds the two normal forms of the
--- left side of rule 1, which no budget certifies. With no budget it finds
--- nothing; the row check of rule 1 fails anyway, without reaching a limit:
--- its left side reduces to two different irreducible terms.
+-- left side of rule 1, which no budget certifies. With a budget of 1 it finds
+-- nothing; the row check of rule 0 ends with `false` anyway: the variants of
+-- its left side give two different irreducible values on `x ↦ a`. With no
+-- budget the row check has no work to spend.
 #guard certifyReport overlap 100 == .rejected .confluence (some 1)
-#guard certifyReport overlap 0 == .rejected .rowCheck (some 1)
+#guard certifyReport overlap 1 == .rejected .rowCheck (some 0)
+#guard certifyReport overlap 0 == .outOfBudget .rowCheck (some 0)
 
 /-- `f(g(x)) → x` and `g(a) → b`, with `f` 0/1, `g` 1/1 and constants `a` 2,
 `b` 3. The term `f(g(a))` has the two normal forms `a` and `f(b)`, but no left
@@ -150,20 +154,20 @@ def instanceOverlap : Api.Theory where
                  free := #[1, 1, 0, 0], ac := 0 }
   rules := [(.app (.user 0) [.app (.user 1) [x]], x), (.app (.user 1) [.app (.user 2) []], .app (.user 3) [])]
 
--- With no budget the search for the variants stops before they close.
+-- With no budget the row check has no work to spend.
 #guard certifyReport instanceOverlap 0 == .outOfBudget .rowCheck (some 0)
 #guard certifyReport instanceOverlap 1 == .rejected .rowCheck (some 0)
 #guard certifyReport instanceOverlap 100 == .rejected .rowCheck (some 0)
 
 /-- `f(s(x)) → f(x)`, with `f` 0/1 and `s` 1/1: terminating and confluent, but
 `f(s(x))` has infinitely many variants (`f(x)`, `f(y)` with `x ↦ s(y)`, …), so
-the search for them stops at a limit at every budget. `.outOfBudget` says a
-limit was hit, not that a larger budget certifies the theory. -/
+the search for them runs out of work at every budget. `.outOfBudget` says the
+counter ran out, not that a larger budget certifies the theory. -/
 def unbounded : Api.Theory where
   signature := { dh := false, xor := false, bp := false, mset := false, nat := false,
                  free := #[1, 1], ac := 0 }
   rules := [(.app (.user 0) [.app (.user 1) [x]], .app (.user 0) [x])]
 
-#guard certifyReport unbounded 30 == .outOfBudget .rowCheck (some 0)
+#guard certifyReport unbounded 2 == .outOfBudget .rowCheck (some 0)
 
 end ApiExample
