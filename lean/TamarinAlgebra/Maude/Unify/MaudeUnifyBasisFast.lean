@@ -129,7 +129,7 @@ def pow2 : Nat → Nat
 
 theorem pow2_eq : ∀ k, pow2 k = 2 ^ k
   | 0 => rfl
-  | k + 1 => by rw [pow2, pow2_eq k, Nat.pow_succ]; omega
+  | k + 1 => by show pow2 k + pow2 k = _; rw [pow2_eq k, Nat.pow_succ]; omega
 
 /-- `colEntries` by a loop that reads the column once. -/
 def colEntriesFast (cols : Vector (Vector Int m) n) (i : Fin n) : List (Fin m × Int) :=

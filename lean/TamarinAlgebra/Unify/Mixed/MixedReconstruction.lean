@@ -752,6 +752,7 @@ private theorem reconstruct_cons (c : Constraint s) (cs : List (Constraint s)) (
       | some d => (reconstruct ((c :: cs).filter fun e => e.out != d.out)
           (installAt d.out (d.term images) images)).val := by
   rw [reconstruct]
+  dsimp only
   split <;> simp_all
 
 /-- The valuation that a table of terms stands for: the entry of a slot

@@ -246,7 +246,7 @@ theorem msortW_sound (hy : y.Sorted) {vs : Nat → SortId} {ρ : Nat → Term (S
     · exact absurd h (MS.kind_ne_ofSort S)
   | comm f a b ia ib =>
     intro S h
-    rw [msortW] at h
+    dsimp only [msortW] at h
     split at h
     · next fit =>
       simp only [Bool.and_eq_true] at fit
@@ -262,7 +262,7 @@ theorem msortW_sound (hy : y.Sorted) {vs : Nat → SortId} {ρ : Nat → Term (S
     · exact absurd h (MS.kind_ne_ofSort S)
   | ac f args ih =>
     intro S h
-    rw [msortW] at h
+    dsimp only [msortW] at h
     split at h
     · next fit =>
       simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at fit
@@ -886,7 +886,7 @@ theorem nf_sound [Interrupt] {th : Theory y} (g : th.Good) {vs : Nat → SortId}
   | zero => intro t u h; simp [nf] at h
   | succ n ih =>
     intro t u h
-    rw [nf] at h
+    rw [nf.eq_def] at h
     simp only [Interrupt.guard] at h
     obtain ⟨t', hin, hrest⟩ := Option.bind_eq_some_iff.mp h
     have inner : Reduces (ruleRoot th.rules) (Dag.eval ρ t) (Dag.eval ρ t') := by

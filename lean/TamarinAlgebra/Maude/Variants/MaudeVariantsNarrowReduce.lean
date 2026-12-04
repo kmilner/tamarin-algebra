@@ -41,7 +41,8 @@ theorem instNf_sound {th : Theory y} (g : th.Good) {vs : Nat → SortId} {η : N
   | zero => intro t u h; simp [instNf] at h
   | succ n ih =>
     intro t u h
-    rw [instNf] at h
+    rw [instNf.eq_def] at h
+    dsimp only at h
     split at h
     · cases h; exact .basis (eval_norm _ _ η _).symm
     · obtain ⟨t', hin, hrest⟩ := Option.bind_eq_some_iff.mp h
