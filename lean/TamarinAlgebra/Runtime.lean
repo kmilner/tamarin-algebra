@@ -11,6 +11,7 @@ import TamarinAlgebra.Unify.Answers.UnifierNames
 import TamarinAlgebra.Unify.Total.PackedConjunction
 import TamarinAlgebra.Maude.Unify.MaudeUnifyExport
 import TamarinAlgebra.Maude.Unify.MaudeUnifyFast
+import TamarinAlgebra.Maude.Unify.MaudeUnifyFactored
 import TamarinAlgebra.Unify.Total.UnifyFamilyCheck
 import TamarinAlgebra.Unify.Total.UnifyChecked
 import TamarinAlgebra.Maude.TheoryVariants.TheoryMaudeVariants
@@ -78,6 +79,14 @@ def totalUnifyExists (poll : Unit → Bool) (decls : Array UInt64) (nodes : Arra
 def maudeUnify (poll : Unit → Bool) (decls : Array UInt64) (ranks : Array (Array UInt64)) (fuel : UInt64)
     (nodes : Array (Array UInt64)) (roots : Array UInt64) : Array (Array UInt64) :=
   Interrupt.run poll #[#[4]] fun i => maudeUnifyFor i decls ranks fuel nodes roots
+
+@[noinline] def factoredUnifyFor (i : Interrupt) (decls : Array UInt64) (ranks : Array (Array UInt64))
+    (fuel : UInt64) (nodes : Array (Array UInt64)) (roots : Array UInt64) : Array (Array UInt64) :=
+  @FactoredMaudeUnify.run i decls ranks fuel nodes roots
+
+def factoredUnify (poll : Unit → Bool) (decls : Array UInt64) (ranks : Array (Array UInt64)) (fuel : UInt64)
+    (nodes : Array (Array UInt64)) (roots : Array UInt64) : Array (Array UInt64) :=
+  Interrupt.run poll #[#[4]] fun i => factoredUnifyFor i decls ranks fuel nodes roots
 
 def unifyCheck (poll : Unit → Bool) (decls : Array UInt64) (nodes : Array (Array UInt64))
     (roots : Array UInt64) (family : Array (Array UInt64)) (hints : Array UInt64) : Array (Array UInt64) :=
@@ -165,6 +174,16 @@ def theoryMaudeUnify (poll : Unit → Bool) (flags : UInt64) (free : Array UInt6
     (ranks : Array (Array UInt64)) (fuel : UInt64) (nodes : Array (Array UInt64)) (roots : Array UInt64) :
     Array (Array UInt64) :=
   maudeUnify poll (Theory.wireDeclarations flags free ac) ranks fuel nodes roots
+
+/-- The Maude backend's free unifier, then the port of Maude's unification
+algorithm on the equations it leaves, the port's answers composed with the free
+unifier's bindings: a reply of the shape of `theoryUnify`'s, under the caller's
+ranks and fuel. See `TamarinAlgebra.FactoredMaudeUnify`. -/
+@[export tamarin_theory_factored_unify]
+def theoryFactoredUnify (poll : Unit → Bool) (flags : UInt64) (free : Array UInt64) (ac : UInt64)
+    (ranks : Array (Array UInt64)) (fuel : UInt64) (nodes : Array (Array UInt64)) (roots : Array UInt64) :
+    Array (Array UInt64) :=
+  factoredUnify poll (Theory.wireDeclarations flags free ac) ranks fuel nodes roots
 
 /-- Whether a proposed family of unifiers of the query of `theoryUnify`, written
 as the rows of a reply of `theoryMaudeUnify` after its status row, is a
