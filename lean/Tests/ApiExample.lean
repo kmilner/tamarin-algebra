@@ -1,4 +1,4 @@
-import TamarinAlgebra.Api
+import TamarinAlgebra.Api.Report
 
 /-! # The typed API by example
 
