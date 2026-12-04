@@ -1,9 +1,9 @@
-import Tamarin.MaudeOperationRefinements
-import Tamarin.SortClash
+import TamarinAlgebra.Maude.MaudeOperationRefinements
+import TamarinAlgebra.Core.SortClash
 
 /-! The Maude probe has the single equation h(a) = b [variant]. The tuple
 for get variants observes both h(X) and X under the same substitution. -/
-namespace Tamarin.MaudeOperations.Tests
+namespace TamarinAlgebra.MaudeOperations.Tests
 open Rewriting
 abbrev S := Pairing.signature
 private def constTerm (n : Nat) : Term S := .free (.other n 0) Fin.elim0
@@ -104,4 +104,4 @@ example (m : Matching.VerifiedMatcher NatSig (fun _ => True)) :
       (SortClash.check_equiv eq .msg) ▸ Term.checkSort_complete (σ.sorted x)
     contradiction
 
-end Tamarin.MaudeOperations.Tests
+end TamarinAlgebra.MaudeOperations.Tests

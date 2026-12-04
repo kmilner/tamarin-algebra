@@ -1,9 +1,9 @@
-import Tamarin.BilinearTableWire
-import Tamarin.DHWireSymbols
-import Tamarin.DHWireData
-import Tamarin.TablePresentation
+import TamarinAlgebra.Wire.BilinearTableWire
+import TamarinAlgebra.Wire.DHWireSymbols
+import TamarinAlgebra.Wire.Fixtures.DHWireData
+import TamarinAlgebra.Rewrite.Tables.TablePresentation
 
-namespace Tamarin.BilinearTableTests
+namespace TamarinAlgebra.BilinearTableTests
 
 private def decls := DHWire.declarations ++ #[2,35,2,2,2,2, 3,91,2,2,2,2, 3,84,2,2,2,2]
 
@@ -41,4 +41,4 @@ private def check (ns : Array (Array UInt64)) (es : Array UInt64) := Id.run do
 #guard !check (nodes.set! 1 #[0,28,2]) roots
 #guard !check (nodes.set! 4 #[0,38,0]) roots
 
-end Tamarin.BilinearTableTests
+end TamarinAlgebra.BilinearTableTests

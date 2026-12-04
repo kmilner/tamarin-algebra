@@ -1,7 +1,7 @@
-import Tamarin.SignatureTable
-import Tamarin.VariablePermutation
+import TamarinAlgebra.Theory.SignatureTable
+import TamarinAlgebra.Core.VariablePermutation
 
-namespace Tamarin.WordEncodingChecks
+namespace TamarinAlgebra.WordEncodingChecks
 
 -- Boundary cases are small computations, not large allocations.
 example : WordEncoding.pack 0 = some 0 := rfl
@@ -67,4 +67,4 @@ example (t : Term table.signature) (s : SortId) (hs : HasSort t s)
       WordEncoding.decode table.encoding s w = some t :=
   table.word_roundTrip fits t s hs hv
 
-end Tamarin.WordEncodingChecks
+end TamarinAlgebra.WordEncodingChecks

@@ -1,6 +1,6 @@
-import Tamarin.MixedUnification
+import TamarinAlgebra.Unify.Mixed.MixedUnification
 
-namespace Tamarin.MixedUnificationTests
+namespace TamarinAlgebra.MixedUnificationTests
 open MixedUnification
 
 private abbrev sig : Signature where
@@ -191,4 +191,4 @@ private def twoRemainders (θ : UnifierSorts.Template sig) :=
   rows.any twoRemainders && rows.any (fun θ => exactSwap θ && exact2 θ) &&
     rows.any (fun θ => sharesRemainder θ && exact2 θ) && rows.any (fun θ => exactSwap θ && shared2 θ)
 
-end Tamarin.MixedUnificationTests
+end TamarinAlgebra.MixedUnificationTests

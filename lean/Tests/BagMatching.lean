@@ -1,6 +1,6 @@
-import Tamarin.ReferenceMatching
+import TamarinAlgebra.Match.ReferenceMatching
 
-namespace Tamarin.BagMatchingTests
+namespace TamarinAlgebra.BagMatchingTests
 open ReferenceMatching ACRepresentation
 
 private abbrev sig : Signature where
@@ -148,4 +148,4 @@ private def twoRows (extra : List T) : Problem sig :=
 private def pinned : Problem sig := twoRows [] ++ [⟨h (x 0), h (bag evens.reverse)⟩]
 #guard (solve pinned [v 0, v 1]).length == 1
 
-end Tamarin.BagMatchingTests
+end TamarinAlgebra.BagMatchingTests

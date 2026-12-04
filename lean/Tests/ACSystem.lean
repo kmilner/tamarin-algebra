@@ -1,8 +1,8 @@
-import Tamarin.ACSystem
-import Tamarin.HomogeneousContract
-import Tamarin.GroundACEquality
+import TamarinAlgebra.AC.System.ACSystem
+import TamarinAlgebra.AC.Homogeneous.HomogeneousContract
+import TamarinAlgebra.Core.GroundACEquality
 
-namespace Tamarin.ACSystem.Tests
+namespace TamarinAlgebra.ACSystem.Tests
 open ACSystem
 variable {sig : Signature}
 
@@ -58,9 +58,9 @@ example (f : sig.ACSym) (msg : sig.acSort f = .msg) (a b : Variable) (fresh : b.
   rw [msg] at hs
   cases hs
 
-end Tamarin.ACSystem.Tests
+end TamarinAlgebra.ACSystem.Tests
 
-namespace Tamarin.ACBasis.Tests
+namespace TamarinAlgebra.ACBasis.Tests
 open ACBasis
 
 private def v₂ (x y : Nat) : Vec 2 := Fin.cases x (fun _ => y)
@@ -91,9 +91,9 @@ example (k : Nat) : Generates (generate [thirds]) (v₂ (2*k) (3*k)) := by
   simp [dot,total,v₂,List.ofFn_succ]
   omega
 
-end Tamarin.ACBasis.Tests
+end TamarinAlgebra.ACBasis.Tests
 
-namespace Tamarin.Homogeneous.Tests
+namespace TamarinAlgebra.Homogeneous.Tests
 
 -- Exercise the compiled traversal with duplicate supports, empty supports,
 -- uncovered coordinates, and prefixes that must keep several different arms.
@@ -237,4 +237,4 @@ private def oneRight : Array UInt64 := #[0,0,0,0,1,0,0,0]
   let cost := ((selections gs).map (selectionWords gs)).sum
   packetFits gs cost && (cost == 0 || !packetFits gs (cost-1))
 
-end Tamarin.Homogeneous.Tests
+end TamarinAlgebra.Homogeneous.Tests

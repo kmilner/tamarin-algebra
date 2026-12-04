@@ -1,6 +1,6 @@
-import TamarinRuntime
+import TamarinAlgebra.Runtime
 
-namespace Tamarin.MaudeUnifyExportTests
+namespace TamarinAlgebra.MaudeUnifyExportTests
 
 /-! Two `unify` commands of a captured Maude 3.5.1 session on the module of a
 theory with exclusive or and pairing, and Maude's replies, under the ranks of
@@ -50,4 +50,4 @@ private def sums (s : UInt64) : Array (Array UInt64) :=
 #guard kernel 4 free 0 ranks fuel (sums 2) #[2,5] == #[#[0]]
 #guard Executable.theoryMaudeUnify (fun _ => true) 2 free 0 ranks fuel (sums 2) #[2,5] == #[#[4]]
 
-end Tamarin.MaudeUnifyExportTests
+end TamarinAlgebra.MaudeUnifyExportTests

@@ -1,6 +1,6 @@
-import Tamarin.XorTableWire
+import TamarinAlgebra.Wire.XorTableWire
 
-namespace Tamarin.XorTableTests
+namespace TamarinAlgebra.XorTableTests
 
 -- Four variables have unrelated IDs. The duplicate, unit and triple equations
 -- consequently cannot borrow a variable assignment from each other.
@@ -33,4 +33,4 @@ private def check (ds : Array UInt64) (ns : Array (Array UInt64)) (es : Array UI
 #guard !check decls (nodes.set! 0 #[0,103,0]) #[5,4,6,1,7,3]
 #guard !check (decls.set! 3 3) nodes #[5,4,6,1,7,3]
 
-end Tamarin.XorTableTests
+end TamarinAlgebra.XorTableTests

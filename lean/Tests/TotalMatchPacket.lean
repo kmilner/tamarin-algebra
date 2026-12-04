@@ -1,6 +1,6 @@
-import TamarinRuntime
+import TamarinAlgebra.Runtime
 
-namespace Tamarin.TotalMatchWireTests
+namespace TamarinAlgebra.TotalMatchWireTests
 
 private abbrev kernel := Executable.totalMatch
 private def decls : Array UInt64 := #[3,4,2,2,2,2, 4,5,2,2,2,2, 2,6,1,2,2]
@@ -37,4 +37,4 @@ private abbrev existsKernel := Executable.totalMatchExists
 #guard existsKernel decls terms #[0,7] #[0] == 2
 #guard existsKernel decls terms #[0] #[] == 0
 
-end Tamarin.TotalMatchWireTests
+end TamarinAlgebra.TotalMatchWireTests

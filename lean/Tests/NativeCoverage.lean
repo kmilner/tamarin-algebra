@@ -1,14 +1,14 @@
-import Tamarin.Cancellation
-import Tamarin.ConstructorReduction
-import Tamarin.DHPeer
-import Tamarin.MatchingFree
-import Tamarin.SortCheck
-import Tamarin.VariablePermutation
+import TamarinAlgebra.Core.Cancellation
+import TamarinAlgebra.Rewrite.Tables.ConstructorReduction
+import TamarinAlgebra.Theory.DH.DHPeer
+import TamarinAlgebra.Match.MatchingFree
+import TamarinAlgebra.Core.SortCheck
+import TamarinAlgebra.Core.VariablePermutation
 
 /-! Generate well-sorted algebra requests directly from the specification. Each
 line carries its active theory, operation, expectation and postfix term(s).
 The public Rust adapter consumes this test format. -/
-namespace Tamarin.NativeCoverage
+namespace TamarinAlgebra.NativeCoverage
 open Rewriting ConstructorVariants
 
 inductive Symbol where | hash | zero | pair | fst | snd | red | blue | pmult | pow | one | inv
@@ -567,6 +567,6 @@ def generate : IO Unit := do
   emit .xorPair "reduce" "complete" [first (pair x y)]
   emit .xorPair "variants" "complete" [first x,second x]
 
-end Tamarin.NativeCoverage
+end TamarinAlgebra.NativeCoverage
 
-def main : IO Unit := Tamarin.NativeCoverage.generate
+def main : IO Unit := TamarinAlgebra.NativeCoverage.generate

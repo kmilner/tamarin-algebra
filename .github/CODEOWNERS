@@ -2,13 +2,13 @@
 # root, the three records the audit compares it with, the audit and its mutation
 # tests, the toolchain and build configuration, the C and Rust sides of the
 # ABI, and this directory. Every other file, including every Lean module under
-# lean/Tamarin and lean/TamarinRuntime and lean/TamarinProposers.lean, has no
-# owner and can be changed under the gate alone.
+# lean/TamarinAlgebra other than the proof root lean/TamarinAlgebra/Contract.lean, has
+# no owner and can be changed under the gate alone.
 #
 # The exports are in two classes, both listed in lean/ExportManifest.txt.
 #   * A contract export (`export` lines, fourteen of them) is one whose reply
 #     the Rust backend uses as the answer. What is promised about it is
-#     exactly the theorems of lean/TamarinCI.lean that mention it.
+#     exactly the theorems of lean/TamarinAlgebra/Contract.lean that mention it.
 #   * A proposer export (`proposer` lines) has no contract. The Rust backend
 #     uses its output only inside a proposed family of variants, and uses that
 #     family only after the contract export tamarin_theory_variant_check
@@ -16,7 +16,7 @@
 #     promised about a proposer and its algorithm can be changed arbitrarily.
 #     Moving an export between the classes changes what is trusted and is an
 #     owner decision: the manifest and the proof root have an owner.
-# lean/TamarinProposers.lean holds the theorems about proposers that used to
+# lean/TamarinAlgebra/Proposers.lean holds the theorems about proposers that used to
 # be contract statements, the coverage statements that were stated through
 # reference procedures, and library facts about no export. CI builds it so the
 # proofs stay alive. None of it is promised to a caller, which is sound for
@@ -30,7 +30,7 @@
 #
 # What the gate (the `lean-spec` job and, for local builds, build.rs) enforces
 # on a change to an unowned file:
-#   * every theorem of lean/TamarinCI.lean still elaborates, and CI replays
+#   * every theorem of lean/TamarinAlgebra/Contract.lean still elaborates, and CI replays
 #     the whole environment in the kernel;
 #   * lean/Tests/ExportAudit.lean, which reads the compiled modules from
 #     outside, finds every export listed once as contract or proposer, the
@@ -45,7 +45,7 @@
 #     (`implemented_by`, `extern`, unsafe, partial or opaque code behind an
 #     export) or uses an unapproved axiom. Proposer code runs in the caller's
 #     process, so it stays ordinary Lean although its results are not trusted.
-#   * every theorem of lean/TamarinCI.lean named `…_behaviour` has the shape
+#   * every theorem of lean/TamarinAlgebra/Contract.lean named `…_behaviour` has the shape
 #     `export args = ….Reference.… args` (under at most `poll () = false`),
 #     and every definition its reference depends on outside the
 #     specification closure is equal to the record in
@@ -65,7 +65,7 @@
 # tamarin_theory_maude_variants), which is listed in lean/BehaviourManifest.txt. The audit can follow a
 # listed constant by type only (`contractTyped`); the list is empty.
 #
-# What the gate does not enforce: anything no theorem of lean/TamarinCI.lean
+# What the gate does not enforce: anything no theorem of lean/TamarinAlgebra/Contract.lean
 # states. That includes how often a contract export declines where no theorem
 # limits it (theory_certify beyond its class of constructor-pattern tables
 # and the tables of the builtins alone), everything about a proposer (the generators
@@ -83,7 +83,7 @@
 /lean/lean-toolchain @kmilner
 /lean/lakefile.toml @kmilner
 /lean/lake-manifest.json @kmilner
-/lean/TamarinCI.lean @kmilner
+/lean/TamarinAlgebra/Contract.lean @kmilner
 /lean/ExportManifest.txt @kmilner
 /lean/SpecManifest.txt @kmilner
 /lean/BehaviourManifest.txt @kmilner

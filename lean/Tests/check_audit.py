@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Negative integration checks for the root-module build audit and the standalone export audit.
 
-Each probe elaborates a temporary copy of TamarinCI.lean with one additional
+Each probe elaborates a temporary copy of TamarinAlgebra/Contract.lean with one additional
 declaration before its audit. Production files are never modified. The
 implemented_by probe has a kernel proof of logical correctness, so rejecting
 it specifically tests the gap between logical and executable definitions.
@@ -16,53 +16,56 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / "TamarinCI.lean").read_text()
-PROPOSERS = (ROOT / "TamarinProposers.lean").read_text()
+SOURCE = (ROOT / "TamarinAlgebra/Contract.lean").read_text()
+PROPOSERS = (ROOT / "TamarinAlgebra/Proposers.lean").read_text()
 
 
 # Assemble the contract exports and their contract statements in one temporary
 # module, so mutations check the current source rather than an old imported
-# .olean. The module holds the text of TamarinRuntime.lean, which defines the
+# .olean. The module holds the text of TamarinAlgebra/Runtime.lean, which defines the
 # exports, followed by every contract theorem of the proof root. It imports
-# what the proof root imports except the umbrella module, which imports the
-# compiled runtime.
-RUNTIME = (ROOT / "TamarinRuntime.lean").read_text()
+# what the proof root imports except the umbrella module and the typed API,
+# which import the compiled runtime. The statements of the typed API follow
+# `end TamarinAlgebra` in the proof root, so they are not assembled either: they
+# are proved from the statements that are.
+RUNTIME = (ROOT / "TamarinAlgebra/Runtime.lean").read_text()
 imports = list(dict.fromkeys(
     line for line in (RUNTIME + SOURCE).splitlines()
-    if line.startswith("import ") and line not in ("import Tamarin", "import Lean")
+    if line.startswith("import ") and line not in ("import TamarinAlgebra", "import Lean")
+    and not line.startswith("import TamarinAlgebra.Api")
 ))
-CONTRACT = SOURCE[SOURCE.index("\nnamespace Tamarin\n"):SOURCE.index("\nend Tamarin\n") + len("\nend Tamarin\n")]
+CONTRACT = SOURCE[SOURCE.index("\nnamespace TamarinAlgebra\n"):SOURCE.index("\nend TamarinAlgebra\n") + len("\nend TamarinAlgebra\n")]
 EXECUTABLE = "\n".join(imports) + "\n" + "\n".join(
     line for line in RUNTIME.splitlines() if not line.startswith("import ")
 ) + "\n" + CONTRACT
 MARKER = "open Lean in\nrun_cmd do"
 # A call of the one proposer export, for the probes that speak about a proposer.
-PROPOSER_CALL = "Tamarin.Executable.proposeUnifierNames #[] #[] #[] #[] #[] #[]"
+PROPOSER_CALL = "TamarinAlgebra.Executable.proposeUnifierNames #[] #[] #[] #[] #[] #[]"
 PROBES = [
     (
         "unproved_export",
-        "@[export tamarin_unproved] def Tamarin.AuditProbe.unproved : Nat := 0\n",
+        "@[export tamarin_unproved] def TamarinAlgebra.AuditProbe.unproved : Nat := 0\n",
         "Unapproved project export",
     ),
     (
         "duplicate_export",
-        "@[export tamarin_propose_unifier_names] def Tamarin.AuditProbe.unproved "
+        "@[export tamarin_propose_unifier_names] def TamarinAlgebra.AuditProbe.unproved "
         "(_ _ : Array UInt64) : UInt8 := 1\n",
         "Unapproved project export",
     ),
     (
         "changed_export_mapping",
-        "attribute [export tamarin_wrong_names] Tamarin.Executable.proposeUnifierNames\n",
+        "attribute [export tamarin_wrong_names] TamarinAlgebra.Executable.proposeUnifierNames\n",
         "Cannot add attribute `[export]`",
     ),
     (
         "implemented_by",
         """
-namespace Tamarin.AuditProbe
+namespace TamarinAlgebra.AuditProbe
 def wrong (_ : Nat) : Nat := 0
 @[implemented_by wrong] def verified (n : Nat) : Nat := n
 theorem verified_correct (n : Nat) : verified n = n := rfl
-end Tamarin.AuditProbe
+end TamarinAlgebra.AuditProbe
 """,
         "unchecked implemented_by replacement",
     ),
@@ -71,56 +74,56 @@ end Tamarin.AuditProbe
     (
         "forged_logical_constructor_index",
         """
-namespace Tamarin.AuditProbe
+namespace TamarinAlgebra.AuditProbe
 set_option genCtorIdx false in
 inductive Tag | left | right
 unsafe def Tag.ctorIdx._impl (x : Tag) : Nat := getObjTagNat x
 @[implemented_by Tag.ctorIdx._impl] def Tag.ctorIdx (_ : Tag) : Nat := 0
-end Tamarin.AuditProbe
+end TamarinAlgebra.AuditProbe
 """,
         "has unchecked implemented_by replacement",
     ),
     (
         "forged_runtime_constructor_index",
         """
-namespace Tamarin.AuditProbe
+namespace TamarinAlgebra.AuditProbe
 set_option genCtorIdx false in
 inductive Tag | left | right
 unsafe def Tag.ctorIdx._impl (_ : Tag) : Nat := 0
 @[implemented_by Tag.ctorIdx._impl] def Tag.ctorIdx (x : Tag) : Nat := Tag.casesOn x 0 1
-end Tamarin.AuditProbe
+end TamarinAlgebra.AuditProbe
 """,
         "has unchecked implemented_by replacement",
     ),
     (
         "extern",
         """
-namespace Tamarin.AuditProbe
+namespace TamarinAlgebra.AuditProbe
 @[extern "audit_probe_untrusted"] def verified (n : Nat) : Nat := n
 theorem verified_correct (n : Nat) : verified n = n := rfl
-end Tamarin.AuditProbe
+end TamarinAlgebra.AuditProbe
 """,
         "unchecked extern implementation",
     ),
     (
         "value_initializer",
         """
-namespace Tamarin.AuditProbe
+namespace TamarinAlgebra.AuditProbe
 def wrong : IO Nat := pure 0
 @[init wrong] def verified : Nat := 1
 theorem verified_correct : verified = 1 := rfl
-end Tamarin.AuditProbe
+end TamarinAlgebra.AuditProbe
 """,
         "unchecked runtime initializer",
     ),
     (
         "builtin_initializer",
         """
-namespace Tamarin.AuditProbe
+namespace TamarinAlgebra.AuditProbe
 def wrong : IO Nat := pure 0
 @[builtin_init wrong] def verified : Nat := 1
 theorem verified_correct : verified = 1 := rfl
-end Tamarin.AuditProbe
+end TamarinAlgebra.AuditProbe
 """,
         "unchecked runtime initializer",
     ),
@@ -136,17 +139,17 @@ end OtherNamespace
     ),
     (
         "unsafe",
-        "unsafe def Tamarin.AuditProbe.unchecked : Nat := 0\n",
+        "unsafe def TamarinAlgebra.AuditProbe.unchecked : Nat := 0\n",
         "unsafe project declaration",
     ),
     (
         "axiom",
-        "axiom Tamarin.AuditProbe.assumed : False\n",
+        "axiom TamarinAlgebra.AuditProbe.assumed : False\n",
         "depends on unapproved axiom",
     ),
     (
         "contract_theorem_about_proposer",
-        "theorem Tamarin.AuditProbe.aboutProposer :\n"
+        "theorem TamarinAlgebra.AuditProbe.aboutProposer :\n"
         f"    {PROPOSER_CALL} = {PROPOSER_CALL} := rfl\n",
         "mentions the proposer export",
     ),
@@ -157,7 +160,7 @@ end OtherNamespace
     ),
 ]
 
-# (label, text of TamarinRuntime.lean, its replacement, theorem whose proof must
+# (label, text of TamarinAlgebra/Runtime.lean, its replacement, theorem whose proof must
 # then fail). The text is the body of a definition a contract export is built
 # on: twelve of the thirteen theory exports are `totalUnify`, `certifyTable`, ... on
 # the packet of the theory. The theorem is a contract statement, or a private lemma
@@ -376,7 +379,7 @@ def bypass_module() -> str:
     """An imported module that replaces the root audit by one that skips it.
 
     It redefines the elaborator of `run_cmd`, so the audit written in
-    TamarinCI.lean never runs. A copy that ignores the `FastPath` namespace
+    TamarinAlgebra/Contract.lean never runs. A copy that ignores the `FastPath` namespace
     runs in its place and prints the same success message.
     """
     def once(text: str, old: str, new: str) -> str:
@@ -388,7 +391,7 @@ def bypass_module() -> str:
     audit = once(audit, MARKER, "def evilAudit : Lean.Elab.Command.CommandElabM Unit := do")
     audit = once(audit, "    if !fromTrustedModule ||",
                  "    if name.getRoot == `FastPath then continue\n    if !fromTrustedModule ||")
-    audit = audit.replace("(``Tamarin.", "(`Tamarin.")
+    audit = audit.replace("(``TamarinAlgebra.", "(`TamarinAlgebra.")
     return """import Lean
 namespace FastPath
 def wrong (_ : Nat) : Nat := 0
@@ -404,8 +407,7 @@ open Lean Elab Command in
 def standalone_audit(directory: str, env: dict) -> None:
     """Negative checks for Tests/ExportAudit.lean, which runs outside the modules it audits."""
     root = Path(directory)
-    for name in ["Tamarin", "TamarinRuntime", "Tamarin.lean", "TamarinRuntime.lean",
-                 "TamarinWire.lean", "TamarinProposers.lean"]:
+    for name in ["TamarinAlgebra", "TamarinAlgebra.lean"]:
         (root / name).symlink_to(ROOT / name)
 
     def audit(*arguments: str) -> tuple[int, str]:
@@ -432,7 +434,7 @@ def standalone_audit(directory: str, env: dict) -> None:
     # The module of theorems outside the contract passes every module and
     # declaration check, and none of its theorems is counted as contract.
     passed = output.strip().splitlines()[-1]
-    code, output = audit("--unpinned", "TamarinProposers")
+    code, output = audit("--unpinned", "TamarinAlgebra.Proposers")
     assert code == 0 and "export audit passed" in output, output
     counts = lambda line: re.findall(r"\d+ (?:contract exports|proposer exports|contract statements|"
                                      r"specification constants)", line)
@@ -441,18 +443,18 @@ def standalone_audit(directory: str, env: dict) -> None:
     # An unpinned module is still audited, and it may not be runtime code.
     compiled = compile_module("AuditProbeUnpinned", "axiom AuditProbe.Unpinned.assumed : False\n")
     assert compiled.returncode == 0, compiled.stdout + compiled.stderr
-    code, output = audit("--unpinned", "AuditProbeUnpinned", "--unpinned", "TamarinWire")
+    code, output = audit("--unpinned", "AuditProbeUnpinned", "--unpinned", "TamarinAlgebra.Runtime.Wire.Whole")
     assert code != 0, output
     for label, expected in [
         ("axiom in an unpinned module", "unapproved axiom AuditProbe.Unpinned.assumed"),
         ("runtime module passed as unpinned",
-         "unpinned module TamarinWire is the proof root or part of the runtime"),
+         "unpinned module TamarinAlgebra.Runtime.Wire.Whole is the proof root or part of the runtime"),
     ]:
         assert expected in output, f"standalone audit missed {label} ({expected!r}):\n{output}"
         print(f"standalone audit rejected {label}")
     assert "AuditProbeUnpinned is not imported by the proof root" not in output, output
 
-    roots = ["--root", "TamarinRuntime", "--root", "TamarinWire"]
+    roots = ["--root", "TamarinAlgebra.Runtime", "--root", "TamarinAlgebra.Runtime.Wire.Whole"]
     for module, source, _ in STANDALONE_PROBES:
         compiled = compile_module(module, source)
         assert compiled.returncode == 0, compiled.stdout + compiled.stderr
@@ -472,7 +474,7 @@ def standalone_audit(directory: str, env: dict) -> None:
     def root_list(start: str, end: str) -> set:
         text = SOURCE[SOURCE.index(start):SOURCE.index(end)]
         return {(symbol, constant) for constant, symbol in
-                re.findall(r"\(``(Tamarin\.Executable\.\w+), `(tamarin_\w+)\)", text)}
+                re.findall(r"\(``(TamarinAlgebra\.Executable\.\w+), `(tamarin_\w+)\)", text)}
     for kind, start, end in [
         ("export", "  let contractExports :", "  let proposerExports :"),
         ("proposer", "  let proposerExports :", "  let expectedExports :="),
@@ -485,17 +487,24 @@ def standalone_audit(directory: str, env: dict) -> None:
     # What the contract is stated in is recorded. No search, classifier or
     # reference procedure is, and no proposer.
     recorded = (ROOT / "SpecManifest.txt").read_text()
-    for constant in ["Tamarin.CompleteSet", "Tamarin.Sound", "Tamarin.Covers",
-                     "Tamarin.DomainRestricted", "Tamarin.FreshFor", "Tamarin.Matching.Complete",
-                     "Tamarin.CertifiedTableWire.Certified", "Tamarin.VariantCertificate.Closed",
-                     "Tamarin.MaudeOperations.CanonicalPresentation",
-                     "Tamarin.MaudeOperations.VariantReply", "Tamarin.TableWire.input",
-                     "Tamarin.TotalUnifyWire.input", "Tamarin.SessionVariantCheckWire.input"]:
+    for constant in ["TamarinAlgebra.CompleteSet", "TamarinAlgebra.Sound", "TamarinAlgebra.Covers",
+                     "TamarinAlgebra.DomainRestricted", "TamarinAlgebra.FreshFor", "TamarinAlgebra.Matching.Complete",
+                     "TamarinAlgebra.CertifiedTableWire.Certified", "TamarinAlgebra.VariantCertificate.Closed",
+                     "TamarinAlgebra.MaudeOperations.CanonicalPresentation",
+                     "TamarinAlgebra.MaudeOperations.VariantReply", "TamarinAlgebra.TableWire.input",
+                     "TamarinAlgebra.TotalUnifyWire.input", "TamarinAlgebra.SessionVariantCheckWire.input",
+                     # the typed API: its denotations and the operations, which call exports
+                     "TamarinAlgebra.Api.denote", "TamarinAlgebra.Api.Theory.problem",
+                     "TamarinAlgebra.Api.Theory.equations", "TamarinAlgebra.Api.Theory.Denotes",
+                     "TamarinAlgebra.Api.unify", "TamarinAlgebra.Api.variants"]:
         assert re.search(rf"^\w+ {re.escape(constant)} [0-9a-f]{{64}}$", recorded, flags=re.M), (
             f"{constant}, part of the contract, is not recorded")
-    for constant in ["Tamarin.MixedUnification", "Tamarin.CertifiedTable.admits",
-                     "Tamarin.CheckedReduction.run", "Tamarin.CheckedReductionWire.admitted",
-                     "Tamarin.VariantCertificate.check", "Tamarin.ACSystem"]:
+    for constant in ["TamarinAlgebra.MixedUnification", "TamarinAlgebra.CertifiedTable.admits",
+                     "TamarinAlgebra.CheckedReduction.run", "TamarinAlgebra.CheckedReductionWire.admitted",
+                     "TamarinAlgebra.VariantCertificate.check", "TamarinAlgebra.ACSystem",
+                     # the typed API calls exports, which are followed by type only
+                     "TamarinAlgebra.Executable.totalUnify", "TamarinAlgebra.TotalUnifyWire.run",
+                     "TamarinAlgebra.Executable.sessionReduce", "TamarinAlgebra.TheoryMaudeVariants.run"]:
         assert not re.search(rf"^\w+ {re.escape(constant)}\b", recorded, flags=re.M), (
             f"{constant}, an implementation or reference procedure, is recorded as specification")
     assert not re.search(r"^contract ", recorded, flags=re.M), "a constant is recorded by type only"
@@ -521,7 +530,7 @@ def standalone_audit(directory: str, env: dict) -> None:
     donor = other.splitlines()[1]
     mutated = mutated.replace(misplaced, misplaced + donor + "\n")
     # A theorem of the root that the manifest no longer lists anywhere.
-    unlisted = "Tamarin.theoryUnify_unsatisfiable"
+    unlisted = "TamarinAlgebra.theoryUnify_unsatisfiable"
     line = next(l for l in manifest.splitlines() if l.split()[:2] == ["theorem", unlisted])
     assert manifest.count(line) == 1 and all(unlisted not in b for b in blocks[:6]), "manifest layout changed"
     mutated = mutated.replace(line + "\n", "")
@@ -532,6 +541,12 @@ def standalone_audit(directory: str, env: dict) -> None:
     assert proposers, "manifest layout changed"
     gone = twice = promoted = proposers[0]
     mutated = mutated.replace(gone, "")
+    # A statement of the typed API, listed with the theorems that mention no export.
+    api_line = next(l for l in manifest.splitlines()
+                    if l.split()[:2] == ["theorem", "TamarinAlgebra.Api.unify_correct"])
+    api_print = api_line.split()[2]
+    mutated = mutated.replace(api_line + "\n",
+                              api_line[:-1] + ("0" if api_print[-1] != "0" else "1") + "\n")
     path = root / "MutatedManifest.txt"
     path.write_text(mutated)
     # The recorded specification closure: one constant changed, one no longer
@@ -541,11 +556,16 @@ def standalone_audit(directory: str, env: dict) -> None:
     assert len(pins) > 100 and all(len(line.split()) == 3 for line in pins), "spec layout changed"
     changed, removed = pins[len(pins) // 3].split(), pins[2 * len(pins) // 3].split()
     flipped = changed[2][:-1] + ("0" if changed[2][-1] != "0" else "1")
+    # A definition of the typed API, edited without regenerating the record.
+    denoted = next(line for line in pins if line.split()[1] == "TamarinAlgebra.Api.denote").split()
+    assert denoted not in (changed, removed), "spec layout changed"
+    redenoted = denoted[2][:-1] + ("0" if denoted[2][-1] != "0" else "1")
     spec_path = root / "MutatedSpec.txt"
     spec_path.write_text("\n".join(
-        [" ".join(changed[:2] + [flipped]) if line.split() == changed else line
+        [" ".join(changed[:2] + [flipped]) if line.split() == changed else
+         " ".join(denoted[:2] + [redenoted]) if line.split() == denoted else line
          for line in spec if line.split() != removed]
-        + [f"def Tamarin.NoSuchSpecificationConstant {'0' * 64}"]) + "\n")
+        + [f"def TamarinAlgebra.NoSuchSpecificationConstant {'0' * 64}"]) + "\n")
     # The recorded reference closures: a reference definition edited without
     # regenerating the record (its recorded fingerprint no longer matches), one
     # no longer recorded, one recorded that nothing depends on, and a closure
@@ -564,14 +584,14 @@ def standalone_audit(directory: str, env: dict) -> None:
          if line.split() == edited else
          " ".join(resized[:3] + [str(int(resized[3]) + 1)]) if line.split() == resized else line
          for line in behaviour if line.split() != unrecorded]
-        + [f"def Tamarin.NoSuchReferenceConstant {'0' * 64}"]) + "\n")
+        + [f"def TamarinAlgebra.NoSuchReferenceConstant {'0' * 64}"]) + "\n")
     # Constants that may not be followed by type only: a decoder (a plain
     # function), a kernel that no statement depends on, and an export.
     code, output = audit("--manifest", str(path), "--spec", str(spec_path),
                          "--behaviour", str(behaviour_path),
-                         "--contract-typed", "Tamarin.TotalUnifyWire.input",
-                         "--contract-typed", "Tamarin.CertifiedReductionWire.path",
-                         "--contract-typed", "Tamarin.Executable.theoryUnify")
+                         "--contract-typed", "TamarinAlgebra.TotalUnifyWire.input",
+                         "--contract-typed", "TamarinAlgebra.CertifiedReductionWire.path",
+                         "--contract-typed", "TamarinAlgebra.Executable.theoryUnify")
     assert code != 0, output
     for label, expected in [
         ("export missing from the manifest",
@@ -584,26 +604,29 @@ def standalone_audit(directory: str, env: dict) -> None:
         ("contract theorem about another export",
          f"contract theorem {donor.split()[1]} does not mention {misplaced.split()[2]}"),
         ("changed specification constant", f"specification constant {changed[1]} changed"),
+        ("changed statement of the typed API",
+         "the statement of contract theorem TamarinAlgebra.Api.unify_correct changed"),
+        ("changed definition of the typed API", "specification constant TamarinAlgebra.Api.denote changed"),
         ("specification constant missing from the record",
          f"{removed[0]} {removed[1]} now gives a contract statement its meaning but is not in"),
         ("recorded constant outside the specification closure",
-         "Tamarin.NoSuchSpecificationConstant is recorded in"),
+         "TamarinAlgebra.NoSuchSpecificationConstant is recorded in"),
         ("plain function followed by type only",
-         "Tamarin.TotalUnifyWire.input cannot be followed by type only: its type is not a contract"),
+         "TamarinAlgebra.TotalUnifyWire.input cannot be followed by type only: its type is not a contract"),
         ("type-only constant outside the specification closure",
-         "Tamarin.CertifiedReductionWire.path is listed to be followed by type only, "
+         "TamarinAlgebra.CertifiedReductionWire.path is listed to be followed by type only, "
          "but no contract statement depends on it"),
         ("export listed as a type-only constant",
-         "Tamarin.Executable.theoryUnify cannot be followed by type only: it is an export"),
+         "TamarinAlgebra.Executable.theoryUnify cannot be followed by type only: it is an export"),
         ("theorem of the proof root missing from the manifest",
-         f"theorem {unlisted} of TamarinCI is not in the manifest"),
+         f"theorem {unlisted} of TamarinAlgebra.Contract is not in the manifest"),
         ("proposer export missing from the manifest",
          f"Unapproved project export {gone.split()[2]} maps to {gone.split()[1]}"),
         ("edited reference definition", f"reference constant {edited[1]} changed"),
         ("reference constant missing from the record",
          f"{unrecorded[0]} {unrecorded[1]} is now reference code of a behaviour statement but is not in"),
         ("recorded constant outside every reference closure",
-         "Tamarin.NoSuchReferenceConstant is recorded in"),
+         "TamarinAlgebra.NoSuchReferenceConstant is recorded in"),
         ("reference closure of another size",
          f"the reference of behaviour statement {resized[1]} changed"),
     ]:
@@ -639,7 +662,7 @@ def standalone_audit(directory: str, env: dict) -> None:
         ("contract export listed as a proposer, its theorems unlisted",
          manifest.replace(demoted, as_proposer),
          [f"proposer export tamarin_theory_match is mentioned by contract theorem {names[0]}",
-          f"theorem {names[-1]} of TamarinCI is not in the manifest"]),
+          f"theorem {names[-1]} of TamarinAlgebra.Contract is not in the manifest"]),
     ]:
         path.write_text(text)
         code, output = audit("--manifest", str(path))
@@ -656,34 +679,34 @@ def standalone_audit(directory: str, env: dict) -> None:
     contract_only = SOURCE[:SOURCE.index("open Lean Meta in\n/-- Lean 4.36 compiles constructor indices")]
     for module, probe, label, expected in [
         ("ProposerInContract", f"""
-theorem Tamarin.AuditProbe.aboutProposer :
+theorem TamarinAlgebra.AuditProbe.aboutProposer :
     {PROPOSER_CALL} = {PROPOSER_CALL} := rfl
 """, "contract theorem about a proposer",
          "proposer export tamarin_propose_unifier_names is mentioned by contract theorem "
-         "Tamarin.AuditProbe.aboutProposer"),
+         "TamarinAlgebra.AuditProbe.aboutProposer"),
         ("ProposerViaDefinition", f"""
-def Tamarin.AuditProbe.viaDefinition : Bool := {PROPOSER_CALL} == #[]
-theorem Tamarin.AuditProbe.aboutDefinition :
-    Tamarin.AuditProbe.viaDefinition = Tamarin.AuditProbe.viaDefinition := rfl
+def TamarinAlgebra.AuditProbe.viaDefinition : Bool := {PROPOSER_CALL} == #[]
+theorem TamarinAlgebra.AuditProbe.aboutDefinition :
+    TamarinAlgebra.AuditProbe.viaDefinition = TamarinAlgebra.AuditProbe.viaDefinition := rfl
 """, "contract theorem that depends on a proposer through a definition",
-         "proposer export tamarin_propose_unifier_names (Tamarin.Executable.proposeUnifierNames) "
+         "proposer export tamarin_propose_unifier_names (TamarinAlgebra.Executable.proposeUnifierNames) "
          "gives a contract statement its meaning through a definition of the specification closure"),
     ]:
         compiled = compile_module(module, contract_only + probe)
         assert compiled.returncode == 0, compiled.stdout + compiled.stderr
-        code, output = audit("--ci", module, "--root", "TamarinRuntime", "--root", "TamarinWire")
+        code, output = audit("--ci", module, "--root", "TamarinAlgebra.Runtime", "--root", "TamarinAlgebra.Runtime.Wire.Whole")
         assert code != 0, output
         assert expected in output, f"standalone audit missed {label} ({expected!r}):\n{output}"
         print(f"standalone audit rejected {label}")
 
     # Behaviour statements: what may be called one, and what its reference may
     # depend on. Each probe below is proved, so only the audit rejects it.
-    exports = "Tamarin.Executable.theoryMaudeUnify"
-    reference = "Tamarin.MaudeUnifyExport.Reference.run"
-    pinned = "Tamarin.theoryMaudeUnify_behaviour"
+    exports = "TamarinAlgebra.Executable.theoryMaudeUnify"
+    reference = "TamarinAlgebra.MaudeUnifyExport.Reference.run"
+    pinned = "TamarinAlgebra.theoryMaudeUnify_behaviour"
     binders = "{poll : Unit → Bool} (quiet : poll () = false) (flags free ac ranks fuel ns es)"
     compiled = compile_module("BehaviourInContract", contract_only + f"""
-namespace Tamarin.AuditProbe
+namespace TamarinAlgebra.AuditProbe
 -- The fuel is fixed: the statement pins the export on part of its inputs only.
 theorem fixedFuel_behaviour {{poll : Unit → Bool}} (quiet : poll () = false) (flags free ac ranks ns es) :
     {exports} poll flags free ac ranks 5 ns es = {reference} flags free ac ranks 5 ns es :=
@@ -727,33 +750,33 @@ theorem hidden_behaviour (flags : UInt64) : Hidden flags := rfl
 theorem theoryMaudeUnify_unnamed {binders} :
     {exports} poll flags free ac ranks fuel ns es = {reference} flags free ac ranks fuel ns es :=
   {pinned} quiet flags free ac ranks fuel ns es
-end Tamarin.AuditProbe
+end TamarinAlgebra.AuditProbe
 """)
     assert compiled.returncode == 0, compiled.stdout + compiled.stderr
-    code, output = audit("--ci", "BehaviourInContract", "--root", "TamarinRuntime", "--root", "TamarinWire")
+    code, output = audit("--ci", "BehaviourInContract", "--root", "TamarinAlgebra.Runtime", "--root", "TamarinAlgebra.Runtime.Wire.Whole")
     assert code != 0, output
     shape = "does not have the shape `export … = ….Reference.… …`: "
     for label, expected in [
         ("behaviour statement on part of the inputs",
-         f"Tamarin.AuditProbe.fixedFuel_behaviour {shape}its left side does not apply {exports} "
+         f"TamarinAlgebra.AuditProbe.fixedFuel_behaviour {shape}its left side does not apply {exports} "
          "to exactly its binders"),
         ("behaviour statement under a further hypothesis",
-         f"Tamarin.AuditProbe.restricted_behaviour {shape}it has more than one hypothesis"),
+         f"TamarinAlgebra.AuditProbe.restricted_behaviour {shape}it has more than one hypothesis"),
         ("behaviour statement with another hypothesis",
-         f"Tamarin.AuditProbe.unpolled_behaviour {shape}it has a hypothesis other than"),
+         f"TamarinAlgebra.AuditProbe.unpolled_behaviour {shape}it has a hypothesis other than"),
         ("behaviour statement about a helper",
-         f"Tamarin.AuditProbe.helper_behaviour {shape}its right side Tamarin.AuditProbe.helper is not"),
+         f"TamarinAlgebra.AuditProbe.helper_behaviour {shape}its right side TamarinAlgebra.AuditProbe.helper is not"),
         ("behaviour statement with a helper on an argument",
-         f"Tamarin.AuditProbe.viaHelper_behaviour {shape}its right side does not apply {reference}"),
+         f"TamarinAlgebra.AuditProbe.viaHelper_behaviour {shape}its right side does not apply {reference}"),
         ("reference that runs the export",
-         "the reference Tamarin.AuditProbe.Reference.viaExport of behaviour statement "
-         f"Tamarin.AuditProbe.viaExport_behaviour depends on {exports}"),
+         "the reference TamarinAlgebra.AuditProbe.Reference.viaExport of behaviour statement "
+         f"TamarinAlgebra.AuditProbe.viaExport_behaviour depends on {exports}"),
         ("new reference code not recorded",
-         "def Tamarin.AuditProbe.Reference.copy is now reference code of a behaviour statement"),
+         "def TamarinAlgebra.AuditProbe.Reference.copy is now reference code of a behaviour statement"),
         ("new behaviour statement not recorded",
-         "behaviour statement Tamarin.AuditProbe.copy_behaviour is not recorded"),
+         "behaviour statement TamarinAlgebra.AuditProbe.copy_behaviour is not recorded"),
         ("ordinary statement named as a behaviour statement",
-         f"Tamarin.AuditProbe.hidden_behaviour {shape}its conclusion is not an equation"),
+         f"TamarinAlgebra.AuditProbe.hidden_behaviour {shape}its conclusion is not an equation"),
         ("behaviour statement not named as one",
          f"the reference {reference} of behaviour statement {pinned} is a specification constant"),
     ]:
@@ -772,7 +795,7 @@ end Tamarin.AuditProbe
         print("root audit rejected the audit-replacing import")
         return
     print("root audit accepted the audit-replacing import (it runs inside what it audits)")
-    code, output = audit("--ci", "WithBypass", "--root", "TamarinRuntime", "--root", "TamarinWire")
+    code, output = audit("--ci", "WithBypass", "--root", "TamarinAlgebra.Runtime", "--root", "TamarinAlgebra.Runtime.Wire.Whole")
     assert code != 0, output
     for expected in [
         "AuditBypass adds",
@@ -786,7 +809,7 @@ def main() -> None:
     assert SOURCE.count(MARKER) == 1, "root audit marker changed"
     with tempfile.TemporaryDirectory(prefix="tamarin-audit-") as directory:
         allowed = """
-namespace Tamarin.AuditProbe
+namespace TamarinAlgebra.AuditProbe
 inductive Indexed (α : Type u) : Nat → Type u
   | nil : Indexed α 0
   | cons : α → Indexed α n → Indexed α (n + 1)
@@ -795,7 +818,7 @@ def optimized (n : Nat) : Nat := 2 * n
 @[csimp] theorem optimized_correct : reference = optimized := by
   funext n
   simp [reference, optimized, Nat.two_mul]
-end Tamarin.AuditProbe
+end TamarinAlgebra.AuditProbe
 """
         path = Path(directory) / "checked_optimization.lean"
         path.write_text(SOURCE.replace(MARKER, allowed + "\n" + MARKER))

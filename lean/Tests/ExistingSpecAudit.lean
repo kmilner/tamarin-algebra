@@ -1,6 +1,6 @@
-import Tamarin
+import TamarinAlgebra
 
-namespace Tamarin.ExistingSpecAudit
+namespace TamarinAlgebra.ExistingSpecAudit
 open Pairing (signature PTerm PSubst)
 open Rewriting
 
@@ -113,4 +113,4 @@ example : CompleteVariants (ruleRoot extraRules) [start] [valueOnly] ∧
   · have captured := unsafeValue.values (.var w) (List.mem_singleton_self _) w rfl
     exact captured.elim (noObserved w) (fun h => h (List.mem_singleton_self _))
 
-end Tamarin.ExistingSpecAudit
+end TamarinAlgebra.ExistingSpecAudit

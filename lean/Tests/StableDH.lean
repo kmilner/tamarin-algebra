@@ -1,9 +1,9 @@
-import TamarinProposers
+import TamarinAlgebra.Proposers
 
 /-! Instantiate AC exclusion against every rule of the DH presentation.
 The product theorem permits arbitrary normalized substitutions, including the
 diagonal where both query variables denote the same fresh value. -/
-namespace Tamarin.StableDHTests
+namespace TamarinAlgebra.StableDHTests
 open Rewriting Rewriting.ConstructorVariants Rewriting.StableVariants
 
 private inductive F where
@@ -239,4 +239,4 @@ example :
     apply norm (mul a a)
     exact ⟨_,_,.refl _,.ac_left () a (.root ⟨_,List.mem_cons_self,.identity,rfl,rfl⟩),.refl _⟩
 
-end Tamarin.StableDHTests
+end TamarinAlgebra.StableDHTests

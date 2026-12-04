@@ -1,6 +1,6 @@
-import TamarinRuntime
+import TamarinAlgebra.Runtime
 
-namespace Tamarin.TheoryUnifyCheckedTests
+namespace TamarinAlgebra.TheoryUnifyCheckedTests
 
 /-! The total unifier and the check of a proposed family in one call: the
 reply of `theoryUnifyCheck` on the family, one row, then the reply of
@@ -102,4 +102,4 @@ proposed member of the same shape, the one at the same place first. -/
 #guard UnifyChecked.hints unifier #[] == #[0, 1]
 #guard UnifyChecked.hints #[#[1]] (first ++ second) == #[]
 
-end Tamarin.TheoryUnifyCheckedTests
+end TamarinAlgebra.TheoryUnifyCheckedTests

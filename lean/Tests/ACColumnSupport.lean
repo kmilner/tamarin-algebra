@@ -1,6 +1,6 @@
-import Tamarin.ACColumnSupport
+import TamarinAlgebra.AC.Feasibility.ACColumnSupport
 
-open Tamarin Tamarin.ACBasis Tamarin.ACFeasibility Tamarin.ACFeasibility.ColumnSupport
+open TamarinAlgebra TamarinAlgebra.ACBasis TamarinAlgebra.ACFeasibility TamarinAlgebra.ACFeasibility.ColumnSupport
 
 -- Thirty-eight columns share the same positive contribution. The final two
 -- columns can pay either row independently, or both at an incompatible ratio.

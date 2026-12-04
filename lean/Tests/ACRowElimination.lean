@@ -1,10 +1,10 @@
-import Tamarin.ACRowElimination
-import Tamarin.FiniteOccurs
-import Tamarin.MatchingFree
+import TamarinAlgebra.AC.System.ACRowElimination
+import TamarinAlgebra.Core.FiniteOccurs
+import TamarinAlgebra.Match.MatchingFree
 
 /-! Two PFS packet shapes. All terms below may have arbitrary normalized
 or reducible images. These are ordinary unification equations modulo B. -/
-namespace Tamarin.ACRowEliminationTests
+namespace TamarinAlgebra.ACRowEliminationTests
 open ACRowElimination
 private abbrev sig : Signature where
   FreeSym := Unit
@@ -81,4 +81,4 @@ example : ¬Certificate (⟨[0],[1]⟩ : Row Nat) ⟨[0,0],[1,2]⟩ ⟨[0],[2,2]
 example (f : sig.ACSym) (x : T) (σ : Substitution sig) : ¬Holds ⟨[x],[]⟩ f id σ :=
   empty_side f id σ x []
 
-end Tamarin.ACRowEliminationTests
+end TamarinAlgebra.ACRowEliminationTests

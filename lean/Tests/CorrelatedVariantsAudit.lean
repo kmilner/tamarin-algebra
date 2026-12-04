@@ -1,11 +1,11 @@
-import TamarinProposers
+import TamarinAlgebra.Proposers
 
 /-! Regression for the two value tuples printed by Maude for the YubiKey
 query. The sole equation in this test is project(l + r) = l with pure AC +.
 Both occurrences may select the same factor. Keeping the printed tuples
 intact still misses that legal joint result under CompleteVariants. -/
-namespace Tamarin.Rewriting.CorrelatedVariantsAudit
-open Tamarin.Pairing (signature PTerm)
+namespace TamarinAlgebra.Rewriting.CorrelatedVariantsAudit
+open TamarinAlgebra.Pairing (signature PTerm)
 
 private def x : Variable := ⟨0, .msg⟩
 private def l : Variable := ⟨1, .msg⟩
@@ -71,4 +71,4 @@ theorem printed_variants_incomplete :
     change (0 + 1 : Nat) = 0 + 0 at weights
     omega
 
-end Tamarin.Rewriting.CorrelatedVariantsAudit
+end TamarinAlgebra.Rewriting.CorrelatedVariantsAudit

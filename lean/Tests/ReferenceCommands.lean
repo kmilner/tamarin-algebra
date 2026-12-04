@@ -1,11 +1,11 @@
-import Tamarin.ACEquationExtensions
-import Tamarin.CompleteNarrowing
-import Tamarin.FoldingNarrowing
-import Tamarin.MaudeOperationRefinements
-import Tamarin.Pairing
-import Tamarin.UnifierSorts
+import TamarinAlgebra.AC.System.ACEquationExtensions
+import TamarinAlgebra.Variants.Narrowing.CompleteNarrowing
+import TamarinAlgebra.Variants.Narrowing.FoldingNarrowing
+import TamarinAlgebra.Maude.MaudeOperationRefinements
+import TamarinAlgebra.Theory.Pairing.Pairing
+import TamarinAlgebra.Unify.Answers.UnifierSorts
 
-namespace Tamarin.ReferenceCommands.Tests
+namespace TamarinAlgebra.ReferenceCommands.Tests
 open Rewriting
 private abbrev S := Pairing.signature
 private def a : Term S := .atom (0,.msg)
@@ -180,4 +180,4 @@ private def reaches (rows : List (ReferenceVariantFrontier.Point S 2)) (image ta
     !(reaches rows image (wrapped after b))
 #guard ((generated (s := S)).variants [] []).length == 1
 
-end Tamarin.ReferenceCommands.Tests
+end TamarinAlgebra.ReferenceCommands.Tests

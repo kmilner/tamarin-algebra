@@ -1,0 +1,496 @@
+import TamarinAlgebra.Spec
+import TamarinAlgebra.Runtime
+
+/-!
+# The typed interface
+
+Unification, matching, certification of a theory, reduction and variants on
+terms written as Lean values, without the machine words of the exports.
+
+* `Symbol`, `Term`, `Theory`: what a user writes. A term is a variable, a name
+  (a rigid constant) or an application of a symbol; a theory is a
+  `TamarinAlgebra.Theory.Signature` (the equational builtins, the arities of
+  the user's free symbols, the number of the user's AC symbols) and the user's
+  rewrite rules, oriented left to right.
+* `Theory.Sig`, `Theory.denote`: what a term means. `Theory.Sig T` is the
+  signature of the specification (`Spec/Algebra.lean`) with the symbols of the
+  theory and every name; `Theory.denote T t` is the term of the specification
+  that `t` denotes, `none` when `t` applies a symbol the theory does not
+  declare or applies it to the wrong number of arguments.
+  `Theory.problem`, `Theory.equations` and `Theory.Denotes` lift that to
+  equations, to the rules of the theory (its builtin rules first) and to
+  substitutions.
+* `unify`, `matchTerms`, `certify`, `reduce`, `variants`: the operations.
+  Each encodes its arguments as the packets of an export of
+  `TamarinAlgebra/Runtime.lean`, calls it with a `poll` that never says stop,
+  and decodes the reply. A reply is `.answer`, `.gaveUp` (no claim) or
+  `.malformed` (the input does not denote).
+
+What each answer means is stated in `TamarinAlgebra/Contract.lean`, section
+"Typed API" (`Api.unify_correct`, `Api.matchTerms_correct`,
+`Api.certify_sound`, `Api.reduce_correct`, `Api.variants_correct`), in terms
+of the definitions of `Spec/` applied to the denotations of the inputs and the
+outputs. `Tests/ApiExample.lean` shows them in use.
+-/
+
+namespace TamarinAlgebra.Api
+
+/-! ## What a user writes -/
+
+set_option deriving.decEq.linear_construction_threshold 20 in
+/-- The function symbols of a theory. The builtins are those of
+`Spec/Wire/Theory.lean`: Diffie–Hellman (`exp`, `inv`, `one`, `dhNeutral`, and
+the AC product `mult`), exclusive or (AC `xor`, `zero`), bilinear pairing
+(`pmult`, the commutative `em`), multisets (AC `union`) and natural numbers
+(AC `tplus`, `tone`). `user i` is the `i`-th free symbol of the signature's
+`free` list, `userAC j` its `j`-th AC symbol. A builtin is a symbol of a
+theory only when its builtin is enabled. -/
+inductive Symbol where
+  | exp | inv | one | dhNeutral | mult
+  | xor | zero
+  | pmult | em
+  | union
+  | tplus | tone
+  | user (i : Nat)
+  | userAC (j : Nat)
+  deriving DecidableEq, Repr
+
+/-- A term: a variable or a name, each with an identifier and a sort, or a
+symbol applied to arguments. An AC symbol takes two or more arguments, read as
+a product nested to the right. -/
+inductive Term where
+  | var (id : Nat) (sort : SortId)
+  | name (id : Nat) (sort : SortId)
+  | app (symbol : Symbol) (args : List Term)
+  deriving Repr, BEq
+
+instance : Inhabited Term := ⟨.var 0 .msg⟩
+
+/-- A theory: its signature and its user rules, each oriented left to right.
+The builtin rules of the enabled builtins are added to the user rules. A rule
+may not contain a name (write a constant as a nullary user symbol). -/
+structure Theory where
+  signature : TamarinAlgebra.Theory.Signature
+  rules : List (Term × Term)
+
+/-- A substitution as a list of bindings. A variable is sent to the term of
+its first binding, and to itself when it has none. -/
+abbrev Subst := List (Variable × Term)
+
+/-- A variant: a substitution and the values of the query under it. -/
+structure Variant where
+  subst : Subst
+  values : List Term
+  deriving Repr, BEq
+
+/-- The reply of an operation. `gaveUp` claims nothing; `malformed` is the
+reply to an input that does not denote (see each operation). -/
+inductive Reply (α : Type) where
+  | answer (a : α)
+  | gaveUp
+  | malformed
+  deriving Repr, BEq
+
+/-! ## What a term means -/
+
+/-- The wire code `(kind, id)` of a symbol: kind 2 free, 3 C, 4 AC, and the
+fixed ids of `Spec/Wire/Theory.lean`. A user symbol must be declared. -/
+def Symbol.code (S : TamarinAlgebra.Theory.Signature) : Symbol → Option (UInt64 × UInt64)
+  | .exp => some (2, TamarinAlgebra.Theory.Free.exp)
+  | .inv => some (2, TamarinAlgebra.Theory.Free.inv)
+  | .one => some (2, TamarinAlgebra.Theory.Free.one)
+  | .dhNeutral => some (2, TamarinAlgebra.Theory.Free.dhNeutral)
+  | .mult => some (4, TamarinAlgebra.Theory.AC.mult)
+  | .xor => some (4, TamarinAlgebra.Theory.AC.xor)
+  | .zero => some (2, TamarinAlgebra.Theory.Free.zero)
+  | .pmult => some (2, TamarinAlgebra.Theory.Free.pmult)
+  | .em => some (3, TamarinAlgebra.Theory.C.em)
+  | .union => some (4, TamarinAlgebra.Theory.AC.union)
+  | .tplus => some (4, TamarinAlgebra.Theory.AC.tplus)
+  | .tone => some (2, TamarinAlgebra.Theory.Free.tone)
+  | .user i => if i < S.free.size then some (2, TamarinAlgebra.Theory.base + i.toUInt64) else none
+  | .userAC j => if j < S.ac.toNat then some (4, TamarinAlgebra.Theory.base + j.toUInt64) else none
+
+/-- The declarations of a signature, without names. -/
+abbrev dictionary (S : TamarinAlgebra.Theory.Signature) : TotalUnifyWire.Dictionary := ⟨S.symbols, []⟩
+
+/-- The signature of the specification for the symbols of `S`: the declared
+symbols of the theory, and every name `(id, sort)` (`TableAmbient.sig`). -/
+abbrev Sig (S : TamarinAlgebra.Theory.Signature) : Signature := TableAmbient.sig (dictionary S)
+
+mutual
+/-- The term of the specification a term denotes: an application is the free,
+C or AC application of the declared symbol (`SessionWire.app`), and `none`
+when the symbol is not declared or has the wrong number of arguments. -/
+def denote (S : TamarinAlgebra.Theory.Signature) : Term → Option (TamarinAlgebra.Term (Sig S))
+  | .var id s => some (.var ⟨id, s⟩)
+  | .name id s => some (.atom (.inr (id, s)))
+  | .app f args => do
+    let (k, id) ← f.code S
+    SessionWire.app (dictionary S) k id (← denoteArgs S args)
+
+def denoteArgs (S : TamarinAlgebra.Theory.Signature) :
+    List Term → Option (List (TamarinAlgebra.Term (Sig S)))
+  | [] => some []
+  | t :: ts => do return (← denote S t) :: (← denoteArgs S ts)
+end
+
+/-- The signature of the terms of a theory. -/
+abbrev Theory.Sig (T : Theory) : Signature := Api.Sig T.signature
+
+/-- The term a term denotes in the theory. -/
+abbrev Theory.denote (T : Theory) (t : Term) : Option (TamarinAlgebra.Term T.Sig) := Api.denote T.signature t
+
+/-- Equations as a problem of the specification (`Spec/Unification.lean`). -/
+def Theory.problem (T : Theory) (eqs : List (Term × Term)) : Option (Problem T.Sig) :=
+  eqs.mapM fun e => do return ⟨← T.denote e.1, ← T.denote e.2⟩
+
+mutual
+/-- Whether a name occurs in a term. -/
+def Term.hasName : Term → Bool
+  | .var .. => false
+  | .name .. => true
+  | .app _ args => Term.hasNameArgs args
+
+def Term.hasNameArgs : List Term → Bool
+  | [] => false
+  | t :: ts => t.hasName || Term.hasNameArgs ts
+end
+
+/-- The rules of the theory: the rules of its enabled builtins
+(`Theory.Signature.builtinEquations`), then the user's rules. `none` when a
+user rule does not denote or contains a name. -/
+def Theory.equations (T : Theory) : Option (Problem T.Sig) := do
+  guard (T.rules.all fun e => !e.1.hasName && !e.2.hasName)
+  let bs ← T.signature.builtinEquations (dictionary T.signature)
+  let us ← T.problem T.rules
+  return TableAmbient.liftRules bs ++ us
+
+/-- The term a variable is sent to. -/
+def Subst.image (a : Subst) (v : Variable) : Term :=
+  (a.lookup v).getD (.var v.id v.sort)
+
+/-- `σ` is the substitution of the bindings `a`: every variable has the
+denotation of its image under `a`. -/
+def Theory.Denotes (T : Theory) (a : Subst) (σ : Substitution T.Sig) : Prop :=
+  ∀ v, T.denote (a.image v) = some (σ.image v)
+
+/-- `r` is the variant of the specification that `a` denotes. -/
+def Theory.DenotesVariant (T : Theory) (a : Variant) (r : Rewriting.Variant T.Sig) : Prop :=
+  T.Denotes a.subst r.subst ∧ a.values.mapM T.denote = some r.values
+
+/-! ## Encoding and decoding
+
+The operations write their terms as the node rows of `Spec/Wire/Theory.lean`
+and read the replies with the decoders of `Spec/Wire/`. -/
+
+/-- The word of a sort in a row: pub 0, fresh 1, msg 2, node 3, nat 4. -/
+def sortWord : SortId → UInt64
+  | .pub => 0 | .fresh => 1 | .msg => 2 | .node => 3 | .nat => 4
+
+mutual
+/-- The rows of a term appended to `rows` in postorder: its root is the last
+row. A variable is `0, id, sort`, a name `1, id, sort`, an application
+`kind, id, child row…`. -/
+def Term.rows (S : TamarinAlgebra.Theory.Signature) : Term → Array (Array UInt64) → Array (Array UInt64)
+  | .var id s, rows => rows.push #[0, id.toUInt64, sortWord s]
+  | .name id s, rows => rows.push #[1, id.toUInt64, sortWord s]
+  | .app f args, rows =>
+    let code := (f.code S).getD (0, 0)
+    let (rows, children) := Term.argRows S args rows #[]
+    rows.push (#[code.1, code.2] ++ children)
+
+/-- The rows of a list of terms, and the row of each one's root. -/
+def Term.argRows (S : TamarinAlgebra.Theory.Signature) :
+    List Term → Array (Array UInt64) → Array UInt64 → Array (Array UInt64) × Array UInt64
+  | [], rows, roots => (rows, roots)
+  | t :: ts, rows, roots =>
+    let rows := t.rows S rows
+    Term.argRows S ts rows (roots.push (rows.size - 1).toUInt64)
+end
+
+mutual
+/-- Every identifier of a variable or a name fits in a word. -/
+def Term.fits : Term → Bool
+  | .var id _ | .name id _ => decide (id < UInt64.size)
+  | .app _ args => Term.fitsArgs args
+
+def Term.fitsArgs : List Term → Bool
+  | [] => true
+  | t :: ts => t.fits && Term.fitsArgs ts
+end
+
+/-- The rows and the roots of a list of terms. -/
+def encode (S : TamarinAlgebra.Theory.Signature) (ts : List Term) : Array (Array UInt64) × Array UInt64 :=
+  Term.argRows S ts #[] #[]
+
+/-- Whether the rows of `ts` can be written: every identifier fits in a word
+and there are fewer than `2^64` rows. -/
+def encodable (S : TamarinAlgebra.Theory.Signature) (ts : List Term) : Bool :=
+  Term.fitsArgs ts && decide ((encode S ts).1.size < UInt64.size)
+
+/-- The two sides of each equation, in order. -/
+def sides (eqs : List (Term × Term)) : List Term := eqs.flatMap fun e => [e.1, e.2]
+
+/-- The symbol of a wire code, the inverse of `Symbol.code` on declared symbols. -/
+def Symbol.ofCode (k id : UInt64) : Symbol :=
+  if k == 3 then .em
+  else if k == 4 then
+    if id == TamarinAlgebra.Theory.AC.mult then .mult
+    else if id == TamarinAlgebra.Theory.AC.xor then .xor
+    else if id == TamarinAlgebra.Theory.AC.union then .union
+    else if id == TamarinAlgebra.Theory.AC.tplus then .tplus
+    else .userAC (id.toNat - 16)
+  else
+    if id == TamarinAlgebra.Theory.Free.exp then .exp
+    else if id == TamarinAlgebra.Theory.Free.inv then .inv
+    else if id == TamarinAlgebra.Theory.Free.one then .one
+    else if id == TamarinAlgebra.Theory.Free.dhNeutral then .dhNeutral
+    else if id == TamarinAlgebra.Theory.Free.zero then .zero
+    else if id == TamarinAlgebra.Theory.Free.pmult then .pmult
+    else if id == TamarinAlgebra.Theory.Free.tone then .tone
+    else .user (id.toNat - 16)
+
+/-- A term of the specification as a term a user writes: a table name `(id,
+sort)` and an ambient name are the name with that identifier and sort. -/
+def readback {d : TotalUnifyWire.Dictionary} : TamarinAlgebra.Term (TableAmbient.sig d) → Term
+  | .var v => .var v.id v.sort
+  | .atom (.inl a) => .name a.val.1.toNat a.val.2
+  | .atom (.inr a) => .name a.1 a.2
+  | .free (.inl f) args => .app (Symbol.ofCode 2 f.val) (List.ofFn fun i => readback (args i))
+  | .free (.inr f) _ => nomatch f
+  | .comm (.inl f) a b => .app (Symbol.ofCode 3 f.val) [readback a, readback b]
+  | .comm (.inr f) _ _ => nomatch f
+  | .ac (.inl f) a b => .app (Symbol.ofCode 4 f.val) [readback a, readback b]
+  | .ac (.inr f) _ _ => nomatch f
+
+/-- The members of a reply of the unifier or the matcher after its status
+row: for each, an empty row, then one binding row for each of the `n`
+variables of the query (`TotalUnifyWire.Packet.Payload`). -/
+def readArms (d : TotalUnifyWire.Dictionary) (n : Nat) :
+    List (Array UInt64) → Option (List (List (Variable × TamarinAlgebra.Term d.sig)))
+  | [] => some []
+  | r :: rest =>
+    if r.isEmpty then do
+      let bs ← (rest.take n).mapM (TotalUnifyWire.Packet.readBinding d)
+      return bs :: (← readArms d n (rest.drop n))
+    else none
+termination_by rows => rows.length
+decreasing_by simp only [List.length_drop, List.length_cons]; omega
+
+/-- The family of a reply of the unifier or the matcher on the decoded query
+`p`, as bindings. -/
+def readFamily {d : TotalUnifyWire.Dictionary} (p : Problem d.sig) (reply : Array (Array UInt64)) :
+    Option (List Subst) :=
+  match reply.toList with
+  | header :: rows =>
+    if header == #[1] then
+      (readArms d p.variables.eraseDups.length rows).map
+        (·.map (·.map fun b => (b.1, readback (TableAmbient.liftTerm b.2))))
+    else none
+  | [] => none
+
+/-- The term of a reply of the reducer (`SessionWire.Decodes`). -/
+def readTerm (d : TotalUnifyWire.Dictionary) (reply : Array (Array UInt64)) :
+    Option (TamarinAlgebra.Term (TableAmbient.sig d)) :=
+  match reply.toList with
+  | [status, words] =>
+    if status == #[1] then do
+      let code ← TotalUnifyWire.Packet.tokenize words.toList
+      let [u] ← SessionWire.execute d code [] | none
+      return u
+    else none
+  | _ => none
+
+/-- A natural number as a word, `2^64 - 1` when it does not fit. -/
+def clamp (n : Nat) : UInt64 := if n < UInt64.size then n.toUInt64 else UInt64.ofNat (UInt64.size - 1)
+
+/-- The table of a theory: its signature and the rows of its user rules. -/
+def Theory.table (T : Theory) : TamarinAlgebra.Theory.Table :=
+  { T.signature with nodes := (encode T.signature (sides T.rules)).1,
+                     rules := (encode T.signature (sides T.rules)).2 }
+
+/-- The theory is well formed: its signature is valid and its rules denote. -/
+def Theory.wellFormed (T : Theory) : Bool := T.signature.valid && T.equations.isSome
+
+/-- The table of the theory can be written. -/
+def Theory.encodable (T : Theory) : Bool :=
+  Api.encodable T.signature (sides T.rules) && decide (T.table.packet.ns.size < UInt64.size)
+
+/-- The rows of the terms `ts` of a call on the table of the theory can be
+written after the rows of the table. -/
+def Theory.callFits (T : Theory) (ts : List Term) : Bool :=
+  T.encodable && Api.encodable T.signature ts &&
+    decide (T.table.packet.ns.size + (encode T.signature ts).1.size < UInt64.size)
+
+/-- A `poll` that never says stop. -/
+def never : Unit → Bool := fun _ => false
+
+/-! ## The operations -/
+
+/-- The unifiers of a conjunction of equations modulo the axioms of the
+theory's symbols (`tamarin_theory_unify`), a complete set (`Api.unify_correct`).
+Its rules play no part. `.gaveUp` when the rows of the equations do not fit in
+words (`encodable`), or when a member of the complete family adds at least
+`2^64 - bound` variables to the equations, `bound` the least identifier above
+theirs (`TotalUnifyWire.Packet.Overflows`); never on equations without a
+solution that fit (`Api.unify_unsatisfiable`). `.malformed` exactly when the
+signature is not valid or an equation does not denote (`Api.unify_malformed`). -/
+def unify (T : Theory) (eqs : List (Term × Term)) : Reply (List Subst) :=
+  let S := T.signature
+  if !(S.valid && (T.problem eqs).isSome) then .malformed
+  else if !encodable S (sides eqs) then .gaveUp
+  else
+    let e := encode S (sides eqs)
+    let reply := Executable.theoryUnify never S.flags S.free S.ac e.1 e.2
+    match S.query e.1 e.2 with
+    | none => .gaveUp
+    | some ⟨_, p⟩ =>
+      match readFamily p reply with
+      | some answers => .answer answers
+      | none => .gaveUp
+
+mutual
+/-- The variables of a term, in order, with repetitions. -/
+def Term.vars : Term → List Variable
+  | .var id s => [⟨id, s⟩]
+  | .name .. => []
+  | .app _ args => Term.varsArgs args
+
+def Term.varsArgs : List Term → List Variable
+  | [] => []
+  | t :: ts => t.vars ++ Term.varsArgs ts
+end
+
+mutual
+/-- A term with each variable replaced by its image under `a`. -/
+def Term.subst (a : Subst) : Term → Term
+  | .var id s => a.image ⟨id, s⟩
+  | .name id s => .name id s
+  | .app f args => .app f (Term.substArgs a args)
+
+def Term.substArgs (a : Subst) : List Term → List Term
+  | [] => []
+  | t :: ts => t.subst a :: Term.substArgs a ts
+end
+
+/-- The pattern variables the matcher may bind, as identifiers, or `none` when
+two pattern variables with one identifier differ in whether they may be bound
+(the matcher receives identifiers only). -/
+def bindableIds (eqs : List (Term × Term)) (bindable : List Variable) : Option (Array UInt64) :=
+  let pattern := (eqs.flatMap fun e => e.1.vars).eraseDups
+  if pattern.all fun v => pattern.all fun w => !(w ∈ bindable && w.id == v.id) || v ∈ bindable then
+    some ((pattern.filter (· ∈ bindable)).map (·.id.toUInt64)).toArray
+  else none
+
+/-- The matches of the left sides of the equations (patterns) on their right
+sides (subjects) modulo the axioms of the theory's symbols, binding only the
+variables of `bindable` (`tamarin_theory_match`, `Api.matchTerms_correct`). Its
+rules play no part. `.gaveUp` when the rows do not fit in words, or when two
+pattern variables with one identifier differ in whether they are in `bindable`
+(`bindableIds`: the matcher receives identifiers); otherwise it answers
+(`Api.matchTerms_answers`). `.malformed` as for `unify`. -/
+def matchTerms (T : Theory) (eqs : List (Term × Term)) (bindable : List Variable) : Reply (List Subst) :=
+  let S := T.signature
+  if !(S.valid && (T.problem eqs).isSome) then .malformed
+  else if !encodable S (sides eqs) then .gaveUp
+  else
+    match bindableIds eqs bindable with
+    | none => .gaveUp
+    | some ids =>
+      let e := encode S (sides eqs)
+      let reply := Executable.theoryMatch S.flags S.free S.ac e.1 e.2 ids
+      match S.query e.1 e.2 with
+      | none => .gaveUp
+      | some ⟨_, p⟩ =>
+        match readFamily p reply with
+        | some answers => .answer answers
+        | none => .gaveUp
+
+/-- Whether the certifier accepts the theory, with the given budget
+(`tamarin_theory_certify`): its rules, builtin and user, are range restricted,
+terminating and confluent modulo the axioms, keep sorts, and have the finite
+variant property (`Api.certify_sound`). `false` claims nothing; it is the
+reply to a theory that is not well formed (`Theory.wellFormed`) or whose table
+does not fit in words. -/
+def certify (T : Theory) (budget : Nat) : Bool :=
+  T.wellFormed && T.encodable &&
+    Executable.theoryCertify T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules (clamp budget)
+
+/-- The normal form of a term under the rules of the theory
+(`tamarin_theory_reduce`), searched to depth `fuel`. The answer is the unique
+normal form once `certify` accepted the theory (`Api.reduce_correct`). `.gaveUp`
+when the rows of the call do not fit after those of the table
+(`Theory.callFits`), or when a rewrite path from the term has at least `fuel`
+steps: on a certified theory it answers whenever `fuel` bounds every path
+(`Api.reduce_complete`). `.malformed` exactly when the theory is not well
+formed or the term does not denote (`Api.reduce_malformed`). -/
+def reduce (T : Theory) (t : Term) (fuel : Nat) : Reply Term :=
+  let S := T.signature
+  if !(T.wellFormed && (T.denote t).isSome) then .malformed
+  else if !T.callFits [t] then .gaveUp
+  else
+    let e := encode S [t]
+    let reply := Executable.theoryReduce never T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules e.1
+      (e.2.getD 0 0) (clamp fuel)
+    match readTerm (dictionary S) reply with
+    | some u => .answer (readback u)
+    | none => .gaveUp
+
+/-- The members of a family of variants, read by the variant check
+(`Theory.Table.checkInput`) and written as bindings of the variables `keys`. -/
+def readMembers (T : Theory) (keys : List Variable) (extra : Array (Array UInt64)) (roots : Array UInt64)
+    (family : Array (Array UInt64)) : Option (List Subst) :=
+  match T.table.checkInput extra roots family with
+  | some ⟨_, _, _, members⟩ => some (members.map fun σ => keys.map fun v => (v, readback (σ.image v)))
+  | none => none
+
+/-- The further rows and the family of a reply `#[1, n]`, `n` rows, family of
+`tamarin_theory_maude_variants`. -/
+def splitFamily (reply : Array (Array UInt64)) : Option (Array (Array UInt64) × Array (Array UInt64)) :=
+  match reply.toList with
+  | header :: rest =>
+    if header.size == 2 && header[0]! == 1 && decide (rest.length < UInt64.size) then
+      some ((rest.take header[1]!.toNat).toArray, (rest.drop header[1]!.toNat).toArray)
+    else none
+  | [] => none
+
+/-- The values of a variant: each term of the query under its substitution,
+reduced. -/
+def values (T : Theory) (ts : List Term) (fuel : Nat) (a : Subst) : Option Variant := do
+  let vs ← ts.mapM fun t => match reduce T (t.subst a) fuel with
+    | .answer u => some u
+    | _ => none
+  return ⟨a, vs⟩
+
+/-- A complete family of variants of the terms `ts` under the rules of the
+theory, each with its values (`tamarin_theory_maude_variants`, whose family is
+then reduced with `reduce`), searched with fuel `fuel`. The answer is complete
+once `certify` accepted the theory (`Api.variants_correct`). A variable a
+variant introduces has an identifier from `2^63`. `.gaveUp` when the rows do
+not fit, when the export gives up (its fuel or work runs out, the rules are not
+AC-coherent, a structural check fails: no statement limits it), when its family
+does not fit in words, or when `reduce` gives up on a value. `.malformed`
+exactly when the theory is not well formed or a term does not denote
+(`Api.variants_malformed`). -/
+def variants (T : Theory) (ts : List Term) (fuel : Nat) : Reply (List Variant) :=
+  let S := T.signature
+  if !(T.wellFormed && (ts.mapM T.denote).isSome) then .malformed
+  else if !T.callFits ts then .gaveUp
+  else
+    let e := encode S ts
+    let P := T.table.packet
+    let reply := Executable.theoryMaudeVariants never T.table.flags T.table.free T.table.ac T.table.nodes
+      T.table.rules e.1 e.2
+      #[] (clamp fuel) P.ns P.es
+    match splitFamily reply with
+    | some (more, family) =>
+      match readMembers T (Term.varsArgs ts).eraseDups (e.1 ++ more) e.2 family with
+      | some members =>
+        match members.mapM (values T ts fuel) with
+        | some rows => .answer rows
+        | none => .gaveUp
+      | none => .gaveUp
+    | none => .gaveUp
+
+end TamarinAlgebra.Api

@@ -1,6 +1,6 @@
-import Tamarin.ACFeasibility
+import TamarinAlgebra.AC.Feasibility.ACFeasibility
 
-open Tamarin Tamarin.ACBasis Tamarin.ACFeasibility
+open TamarinAlgebra TamarinAlgebra.ACBasis TamarinAlgebra.ACFeasibility
 
 private def signedRow {n} (w : Fin n → Int) : Row n where
   pos i := (w i).toNat

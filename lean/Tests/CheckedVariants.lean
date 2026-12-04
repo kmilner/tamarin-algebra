@@ -1,7 +1,7 @@
-import Tamarin.CheckedVariants
-import Tamarin.PairingRewriting
+import TamarinAlgebra.Variants.Check.CheckedVariants
+import TamarinAlgebra.Theory.Pairing.PairingRewriting
 
-namespace Tamarin.CheckedVariants.Tests
+namespace TamarinAlgebra.CheckedVariants.Tests
 open Rewriting
 private abbrev S := Pairing.signature
 private def x : Variable := ⟨7,.msg⟩
@@ -71,4 +71,4 @@ private def overlap : List (Equation S) :=
 #guard (answers [] []).isSome
 #guard (answers [⟨a,v⟩] [a]).isNone
 
-end Tamarin.CheckedVariants.Tests
+end TamarinAlgebra.CheckedVariants.Tests

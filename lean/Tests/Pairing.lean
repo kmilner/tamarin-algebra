@@ -1,8 +1,8 @@
-import TamarinProposers
-import Tamarin.Reflexive
+import TamarinAlgebra.Proposers
+import TamarinAlgebra.Core.Reflexive
 
-namespace Tamarin.Pairing.Tests
-open Tamarin.Pairing
+namespace TamarinAlgebra.Pairing.Tests
+open TamarinAlgebra.Pairing
 
 def x : Variable := ⟨0, .msg⟩
 def a : PTerm := .atom (0, .pub)
@@ -90,4 +90,4 @@ example : ¬ CompleteSet ([⟨union (.var x) a, union (.var x) a⟩] : Problem s
   have := List.mem_singleton.mp he; subst e
   exact .refl _
 
-end Tamarin.Pairing.Tests
+end TamarinAlgebra.Pairing.Tests

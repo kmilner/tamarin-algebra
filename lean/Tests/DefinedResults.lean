@@ -1,8 +1,8 @@
-import Tamarin.DefinedPatterns
-import Tamarin.SubtermVariants
-import Tamarin.TableWire
+import TamarinAlgebra.Rewrite.Tables.DefinedPatterns
+import TamarinAlgebra.Variants.SubtermVariants
+import TamarinAlgebra.Wire.TableWire
 
-namespace Tamarin.DefinedResultsTests
+namespace TamarinAlgebra.DefinedResultsTests
 open Rewriting
 
 -- Every captured source frontier bounds all its normalized instances, including
@@ -27,4 +27,4 @@ private def source (roots : Array UInt64) : Bool := Id.run do
 -- At x=a the extra check(a) -> a would make wrap(a) and wrap(b) both normal.
 #guard !source #[2,7, 6,5, 6,4]
 
-end Tamarin.DefinedResultsTests
+end TamarinAlgebra.DefinedResultsTests
