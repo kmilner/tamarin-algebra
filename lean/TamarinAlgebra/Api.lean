@@ -435,8 +435,10 @@ inductive CertifyReport where
   | malformed (rule : Option Nat)
   /-- The table of the theory does not fit in words (`Theory.encodable`). -/
   | tooLarge
-  /-- The check `check`, which spends the budget, failed: a larger budget may
-  certify the theory, or may not. -/
+  /-- The check `check`, which spends the budget, failed because a limit of the
+  budget stopped it (`Api.certifyReport_outOfBudget`; the check is the row
+  check): a larger budget may certify the theory, or may not. A row check that
+  fails in a way no budget changes is reported `.rejected`. -/
   | outOfBudget (check : CertifyCheck) (rule : Option Nat)
   /-- The check `check` failed in a way no budget changes: `certify` refuses the
   theory at every budget. This does not say that the rules lack the
@@ -463,9 +465,11 @@ then the presentation without it (`CertifiedTable.strategies`). When every
 presentation fails a check that reads no budget, the report is `.rejected`
 with the failure of the first one (DH when it applies, the one meant for those
 rules). When one fails only at the row check (`CertifyCheck.rowCheck`), which
-spends the budget, the report is `.outOfBudget` with the failure of the first
-such, unless the refuter of `tamarin_theory_refute`, run with the same budget,
-finds a rule with two normal forms: then it is `.rejected .confluence`. -/
+spends the budget, because a limit of the budget stopped it, the report is
+`.outOfBudget` with the failure of the first such; a row check that fails in a
+way no budget changes is `.rejected .rowCheck`. In both cases, when the refuter
+of `tamarin_theory_refute`, run with the same budget, finds a rule with two
+normal forms, the report is `.rejected .confluence`. -/
 def certifyReport (T : Theory) (budget : Nat) : CertifyReport :=
   if !T.wellFormed then .malformed T.malformedRule
   else if !T.encodable then .tooLarge

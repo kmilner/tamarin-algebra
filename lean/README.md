@@ -514,14 +514,18 @@ API" of the proof root, say what an answer means about the denotations of the in
 
 - **Why `certify` refuses.** `certifyReport T budget` replies `.accepted` exactly when `certify`
   accepts (`Api.certifyReport_accepted`); `.malformed rule` or `.tooLarge` when the theory is not
-  well formed or does not fit; `.outOfBudget check rule` when a check that spends the budget failed,
-  so that a larger budget may or may not help; and `.rejected check rule` only when `certify`
+  well formed or does not fit; `.outOfBudget check rule` when a check that spends the budget failed
+  because a limit of the budget stopped it, so that a larger budget may or may not help; and `.rejected check rule` only when `certify`
   refuses at every budget (`Api.certifyReport_rejected`). `check` (`Api.CertifyCheck`) names the
   first check that failed and `rule` the index of the user rule it failed on. A second traversal of
   the certifier's checks computes them (`Rewrite/Tables/CertifiedTableReport.lean`, over
-  `CertifiedTable.strategies`); the checks other than the row check read no budget, and a failed
-  row check counts as `.rejected` only when the refuter, run with the same budget, finds two normal
-  forms of a left side. These theorems are in `TamarinAlgebra/Api/Report.lean`, not in the proof
+  `CertifiedTable.strategies`); the checks other than the row check read no budget. A failed row
+  check is `.outOfBudget` only when a limit of the budget stopped it on each row that failed it
+  (the depth of a reduction or of the variant search, its credits, a work allowance;
+  `Api.certifyReport_outOfBudget`, `CertifiedTableReport.acceptsFailure_budgeted`), and
+  `.rejected .rowCheck` when it fails in a way no budget changes (`CheckedVariants.solve_of_refuted`
+  and `ConstructorRows.groundRow_of_refuted` carry the argument). It is `.rejected .confluence`
+  when the refuter, run with the same budget, finds two normal forms of a left side. These theorems are in `TamarinAlgebra/Api/Report.lean`, not in the proof
   root: pinning them would record the certifier's checks, and with them about 400 constants of
   implementation code that may change in place, in `SpecManifest.txt`.
 - **Audit.** The operations are no exports. The thirteen statements of "Typed API" mention none,

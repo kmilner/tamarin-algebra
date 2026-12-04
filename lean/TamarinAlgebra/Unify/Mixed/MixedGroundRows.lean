@@ -128,3 +128,108 @@ theorem groundRow_of_constant {fuel} (pat : Pattern rs r.lhs) (closed : r.rhs.va
   · simp [(headEq_false _ _).mpr at_head]
 
 end TamarinAlgebra.ConstructorRows
+
+/-! ## Failures of `groundRow` that no depth changes
+
+Diagnostics only (see `CheckedReduction.agreesRefuted`): `groundRowRefuted`
+names a failure of `groundRow` that does not come from the depth of its
+reductions, and `groundRow_of_refuted` says `groundRow` then fails at every
+depth. -/
+namespace TamarinAlgebra.ConstructorRows
+open Rewriting ConstructorVariants
+variable {s : Signature} [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom]
+
+private def agreesRefuted (rs : Problem s) (v : Term s) (fuel : Nat) (t : Term s) : Bool :=
+  if constructorPattern rs t then !(t == v || ReferenceMatching.equal t v)
+  else CheckedReduction.agreesRefuted rs v fuel t
+
+private theorem agrees_of_refuted {rs : Problem s} {v : Term s} {fuel : Nat} {t : Term s}
+    (h : agreesRefuted rs v fuel t) (fuel' : Nat) : agrees rs v fuel' t = false := by
+  unfold agreesRefuted at h
+  unfold agrees
+  split
+  · rename_i pat
+    simpa [pat] using h
+  · rename_i pat
+    simp only [pat, Bool.false_eq_true, ↓reduceIte] at h
+    exact CheckedReduction.agrees_of_refuted h fuel'
+
+private def pairRefuted (rs : Problem s) (r q : Equation s) (v : Term s) (fuel : Nat) : Bool :=
+  headEq (head q.lhs) (head r.lhs) &&
+  (!q.rhs.variables.isEmpty || agreesRefuted rs v fuel q.rhs) &&
+  (!FrontierWork.admitsRootPair r.lhs q.lhs ||
+    if scope : CheckedReduction.rangeBound [q] then
+      (TableNarrowing.roots MixedUnification.verified ((CheckedReduction.rangeBound_iff [q]).mp scope) [] r.lhs).any
+        fun b => !b.value.variables.isEmpty || agreesRefuted rs v fuel b.value
+    else true)
+
+private theorem pair_of_refuted {rs : Problem s} {r q : Equation s} {v : Term s} {fuel : Nat}
+    (h : pairRefuted rs r q v fuel) (fuel' : Nat) : pairResults rs r q v fuel' = false := by
+  unfold pairRefuted at h
+  unfold pairResults
+  simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at h
+  obtain ⟨⟨same, closed⟩, overlaps⟩ := h
+  simp only [same, Bool.not_true, Bool.false_or, Bool.or_eq_false_iff, Bool.and_eq_false_iff]
+  refine ⟨?_, ?_⟩
+  · rcases closed with open_ | refuted
+    · exact .inl open_
+    · exact .inr (agrees_of_refuted refuted fuel')
+  · rcases overlaps with skipped | found
+    · exact .inl skipped
+    · right
+      split
+      · rename_i scope
+        simp only [scope, ↓reduceDIte, List.any_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at found
+        obtain ⟨b, mem, hb⟩ := found
+        apply List.all_eq_false.mpr
+        refine ⟨b, mem, ?_⟩
+        rcases hb with open_ | refuted
+        · simp [open_]
+        · simp [agrees_of_refuted refuted fuel']
+      · rfl
+
+/-- `groundRow` fails at every depth: the left side is not a constructor
+pattern, the result has a variable, or a competing rule reaches another value. -/
+def groundRowRefuted (rs : Problem s) (fuel : Nat) (r : Equation s) : Bool :=
+  !pattern rs r.lhs || !r.rhs.variables.isEmpty ||
+    match (if constructorPattern rs r.rhs then some r.rhs else CheckedReduction.choose rs fuel r.rhs) with
+    | none => false
+    | some v => rs.any fun q => pairRefuted rs r q v fuel
+
+theorem groundRow_of_refuted {rs : Problem s} {fuel : Nat} {r : Equation s} (h : groundRowRefuted rs fuel r)
+    (fuel' : Nat) : groundRow rs fuel' r = false := by
+  unfold groundRowRefuted at h
+  unfold groundRow
+  simp only [Bool.or_eq_true, Bool.not_eq_true'] at h
+  rcases h with (bad | bad) | found
+  · simp [bad]
+  · simp [bad]
+  · apply Bool.eq_false_iff.mpr
+    intro ok
+    simp only [Bool.and_eq_true] at ok
+    obtain ⟨_, chosen⟩ := ok
+    split at found
+    · cases found
+    · rename_i v hv
+      obtain ⟨q, mem, hq⟩ := List.any_eq_true.mp found
+      have same : (if constructorPattern rs r.rhs then some r.rhs
+          else CheckedReduction.choose rs fuel' r.rhs) = some v ∨
+          (if constructorPattern rs r.rhs then some r.rhs
+          else CheckedReduction.choose rs fuel' r.rhs) = none := by
+        split
+        · rename_i ctor
+          simp only [ctor, ↓reduceIte] at hv
+          exact .inl hv
+        · rename_i ctor
+          simp only [ctor, Bool.false_eq_true, ↓reduceIte] at hv
+          exact CheckedReduction.choose_det hv fuel'
+      rcases same with same | same
+      · rw [same] at chosen
+        simp only [Option.any_some] at chosen
+        have := List.all_eq_true.mp chosen q mem
+        rw [pair_of_refuted hq fuel'] at this
+        cases this
+      · rw [same] at chosen
+        cases chosen
+
+end TamarinAlgebra.ConstructorRows

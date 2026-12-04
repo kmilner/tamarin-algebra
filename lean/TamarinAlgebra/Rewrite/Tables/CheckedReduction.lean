@@ -221,3 +221,131 @@ theorem correct {t u : Term s} {n} (h : run rs n t = some u) :
       split at h <;> contradiction
 
 end TamarinAlgebra.CheckedReduction
+
+/-! ## Failures that no depth changes
+
+Diagnostics only: nothing the certifier runs reads these definitions. Each
+`…Refuted` names a failure of the bounded function beside it that does not come
+from its depth bound (the depth reaching zero), and the theorem after it says
+the function then fails at every depth. A failure that does come from the depth
+bound is not refuted. -/
+namespace TamarinAlgebra.CheckedReduction
+open MaudeOperations Rewriting
+variable {s : Signature} [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom]
+variable {rs : List (Equation s)}
+
+/-- `choose` follows one path: at two depths it reaches the same endpoint, unless
+one of them runs out first. -/
+theorem choose_det {n : Nat} {t v : Term s} (h : choose rs n t = some v) (m : Nat) :
+    choose rs m t = some v ∨ choose rs m t = none := by
+  induction n generalizing m t with
+  | zero => simp [choose] at h
+  | succ n ih =>
+    cases m with
+    | zero => exact .inr rfl
+    | succ m =>
+      cases hs : next rs t with
+      | nil =>
+        simp only [choose, hs] at h ⊢
+        exact .inl h
+      | cons u us =>
+        simp only [choose, hs] at h ⊢
+        exact ih h m
+
+/-- A path to an irreducible endpoint that differs from `result`, within depth `n`. -/
+def agreesRefuted (rs : List (Equation s)) (result : Term s) : Nat → Term s → Bool
+  | 0, _ => false
+  | n+1, t => match next rs t with
+    | [] => !ReferenceMatching.equal t result
+    | u :: us => (u :: us).any (agreesRefuted rs result n)
+
+theorem agrees_of_refuted {result : Term s} {n : Nat} {t : Term s} (h : agreesRefuted rs result n t)
+    (m : Nat) : agrees rs result m t = false := by
+  induction n generalizing m t with
+  | zero => simp [agreesRefuted] at h
+  | succ n ih =>
+    cases m with
+    | zero => rfl
+    | succ m =>
+      cases hs : next rs t with
+      | nil =>
+        simp only [agreesRefuted, hs, Bool.not_eq_true'] at h
+        simp only [agrees, hs, h]
+      | cons u us =>
+        simp only [agreesRefuted, hs] at h
+        simp only [agrees, hs]
+        obtain ⟨c, mem, hc⟩ := List.any_eq_true.mp h
+        exact List.all_eq_false.mpr ⟨c, mem, by simp [ih hc m]⟩
+
+/-- A node of the search tree over its work allowance, within depth `n`. The
+allowance is fixed by the caller, not by the depth. -/
+def affordableRefuted (rs : List (Equation s)) : Nat → Nat → Term s → Bool
+  | 0, _, _ => false
+  | n+1, budget, t =>
+    let heads := branching t
+    if heads ≥ budget.log2 then true else
+    let charge := ((List.range (heads+1)).map Nat.succ).prod * (FiniteOccurs.nodes t) * (rs.length+1)
+    if charge > budget then true else
+    let children := next rs t
+    let per := (budget - charge) / children.length
+    children.any (affordableRefuted rs n per)
+
+theorem affordable_of_refuted {n budget : Nat} {t : Term s} (h : affordableRefuted rs n budget t)
+    (m : Nat) : affordable rs m budget t = false := by
+  induction n generalizing m budget t with
+  | zero => simp [affordableRefuted] at h
+  | succ n ih =>
+    cases m with
+    | zero => rfl
+    | succ m =>
+      simp only [affordableRefuted] at h
+      simp only [affordable]
+      split
+      · rfl
+      · rename_i heads
+        simp only [heads, ↓reduceIte] at h
+        split
+        · rfl
+        · rename_i over
+          simp only [over, ↓reduceIte] at h
+          obtain ⟨c, mem, hc⟩ := List.any_eq_true.mp h
+          exact List.all_eq_false.mpr ⟨c, mem, by simp [ih hc m]⟩
+
+/-- `run` fails at every depth: the endpoint of the chosen path has a sort the
+term lacks, or another path ends elsewhere. -/
+def runRefuted (rs : List (Equation s)) (fuel : Nat) (t : Term s) : Bool :=
+  match choose rs fuel t with
+  | none => false
+  | some v => !sorts t v || agreesRefuted rs v fuel t
+
+theorem run_of_refuted {n : Nat} {t : Term s} (h : runRefuted rs n t) (m : Nat) : run rs m t = none := by
+  cases hc : choose rs n t with
+  | none => simp [runRefuted, hc] at h
+  | some v =>
+    simp only [runRefuted, hc, Bool.or_eq_true, Bool.not_eq_true'] at h
+    rcases choose_det hc m with same | out
+    · simp only [run, same]
+      rcases h with bad | other
+      · simp [bad]
+      · simp [agrees_of_refuted other m]
+    · simp [run, out]
+
+theorem run_det {n : Nat} {t u : Term s} (h : run rs n t = some u) (m : Nat) :
+    run rs m t = some u ∨ run rs m t = none := by
+  cases hc : choose rs n t with
+  | none => simp [run, hc] at h
+  | some v =>
+    have hv : u = v := by
+      simp only [run, hc] at h
+      split at h
+      · exact (Option.some.inj h).symm
+      · cases h
+    subst hv
+    rcases choose_det hc m with same | out
+    · simp only [run, same]
+      split
+      · exact .inl rfl
+      · exact .inr rfl
+    · exact .inr (by simp [run, out])
+
+end TamarinAlgebra.CheckedReduction

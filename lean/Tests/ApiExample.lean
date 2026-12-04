@@ -85,7 +85,8 @@ def fst (a : Api.Term) : Api.Term := .app (.user 1) [a]
 failed and the index of the user rule it failed on. `.accepted` exactly when
 `certify` accepts (`Api.certifyReport_accepted`); `.rejected` only when no
 budget certifies the theory (`Api.certifyReport_rejected`); `.outOfBudget`
-when a check that spends the budget failed, so that a larger budget may help.
+when a check that spends the budget failed because a limit of the budget
+stopped it, so that a larger budget may help (`Api.certifyReport_outOfBudget`).
 The theorems are in `TamarinAlgebra/Api/Report.lean`. -/
 
 #guard certifyReport dh 100 == .accepted
@@ -133,8 +134,36 @@ def overlap : Api.Theory where
 
 -- The refuter, run with the same budget, finds the two normal forms of the
 -- left side of rule 1, which no budget certifies. With no budget it finds
--- nothing, and the failed row check is all the report can say.
+-- nothing; the row check of rule 1 fails anyway, without reaching a limit:
+-- its left side reduces to two different irreducible terms.
 #guard certifyReport overlap 100 == .rejected .confluence (some 1)
-#guard certifyReport overlap 0 == .outOfBudget .rowCheck (some 0)
+#guard certifyReport overlap 0 == .rejected .rowCheck (some 1)
+
+/-- `f(g(x)) → x` and `g(a) → b`, with `f` 0/1, `g` 1/1 and constants `a` 2,
+`b` 3. The term `f(g(a))` has the two normal forms `a` and `f(b)`, but no left
+side has two, so the refuter, which reduces left sides, finds nothing. The
+variants of `f(g(x))` are `x` itself and `x ↦ a` with the value `f(b)`: the
+search for them closes, and the two rows give different irreducible values on
+their common instance `x ↦ a`, at every budget. -/
+def instanceOverlap : Api.Theory where
+  signature := { dh := false, xor := false, bp := false, mset := false, nat := false,
+                 free := #[1, 1, 0, 0], ac := 0 }
+  rules := [(.app (.user 0) [.app (.user 1) [x]], x), (.app (.user 1) [.app (.user 2) []], .app (.user 3) [])]
+
+-- With no budget the search for the variants stops before they close.
+#guard certifyReport instanceOverlap 0 == .outOfBudget .rowCheck (some 0)
+#guard certifyReport instanceOverlap 1 == .rejected .rowCheck (some 0)
+#guard certifyReport instanceOverlap 100 == .rejected .rowCheck (some 0)
+
+/-- `f(s(x)) → f(x)`, with `f` 0/1 and `s` 1/1: terminating and confluent, but
+`f(s(x))` has infinitely many variants (`f(x)`, `f(y)` with `x ↦ s(y)`, …), so
+the search for them stops at a limit at every budget. `.outOfBudget` says a
+limit was hit, not that a larger budget certifies the theory. -/
+def unbounded : Api.Theory where
+  signature := { dh := false, xor := false, bp := false, mset := false, nat := false,
+                 free := #[1, 1], ac := 0 }
+  rules := [(.app (.user 0) [.app (.user 1) [x]], .app (.user 0) [x])]
+
+#guard certifyReport unbounded 30 == .outOfBudget .rowCheck (some 0)
 
 end ApiExample

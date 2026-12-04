@@ -153,3 +153,65 @@ theorem unique_of_checked (bound : ReferenceReduction.Bound rs) (vars : Normaliz
     (normA i).2.1 (normB i).2.1 (pa i) (qb i)
 
 end TamarinAlgebra.CheckedVariants
+
+/-! ## Failures of `compatible` that no budget changes
+
+Diagnostics only: `compatibleRefuted` names a pair of rows whose values
+`determined` does not relate at any depth (`determined_of_refuted`) and whose
+inputs have a unifier giving distinct irreducible values; `compatible` then
+fails at every budget (`compatible_of_refuted`). -/
+namespace TamarinAlgebra.CheckedVariants
+open Rewriting MaudeOperations VariantJoin RootNarrowing ReferenceVariantFrontier
+variable {s : Signature} {n : Nat}
+variable [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom]
+
+private def pairRefuted {I : Type} (rs : List (Equation s)) (ks : List I) (p q : State s I) : Bool :=
+  let r := opened ks p q
+  let problem := VariantJoin.problem p r ks []
+  let keep := [p.value (),r.value ()].flatMap Term.variables
+  let u := MixedUnification.verified (s := s)
+  determinedRefuted ks p q &&
+    (u.solve problem trivial keep).any fun μ =>
+      let a := μ.apply (p.value ())
+      let b := μ.apply (r.value ())
+      !(ReferenceMatching.equal a b || !(ReferenceReduction.successors rs a).isEmpty ||
+        !(ReferenceReduction.successors rs b).isEmpty)
+
+private theorem checkPair_of_refuted {I : Type} {rs : List (Equation s)} {ks : List I} {p q : State s I}
+    (h : pairRefuted rs ks p q) (fuel : Nat) : checkPair rs fuel ks p q = false := by
+  unfold pairRefuted at h
+  unfold checkPair
+  dsimp only at h ⊢
+  obtain ⟨refuted, found⟩ := Bool.and_eq_true_iff.mp h
+  rw [determined_of_refuted refuted fuel, Bool.false_or]
+  obtain ⟨μ, mem, hμ⟩ := List.any_eq_true.mp found
+  apply Bool.and_eq_false_iff.mpr
+  right
+  apply List.all_eq_false.mpr
+  refine ⟨μ, mem, ?_⟩
+  unfold differentImpossible
+  simp only [Bool.not_eq_true'] at hμ
+  simp [hμ]
+
+/-- Two rows of `points` whose values differ, at some coordinate, on an
+instance of their inputs, which no budget changes. -/
+def compatibleRefuted (rs : List (Equation s)) (keys : List Variable) (points : List (Point s n)) : Bool :=
+  points.any fun p => points.any fun q => (List.finRange n).any fun i =>
+    pairRefuted rs keys.attach (coordinate keys p i) (coordinate keys q i)
+
+theorem compatible_of_refuted {rs : List (Equation s)} {keys : List Variable} {points : List (Point s n)}
+    (h : compatibleRefuted rs keys points) (fuel : Nat) : compatible rs fuel keys points = false := by
+  unfold compatibleRefuted at h
+  unfold compatible
+  obtain ⟨p, hp, h⟩ := List.any_eq_true.mp h
+  obtain ⟨q, hq, h⟩ := List.any_eq_true.mp h
+  obtain ⟨i, hi, h⟩ := List.any_eq_true.mp h
+  apply Bool.and_eq_false_iff.mpr
+  right
+  have bad := checkPair_of_refuted h fuel
+  apply List.all_eq_false.mpr
+  refine ⟨p, hp, ?_⟩
+  simp only [Bool.not_eq_true, List.all_eq_false]
+  exact ⟨q, hq, i, hi, bad⟩
+
+end TamarinAlgebra.CheckedVariants

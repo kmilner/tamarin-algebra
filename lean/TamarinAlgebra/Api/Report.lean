@@ -46,6 +46,31 @@ theorem certifyReport_rejected {T : Theory} {budget : Nat} {check : CertifyCheck
     · rename_i explained
       exact CertifiedTableReport.explain_rejected explained _
 
+/-- An `.outOfBudget` report is about the row check, and `certify` refuses the
+theory at this budget. The row check of each strategy that failed it this way
+stopped at a limit of the budget on every row that failed it
+(`CertifiedTableReport.explain_outOfBudget`): a failure that no budget changes
+is reported `.rejected` instead. A larger budget may still not help, for
+instance when the variants of a left side are infinitely many. -/
+theorem certifyReport_outOfBudget {T : Theory} {budget : Nat} {check : CertifyCheck} {rule : Option Nat}
+    (h : certifyReport T budget = .outOfBudget check rule) :
+    certify T budget = false ∧ check = .rowCheck := by
+  rw [certify_unfold]
+  unfold certifyReport at h
+  cases wf : T.wellFormed <;> cases enc : T.encodable <;> simp only [wf, enc, Bool.not_false,
+    Bool.not_true, ↓reduceIte, reduceCtorEq, Bool.false_eq_true, Bool.and_self, Bool.true_and] at h ⊢
+  generalize TableWire.input _ _ _ #[] = decoded at h ⊢
+  rcases decoded with _ | ⟨_, rs, _⟩
+  · cases h
+  · dsimp only at h ⊢
+    split at h
+    · cases h
+    · rename_i f explained
+      obtain ⟨refused, row, _⟩ := CertifiedTableReport.explain_outOfBudget explained
+      cases h
+      exact ⟨refused, row⟩
+    · cases h
+
 /-- `.malformed` exactly when the theory is not well formed. -/
 theorem certifyReport_malformed (T : Theory) (budget : Nat) :
     (∃ rule, certifyReport T budget = .malformed rule) ↔ T.wellFormed = false := by
