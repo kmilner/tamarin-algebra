@@ -377,10 +377,14 @@ uint8_t tamarin_lean_theory_match_exists(uint64_t flags, whole_word_slice free, 
 extern uint8_t tamarin_theory_certify(uint64_t, lean_object *, uint64_t, lean_object *, lean_object *,
                                       uint64_t);
 
-/* 1 certifies the table of the theory, builtin rules and user rules: it decodes, is range
-   restricted, convergent modulo the declared C and AC laws and has the finite variant property.
-   0 carries no information: it is the reply to a malformed packet and may be the reply to any
-   table, certified or not. */
+/* The certifier's verdict on the table of the theory, builtin rules and user rules, with the
+   budget fuel (Lean's CertifyVerdict, the index of its constructor):
+   1 accepted: the table decodes, is range restricted, convergent modulo the declared C and AC laws
+     and has the finite variant property; every larger fuel accepts it too.
+   0 rejected: no fuel accepts the table and every larger fuel rejects it. It is the reply to a
+     malformed packet and may be the reply to any table, certified or not.
+   2 out of budget: the work the fuel gives ran out before the certifier accepted. It claims
+     nothing; a larger fuel may accept the table, reject it or run out again. */
 uint8_t tamarin_lean_theory_certify(uint64_t flags, whole_word_slice free, uint64_t ac,
                                     const whole_word_slice *rows, size_t count,
                                     whole_word_slice rules, uint64_t fuel) {

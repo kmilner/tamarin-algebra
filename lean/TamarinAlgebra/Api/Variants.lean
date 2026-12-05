@@ -253,11 +253,11 @@ theorem observed_keys {S : TamarinAlgebra.Theory.Signature} {ts : List Term} {q 
 section
 variable
     (sound : ∀ {T : TamarinAlgebra.Theory.Table} {fuel : UInt64},
-      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules fuel = true →
+      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules fuel = .accepted →
       ∃ d rs, T.input = some ⟨d, rs, []⟩ ∧ CertifiedTableWire.Certified rs)
     (certified : ∀ {T : TamarinAlgebra.Theory.Table} {extra root n d rs t budget},
       T.reduceInput extra root = some ⟨d, rs, t⟩ →
-      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = true →
+      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = .accepted →
       SessionReductionWire.Answer d rs t
           (Executable.theoryReduce never T.flags T.free T.ac T.nodes T.rules extra root n) ∨
         Executable.theoryReduce never T.flags T.free T.ac T.nodes T.rules extra root n = #[#[3]])
@@ -266,7 +266,7 @@ variable
 include sound certified malformed
 
 /-- The values `variants` computes for one member of the family. -/
-theorem member_values {T : Theory} {budget : Nat} (c : certify T budget = true)
+theorem member_values {T : Theory} {budget : Nat} (c : certify T budget = .accepted)
     {rs : Problem (dictionary T.signature).sig} (heq : T.equations = some (TableAmbient.liftRules rs))
     {ts : List Term} {q : List (TamarinAlgebra.Term T.Sig)} (hq : denoteArgs T.signature ts = some q)
     {σ : Substitution T.Sig} {r : Rewriting.Variant T.Sig}
@@ -331,7 +331,7 @@ theorem member_values {T : Theory} {budget : Nat} (c : certify T budget = true)
   exact ⟨⟨r.subst, us⟩, ⟨den, hus⟩, rfl, alus⟩
 
 /-- The rows `variants` computes for the members of the family. -/
-theorem members_values {T : Theory} {budget : Nat} (c : certify T budget = true)
+theorem members_values {T : Theory} {budget : Nat} (c : certify T budget = .accepted)
     {rs : Problem (dictionary T.signature).sig} (heq : T.equations = some (TableAmbient.liftRules rs))
     {ts : List Term} {q : List (TamarinAlgebra.Term T.Sig)} (hq : denoteArgs T.signature ts = some q) {fuel : Nat} :
     ∀ (members : List (Substitution T.Sig)) (rows0 : List (Rewriting.Variant T.Sig)) (rowsT : List Variant),
@@ -384,7 +384,7 @@ theorem variants_correct_of
       Executable.theoryMaudeVariants never T.flags T.free T.ac T.nodes T.rules extra roots ranks fuel module sides =
         #[#[0]])
     {T : Theory} {budget : Nat} {ts : List Term} {fuel : Nat} {rows : List Variant}
-    (c : certify T budget = true) (h : variants T ts fuel = .answer rows) :
+    (c : certify T budget = .accepted) (h : variants T ts fuel = .answer rows) :
     ∃ R q rows', T.equations = some R ∧ ts.mapM T.denote = some q ∧ Aligned T.DenotesVariant rows rows' ∧
       VariantReply (ruleRoot R) q [] rows' := by
   obtain ⟨_, _, _, rs, hin, heq, cert⟩ := table_certified sound c

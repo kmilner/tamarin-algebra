@@ -59,8 +59,8 @@ private abbrev xorRules := xorPacket.2.1
   !CertifiedTable.admits (xorRules.modify (offset + 3) fun r => ⟨r.rhs,r.lhs⟩) 4
 
 -- This extra row keeps every original equation, but makes m ⊕ m return m too.
-#guard !CertifiedTableWire.run XorConstructorWire.declarations XorConstructorWire.nodes
-  (XorConstructorWire.ruleRoots ++ #[9,0]) 4
+#guard CertifiedTableWire.run XorConstructorWire.declarations XorConstructorWire.nodes
+  (XorConstructorWire.ruleRoots ++ #[9,0]) 4 == .rejected
 
 private def jointPacket := (TableWire.input JointGroupWire.declarations JointGroupWire.nodes
     JointGroupWire.ruleRoots #[]).get (by decide +kernel)
@@ -76,9 +76,9 @@ private abbrev jointRules := jointPacket.2.1
 
 -- Relabeling every XOR application with the DH product's ID makes the two
 -- rule sets compete for the same redex, even though all rows are still present.
-#guard !CertifiedTableWire.run JointGroupWire.declarations
+#guard CertifiedTableWire.run JointGroupWire.declarations
   (JointGroupWire.nodes.map fun row => if row[0]! == 4 && row[1]! == 8 then row.set! 1 4 else row)
-  JointGroupWire.ruleRoots 4
+  JointGroupWire.ruleRoots 4 == .rejected
 
 private def bpPacket := (TableWire.input BilinearWire.declarations BilinearWire.nodes
     BilinearWire.ruleRoots #[]).get (by decide +kernel)
@@ -91,8 +91,8 @@ private abbrev bpRules := bpPacket.2.1
   !CertifiedTable.admits (bpRules.modify i fun r => ⟨r.rhs,r.lhs⟩) 0
 -- A second extract result discards its scalar. Each component must see this
 -- competing row in the complete table.
-#guard !CertifiedTableWire.run BilinearWire.declarations BilinearWire.nodes
-  (BilinearWire.ruleRoots ++ #[42,43]) 0
+#guard CertifiedTableWire.run BilinearWire.declarations BilinearWire.nodes
+  (BilinearWire.ruleRoots ++ #[42,43]) 0 == .rejected
 -- Keep the two bilinear heads and remove the three XOR rows; reordering the
 -- resulting DH, bilinear, and pairing table also preserves admission.
 #guard CertifiedTable.admits (((bpRules.eraseIdx 19).eraseIdx 18).eraseIdx 17).reverse 0
@@ -101,9 +101,9 @@ private abbrev bpRules := bpPacket.2.1
 -- equation. Recognition uses the equation shapes without a builtin symbol ID.
 private def twoMaps := BilinearWire.declarations ++ #[3,12,2,2,2,2]
 private def moreNodes := BilinearWire.nodes ++ #[#[3,12,0,41],#[3,12,0,3],#[2,0,46,1]]
-#guard CertifiedTableWire.run twoMaps moreNodes (BilinearWire.ruleRoots ++ #[45,47]) 0
+#guard CertifiedTableWire.run twoMaps moreNodes (BilinearWire.ruleRoots ++ #[45,47]) 0 == .accepted
 -- Returning a power of the first map changes the second map's law.
-#guard !CertifiedTableWire.run twoMaps moreNodes (BilinearWire.ruleRoots ++ #[45,44]) 0
+#guard CertifiedTableWire.run twoMaps moreNodes (BilinearWire.ruleRoots ++ #[45,44]) 0 != .accepted
 
 -- decode/1, box/1, ok/1, select/2 [C], pair/2, unordered/2 [C], bag/2 [AC].
 private def constructorDecls : Array UInt64 := #[
@@ -113,11 +113,12 @@ private def constructorNodes : Array (Array UInt64) := #[
   #[3,5,0,1], #[4,6,0,1], #[3,3,0,0], #[2,2,1], #[2,4,1,0], #[2,1,7], #[2,1,6]]
 -- A constructor result is checked against every overlap of the left sides,
 -- whose unification spends work: these tables need a budget above zero.
-private def admitsResult (roots : Array UInt64) := CertifiedTableWire.run constructorDecls constructorNodes roots 1
+private def admitsResult (roots : Array UInt64) :=
+  CertifiedTableWire.run constructorDecls constructorNodes roots 1 == .accepted
 
 -- Every conforming replacement must handle decode(box(x)) -> ok(x).
 example {check} (contract : CertifiedTableWire.Correct check) :
-    check constructorDecls constructorNodes #[3,4] 1 = true :=
+    check constructorDecls constructorNodes #[3,4] 1 = .accepted :=
   contract.admits (by decide +kernel)
 
 -- select(x,y) admits exactly the displayed results invariant under x/y exchange.
@@ -146,17 +147,23 @@ private def trapdoor (fuel : UInt64) :=
       #[2,22,13]]
     #[6,7, 9,10, 14,11, 17,15, 18,0, 19,12]
   CertifiedTableWire.run p.ds p.ns p.es fuel
-#guard trapdoor 64
-#guard !trapdoor 4
+-- The row check runs out of the work of the budgets 4 and 16, so the
+-- certifier asks for more (`outOfBudget`) rather than rejecting.
+#guard trapdoor 64 == .accepted
+#guard trapdoor 4 == .outOfBudget
+#guard trapdoor 16 == .outOfBudget
 
 -- unionUD(add(x, y)) = x with add AC, beside pairing: unionUD(a + b) has the
--- two normal forms a and b, so no depth certifies the table.
+-- two normal forms a and b, so no depth certifies the table. From a budget of
+-- 1 the row check ends with `false`, a rejection no budget changes; with no
+-- budget it has no work to spend.
 private def unionUD (fuel : UInt64) :=
   let p := Theory.wirePacket 0 #[1,2,1,1] 1
     #[#[0,0,2], #[0,1,2], #[2,17,0,1], #[2,16,2], #[2,18,2], #[0,2,2], #[0,3,2], #[4,16,5,6],
       #[2,19,7]]
     #[3,0, 4,1, 8,5]
   CertifiedTableWire.run p.ds p.ns p.es fuel
-#guard ([4,64,1024] : List UInt64).all fun fuel => !unionUD fuel
+#guard ([1,4,64,1024] : List UInt64).all fun fuel => unionUD fuel == .rejected
+#guard unionUD 0 == .outOfBudget
 
 end TamarinAlgebra.CertifiedTableTests

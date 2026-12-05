@@ -148,7 +148,7 @@ def sessionVariantCheck (poll : Unit → Bool) (ds : Array UInt64) (ns : Array (
     (family : Array (Array UInt64)) (fuel work : UInt64) : Array (Array UInt64) :=
   Interrupt.run poll #[#[4]] fun i => sessionVariantCheckFor i ds ns rules extra roots family fuel work
 
-def certifyTable (ds : Array UInt64) (ns : Array (Array UInt64)) (rules : Array UInt64) (fuel : UInt64) : Bool :=
+def certifyTable (ds : Array UInt64) (ns : Array (Array UInt64)) (rules : Array UInt64) (fuel : UInt64) : CertifyVerdict :=
   CertifiedTableWire.run ds ns rules fuel
 
 def refuteTable (ds : Array UInt64) (ns : Array (Array UInt64)) (rules : Array UInt64) (fuel : UInt64) : Bool :=
@@ -219,9 +219,12 @@ def theoryMatchExists (flags : UInt64) (free : Array UInt64) (ac : UInt64)
     (nodes : Array (Array UInt64)) (roots ids : Array UInt64) : UInt8 :=
   totalMatchExists (Theory.wireDeclarations flags free ac) nodes roots ids
 
+/-- The certifier's `CertifyVerdict` on the table of the theory, its builtin
+rules and the user rules, with the budget `fuel`. In C it is the index of the
+constructor: 0 `rejected`, 1 `accepted`, 2 `outOfBudget`. -/
 @[export tamarin_theory_certify]
 def theoryCertify (flags : UInt64) (free : Array UInt64) (ac : UInt64) (nodes : Array (Array UInt64))
-    (rules : Array UInt64) (fuel : UInt64) : Bool :=
+    (rules : Array UInt64) (fuel : UInt64) : CertifyVerdict :=
   let p := Theory.wirePacket flags free ac nodes rules
   certifyTable p.ds p.ns p.es fuel
 

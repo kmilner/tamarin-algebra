@@ -73,7 +73,8 @@ mod tests {
             assert_eq!(tamarin_lean_initialize(), 0);
             tamarin_lean_thread_initialize();
             // The table of the Diffie-Hellman builtin alone (flag 1) is
-            // certified whatever the fuel (`theoryCertify_builtin`).
+            // certified whatever the fuel (`theoryCertify_builtin`): 1 is
+            // `CertifyVerdict.accepted`.
             let status = tamarin_lean_theory_certify(1, none, 0, std::ptr::null(), 0, none, 0);
             tamarin_lean_thread_finalize();
             assert_eq!(status, 1);

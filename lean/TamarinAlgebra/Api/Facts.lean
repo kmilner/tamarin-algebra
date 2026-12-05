@@ -124,15 +124,15 @@ rewrite path from the term, from what `theoryReduce_complete` says of the
 export. -/
 theorem reduce_complete_of
     (sound : ∀ {T : TamarinAlgebra.Theory.Table} {fuel : UInt64},
-      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules fuel = true →
+      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules fuel = .accepted →
       ∃ d rs, T.input = some ⟨d, rs, []⟩ ∧ CertifiedTableWire.Certified rs)
     (complete : ∀ {T : TamarinAlgebra.Theory.Table} {extra root d rs t budget},
       T.reduceInput extra root = some ⟨d, rs, t⟩ →
-      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = true → ∀ n : UInt64,
+      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = .accepted → ∀ n : UInt64,
       CheckedReduction.Within (TableAmbient.liftRules rs) n.toNat t →
       SessionReductionWire.Answer d rs t (Executable.theoryReduce never T.flags T.free T.ac T.nodes T.rules extra root n))
     {T : Theory} {budget : Nat} {t : Term} {fuel : Nat} {y : TamarinAlgebra.Term T.Sig}
-    (c : certify T budget = true) (fits : T.callFits [t] = true) (hy : T.denote t = some y) :
+    (c : certify T budget = .accepted) (fits : T.callFits [t] = true) (hy : T.denote t = some y) :
     ∃ R, T.equations = some R ∧
       (CheckedReduction.Within R (clamp fuel).toNat y → ∃ u, reduce T t fuel = .answer u) := by
   obtain ⟨valid, _, hit, rs, hin, heq, _⟩ := table_certified sound c
@@ -183,9 +183,7 @@ theorem reduce_complete_of
         Option.pure_def]
     obtain ⟨u1, dec, _⟩ := complete hred hit (clamp fuel) within
     refine ⟨readback u1, ?_⟩
-    have wf : T.wellFormed = true := by
-      simp only [certify, Bool.and_eq_true] at c
-      exact c.1.1
+    have wf : T.wellFormed = true := (certify_accepted.mp c).1
     simp only [reduce, wf, hy, Option.isSome_some, Bool.and_self, Bool.not_true, Bool.false_eq_true, ite_false,
       fits, readTerm_decodes dec]
 

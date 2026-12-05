@@ -106,6 +106,20 @@ def accepts (ps : List (Part s)) (weights : Problem s → Head s → Nat) (fuel 
     TableDecrease.sorted whole && SymbolWeight.decreasing (weights whole) whole &&
     (rows ps whole (weights whole)).passes fuel
 
+/-- The checks of `accepts` other than the row check, on the table `whole` of
+`rs` with the weight `w`: they spend no work. -/
+def shaped (ps : List (Part s)) (rs whole : Problem s) (w : Head s → Nat) : Bool :=
+  whole.all (fun r => match r.lhs with
+      | .free .. | .comm .. => true | .ac f .. => claimed ps (.ac f) | _ => false) &&
+    (ps.isEmpty || TablePresentation.Agrees rs whole) && ps.all (fun p => exactRows p whole) &&
+    TableDecrease.sorted whole && SymbolWeight.decreasing w whole
+
+/-- `accepts` is `shaped` and then the row check. -/
+theorem accepts_shaped (ps : List (Part s)) (weights : Problem s → Head s → Nat) (fuel : Nat) (rs : Problem s) :
+    accepts ps weights fuel rs = (shaped ps rs (table ps rs) (weights (table ps rs)) &&
+      (rows ps (table ps rs) (weights (table ps rs))).passes fuel) :=
+  rfl
+
 /-- `accepts` reads the weights only at the table it checks. -/
 theorem accepts_table_weights (ps : List (Part s)) (weights : Problem s → Head s → Nat) (fuel : Nat)
     (rs : Problem s) : accepts ps weights fuel rs = accepts ps (fun _ => weights (table ps rs)) fuel rs :=

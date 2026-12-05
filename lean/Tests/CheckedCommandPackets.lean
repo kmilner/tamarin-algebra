@@ -32,12 +32,12 @@ private def rules : Array UInt64 := #[3,0,4,1]
 #guard CheckedReductionWire.run ds ns #[3,0,3,1] 3 0 == #[#[2]]
 -- The two projections are a table of the class the certifier has to accept
 -- (`theoryCertify_subterm` on the packet of a theory). The conflicting pair is outside it.
-#guard Executable.certifyTable ds ns rules 0
-#guard !Executable.certifyTable ds ns #[3,0,3,1] 0
+#guard Executable.certifyTable ds ns rules 0 == .accepted
+#guard Executable.certifyTable ds ns #[3,0,3,1] 0 != .accepted
 -- The single-path reducer follows the first branch of the checked one. On this
 -- certified table both return the same normal form for fst(pair(x,y)), a
 -- normal term is returned unchanged, and exhausted depth is reported as such.
-#guard Executable.certifyTable ds ns rules 4
+#guard Executable.certifyTable ds ns rules 4 == .accepted
 #guard CertifiedReductionWire.run ds ns rules 3 8 == GeneralReductionWire.run ds ns rules 3 8
 #guard (CertifiedReductionWire.run ds ns rules 3 8)[0]? == some #[1]
 #guard CertifiedReductionWire.run ds ns rules 6 8 == GeneralReductionWire.run ds ns rules 6 8
@@ -88,7 +88,7 @@ private def queryRows : Array (Array UInt64) := ns.extract 5 7
 private def named : Array (Array UInt64) := #[#[1,77,0],#[2,0,5,0],#[2,1,6],#[2,2,6]]
 private abbrev session := Executable.sessionReduce fun _ => false
 #guard Executable.sessionReduce (fun _ => true) ds table rules #[] 3 8 == #[#[4]]
-#guard Executable.certifyTable ds table rules 4
+#guard Executable.certifyTable ds table rules 4 == .accepted
 #guard session ds table rules #[] 3 8 == CertifiedReductionWire.run ds ns rules 3 8
 #guard session ds table rules queryRows 6 8 == CertifiedReductionWire.run ds ns rules 6 8
 #guard session ds table rules named 7 8 == #[#[1],#[1,77,0]]

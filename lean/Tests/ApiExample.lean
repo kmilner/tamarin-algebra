@@ -34,7 +34,7 @@ def mult (a b : Api.Term) : Api.Term := .app .mult [a, b]
 
 #guard unify dh [(h x, h (h y))] == .answer [[(⟨0, .msg⟩, h y), (⟨1, .msg⟩, y)]]
 #guard matchTerms dh [(exp g x, exp g (h y))] [⟨0, .msg⟩] == .answer [[(⟨0, .msg⟩, h y), (⟨1, .msg⟩, y)]]
-#guard certify dh 100
+#guard certify dh 100 == .accepted
 #guard reduce dh (exp (exp g x) y) 100 == .answer (exp g (mult x y))
 #guard variants dh [exp g x] 1000 == .answer [
   ⟨[(⟨0, .msg⟩, .var (2 ^ 63) .msg)], [exp g (.var (2 ^ 63) .msg)]⟩,
@@ -63,7 +63,7 @@ def xor (a b : Api.Term) : Api.Term := .app .xor [a, b]
 def pair (a b : Api.Term) : Api.Term := .app (.user 0) [a, b]
 def fst (a : Api.Term) : Api.Term := .app (.user 1) [a]
 
-#guard certify xorPair 100
+#guard certify xorPair 100 == .accepted
 
 #guard reduce xorPair (xor (xor x g) x) 100 == .answer g
 #guard reduce xorPair (fst (pair (xor g g) y)) 100 == .answer (.app .zero [])
@@ -76,19 +76,21 @@ def fst (a : Api.Term) : Api.Term := .app (.user 1) [a]
   | _ => false)
 
 -- A rule may not contain a name, so this theory does not denote.
-#guard certify { xorPair with rules := [(fst g, g)] } 100 == false
+#guard certify { xorPair with rules := [(fst g, g)] } 100 == .rejected
 #guard reduce { xorPair with rules := [(fst g, g)] } x 100 == .malformed
 
 /-! ## Why `certify` refuses
 
-`certifyReport` gives the verdict of `certify` with the first check that
-failed and the index of the user rule it failed on. `.accepted` exactly when
-`certify` accepts (`Api.certifyReport_accepted`); `.rejected` only when no
-budget certifies the theory (`Api.certifyReport_rejected`); `.outOfBudget`
-when the work counter the budget gives the row check ran out, so that a larger
-budget may help (`Api.certifyReport_outOfBudget`). Acceptance is monotone in
-the budget (`Api.certify_mono`). The theorems are in
-`TamarinAlgebra/Api/Report.lean`. -/
+`certify` replies `.accepted`, `.rejected` or `.outOfBudget`. Acceptance holds
+at every larger budget (`Api.certify_mono`); a rejection holds at every larger
+budget and no budget accepts (`Api.certify_rejected`,
+`Api.certify_rejected_mono`); `.outOfBudget` claims nothing: the work counter
+the budget gives the row check ran out, and a larger budget may help. These
+theorems are in the contract.
+
+`certifyReport` gives the same verdict (`Api.certifyReport_verdict`) with the
+first check that failed and the index of the user rule it failed on. Its
+theorems are in `TamarinAlgebra/Api/Report.lean`. -/
 
 #guard certifyReport dh 100 == .accepted
 #guard certifyReport xorPair 100 == .accepted
@@ -126,6 +128,8 @@ def trapdoor : Api.Theory where
 #guard certifyReport trapdoor 16 == .outOfBudget .rowCheck (some 4)
 #guard certifyReport trapdoor 21 == .accepted
 #guard certifyReport trapdoor 64 == .accepted
+#guard certify trapdoor 16 == .outOfBudget
+#guard certify trapdoor 21 == .accepted
 
 /-- `f(x) → c` and `f(a) → b`, with `f` 0/1 and constants `a` 1, `b` 2, `c` 3:
 `f(a)` has the two normal forms `b` and `c`. -/
@@ -142,6 +146,10 @@ def overlap : Api.Theory where
 #guard certifyReport overlap 100 == .rejected .confluence (some 1)
 #guard certifyReport overlap 1 == .rejected .rowCheck (some 0)
 #guard certifyReport overlap 0 == .outOfBudget .rowCheck (some 0)
+-- The refuter changes which check a report names, never the verdict.
+#guard certify overlap 100 == .rejected
+#guard certify overlap 1 == .rejected
+#guard certify overlap 0 == .outOfBudget
 
 /-- `f(g(x)) → x` and `g(a) → b`, with `f` 0/1, `g` 1/1 and constants `a` 2,
 `b` 3. The term `f(g(a))` has the two normal forms `a` and `f(b)`, but no left
@@ -169,5 +177,6 @@ def unbounded : Api.Theory where
   rules := [(.app (.user 0) [.app (.user 1) [x]], .app (.user 0) [x])]
 
 #guard certifyReport unbounded 2 == .outOfBudget .rowCheck (some 0)
+#guard certify unbounded 2 == .outOfBudget
 
 end ApiExample

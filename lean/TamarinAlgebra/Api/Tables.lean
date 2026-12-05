@@ -5,8 +5,10 @@ import TamarinAlgebra.Api.Unify
 `table_certified`: when `certify` accepts a theory, the table of its export
 decodes, over exactly the declarations of the theory and no name, to rules
 whose lift into every name is `Theory.equations`, and the certificate holds of
-them. `certify_sound_of` and `reduce_correct_of` derive the typed statements
+them. `certify_sound_of`, `certify_mono_of`, `certify_rejected_of`,
+`certify_rejected_mono_of` and `reduce_correct_of` derive the typed statements
 from what the contract says of the exports (`theoryCertify_sound`,
+`theoryCertify_mono`, `theoryCertify_rejected`, `theoryCertify_rejected_mono`,
 `theoryReduce_certified`, `theoryReduce_malformed`), taken as hypotheses. -/
 
 namespace TamarinAlgebra.Api
@@ -107,20 +109,83 @@ theorem tableWire_some {decls : Array UInt64} {nodes : Array (Array UInt64)} {pa
       cases h
       exact ⟨ts, rfl, he⟩
 
+/-- `certify` accepts exactly when the theory is well formed, its table fits in
+words and the export accepts that table at the clamped budget. -/
+theorem certify_accepted {T : Theory} {budget : Nat} :
+    certify T budget = .accepted ↔ T.wellFormed = true ∧ T.encodable = true ∧
+      Executable.theoryCertify T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules (clamp budget) =
+        .accepted := by
+  unfold certify
+  cases T.wellFormed <;> cases T.encodable <;> simp
+
+theorem clamp_toNat (n : Nat) : (clamp n).toNat = min n (UInt64.size - 1) := by
+  have size : UInt64.size = 18446744073709551616 := rfl
+  unfold clamp
+  split
+  · rename_i lt
+    simp [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' lt]
+    omega
+  · simp [size]
+    omega
+
+theorem clamp_le {b b' : Nat} (le : b ≤ b') : clamp b ≤ clamp b' := by
+  rw [UInt64.le_iff_toNat_le, clamp_toNat, clamp_toNat]
+  omega
+
+/-- `certify` is monotone in the budget, from what `theoryCertify_mono` says of
+the export it calls. -/
+theorem certify_mono_of
+    (mono : ∀ {flags free ac nodes rules} {fuel fuel' : UInt64},
+      Executable.theoryCertify flags free ac nodes rules fuel = .accepted → fuel ≤ fuel' →
+      Executable.theoryCertify flags free ac nodes rules fuel' = .accepted)
+    {T : Theory} {budget budget' : Nat} (h : certify T budget = .accepted) (le : budget ≤ budget') :
+    certify T budget' = .accepted := by
+  obtain ⟨wf, enc, hit⟩ := certify_accepted.mp h
+  exact certify_accepted.mpr ⟨wf, enc, mono hit (clamp_le le)⟩
+
+/-- A rejection by `certify` holds at every larger budget, from what
+`theoryCertify_rejected_mono` says of the export it calls. -/
+theorem certify_rejected_mono_of
+    (mono : ∀ {flags free ac nodes rules} {fuel fuel' : UInt64},
+      Executable.theoryCertify flags free ac nodes rules fuel = .rejected → fuel ≤ fuel' →
+      Executable.theoryCertify flags free ac nodes rules fuel' = .rejected)
+    {T : Theory} {budget budget' : Nat} (h : certify T budget = .rejected) (le : budget ≤ budget') :
+    certify T budget' = .rejected := by
+  unfold certify at h ⊢
+  by_cases ok : (T.wellFormed && T.encodable) = true
+  · simp only [ok, ite_true] at h ⊢
+    exact mono h (clamp_le le)
+  · simp [ok]
+
+/-- A theory `certify` rejects at a budget is accepted at no budget, from what
+`theoryCertify_rejected` says of the export it calls. -/
+theorem certify_rejected_of
+    (never : ∀ {flags free ac nodes rules} {fuel : UInt64},
+      Executable.theoryCertify flags free ac nodes rules fuel = .rejected → ∀ fuel',
+      Executable.theoryCertify flags free ac nodes rules fuel' ≠ .accepted)
+    {T : Theory} {budget : Nat} (h : certify T budget = .rejected) (budget' : Nat) :
+    certify T budget' ≠ .accepted := by
+  unfold certify at h ⊢
+  by_cases ok : (T.wellFormed && T.encodable) = true
+  · simp only [ok, ite_true] at h ⊢
+    exact never h _
+  · simp [ok]
+
 /-- When `certify` accepts a theory, its table decodes, over the declarations
 of the theory and no name, to rules certified by the certificate, and their
 lift into every name is `Theory.equations`. -/
 theorem table_certified
     (sound : ∀ {T : TamarinAlgebra.Theory.Table} {fuel : UInt64},
-      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules fuel = true →
+      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules fuel = .accepted →
       ∃ d rs, T.input = some ⟨d, rs, []⟩ ∧ CertifiedTableWire.Certified rs)
-    {T : Theory} {budget : Nat} (h : certify T budget = true) :
+    {T : Theory} {budget : Nat} (h : certify T budget = .accepted) :
     T.signature.valid ∧ T.encodable ∧
-      Executable.theoryCertify T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules (clamp budget) = true ∧
+      Executable.theoryCertify T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules (clamp budget) = .accepted ∧
       ∃ rs, T.table.input = some ⟨dictionary T.signature, rs, []⟩ ∧
         T.equations = some (TableAmbient.liftRules rs) ∧ CertifiedTableWire.Certified rs := by
-  simp only [certify, Theory.wellFormed, Bool.and_eq_true, Option.isSome_iff_exists] at h
-  obtain ⟨⟨⟨valid, R, hR⟩, enc⟩, hit⟩ := h
+  obtain ⟨wf, enc, hit⟩ := certify_accepted.mp h
+  simp only [Theory.wellFormed, Bool.and_eq_true, Option.isSome_iff_exists] at wf
+  obtain ⟨valid, R, hR⟩ := wf
   refine ⟨valid, enc, hit, ?_⟩
   obtain ⟨nf, bs, us, hbs, hus, rfl⟩ := equations_some hR
   obtain ⟨d, rs, hin, cert⟩ := sound (T := T.table) hit
@@ -156,9 +221,9 @@ theorem table_certified
 /-- `certify`, from what `theoryCertify_sound` says of the export it calls. -/
 theorem certify_sound_of
     (sound : ∀ {T : TamarinAlgebra.Theory.Table} {fuel : UInt64},
-      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules fuel = true →
+      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules fuel = .accepted →
       ∃ d rs, T.input = some ⟨d, rs, []⟩ ∧ CertifiedTableWire.Certified rs)
-    {T : Theory} {budget : Nat} (h : certify T budget = true) :
+    {T : Theory} {budget : Nat} (h : certify T budget = .accepted) :
     ∃ R, T.equations = some R ∧ ReferenceReduction.Bound R ∧ CanonicalPresentation (ruleRoot R) ∧
       FiniteVariantProperty (ruleRoot R) := by
   obtain ⟨_, _, _, rs, _, heq, cert⟩ := table_certified sound h
@@ -219,18 +284,18 @@ theorem readTerm_decodes {d : Dictionary} {reply : Array (Array UInt64)} {u : Ta
 `theoryReduce_malformed` say of the exports it calls. -/
 theorem reduce_correct_of
     (sound : ∀ {T : TamarinAlgebra.Theory.Table} {fuel : UInt64},
-      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules fuel = true →
+      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules fuel = .accepted →
       ∃ d rs, T.input = some ⟨d, rs, []⟩ ∧ CertifiedTableWire.Certified rs)
     (certified : ∀ {T : TamarinAlgebra.Theory.Table} {extra root n d rs t budget},
       T.reduceInput extra root = some ⟨d, rs, t⟩ →
-      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = true →
+      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = .accepted →
       SessionReductionWire.Answer d rs t
           (Executable.theoryReduce never T.flags T.free T.ac T.nodes T.rules extra root n) ∨
         Executable.theoryReduce never T.flags T.free T.ac T.nodes T.rules extra root n = #[#[3]])
     (malformed : ∀ {T : TamarinAlgebra.Theory.Table} {extra root}, T.reduceInput extra root = none → ∀ n,
       Executable.theoryReduce never T.flags T.free T.ac T.nodes T.rules extra root n = #[#[0]])
     {T : Theory} {budget : Nat} {t : Term} {fuel : Nat} {u : Term}
-    (c : certify T budget = true) (h : reduce T t fuel = .answer u) :
+    (c : certify T budget = .accepted) (h : reduce T t fuel = .answer u) :
     ∃ R t' u', T.equations = some R ∧ T.denote t = some t' ∧ T.denote u = some u' ∧
       ReductionReply (ruleRoot R) t' u' := by
   obtain ⟨valid, _, hit, rs, hin, heq, _⟩ := table_certified sound c

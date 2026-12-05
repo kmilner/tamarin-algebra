@@ -173,8 +173,8 @@ are the whole of what is promised to a caller. Fourteen of them take the theory 
 (`TamarinAlgebra.Theory`, below) instead of declaration words: the caller sends the builtin flags, the
 arities of its other free symbols, the number of its user AC symbols and, for a table, its user
 rules, and the export builds the declarations and the builtin rules itself. A reduction or
-variant-check call takes its certificate as `theoryCertify … = true` on the same table arguments.
-Each of them but `tamarin_theory_unify_checked` replies `#[#[0]]`, 0 or `false` to arguments that
+variant-check call takes its certificate as `theoryCertify … = .accepted` on the same table arguments.
+Each of them but `tamarin_theory_unify_checked` replies `#[#[0]]`, 0, `false` or `.rejected` to arguments that
 are not those of a valid signature (`_foreign`) and to a query or table that does not decode
 (`_malformed`); that export's reply is made of the replies of two others.
 
@@ -189,7 +189,7 @@ are not those of a valid signature (`_foreign`) and to a query or table that doe
 | `tamarin_name_unifiers` | Tables that name the variables a family of unifiers adds to its query. The caller reads the reply of `tamarin_theory_unify` through them and in no other way; the reading is specified (`UnifierNames.apply`). A reply that decodes to a family and can be read through the tables reads as that family, or as its members without a variable of the sort of natural numbers, up to an injective renaming of the range of each member, and no name of the range is the name of a query variable of its sort (`exportedNameUnifiers_correct`). With `tamarin_theory_unify`'s own reply the reading is a complete family of unifiers (`theoryNameUnifiers_total`), and for a module without natural numbers it decides every solution without such a variable (`theoryNameUnifiers_natFree`). Without a proposal every name has the hint 0 and an index of no query variable, above every index of the query unless the caller set `low`. The export sees the labels of the query variables and what the caller says the range variables are, never the reply, and the statement assumes nothing about what it is told. | **No limit**: `#[#[0]]` may be the reply to any call. It is the reply when two query variables of one sort have one label, and when no index is left above the query and `low` is not set. A proposal that fails the test of the tables is replaced by the default names. |
 | `tamarin_unpack_conjunction` | The rows are the conjunction the packed command denotes, or the clash header (`exportedUnpackConjunction_correct`). | Malformed packets only. |
 | `tamarin_theory_match`, `tamarin_theory_match_exists` | The complete set of scoped matches, and 1 or 2 exactly as one exists, also in every signature extension (`theoryMatch_correct`, `_ambient`, `theoryMatchExists_correct`, `_ambient`). | Malformed packets only. |
-| `tamarin_theory_certify` | `true`: the table of the theory, its builtin rules followed by the user rules, decodes, is range restricted, a canonical presentation and has the finite variant property over all ambient names (`theoryCertify_sound`). | `false` is the reply to a malformed packet. It is never the reply to a decoded table of constructor-pattern rules whose results are subterms or constants (`theoryCertify_subterm`, class `SubtermTable.Presentation`, below), nor to a valid combination of builtins without user symbols or rules, at any budget (`theoryCertify_builtin`). On any other table it carries no information. |
+| `tamarin_theory_certify` | A `CertifyVerdict`, in C the `uint8_t` 0 `rejected`, 1 `accepted`, 2 `outOfBudget`. `.accepted`: the table of the theory, its builtin rules followed by the user rules, decodes, is range restricted, a canonical presentation and has the finite variant property over all ambient names (`theoryCertify_sound`); every larger budget accepts it too (`theoryCertify_mono`). `.rejected`: no budget accepts the table and every larger budget rejects it (`theoryCertify_rejected`, `_rejected_mono`), so a caller need not retry. `.outOfBudget` claims nothing: the certifier's work counter ran out before it accepted, and a larger budget may accept. | `.rejected` is the reply to a malformed packet (`_foreign`, `_malformed`). No refusal is the reply to a decoded table of constructor-pattern rules whose results are subterms or constants (`theoryCertify_subterm`, class `SubtermTable.Presentation`, below), nor to a valid combination of builtins without user symbols or rules, at any budget (`theoryCertify_builtin`). On any other table a refusal carries no information about the table. |
 | `tamarin_theory_refute` | `true`: the table of the theory, its builtin rules followed by the user rules, decodes and is not a canonical presentation over all ambient names, the presentation of `theoryCertify_sound` (`theoryRefute_sound`): the left side of one of its rules has two irreducible reducts that differ modulo the declared C and AC laws, so the table is not confluent (`TamarinAlgebra.RefutedTable`). It never accepts a table `theory_certify` accepts (`theoryRefute_certified`). The budget bounds the rewrite tree explored from each left side. | **No limit**: `false` carries no information. It is the reply to a malformed packet, to a table whose conflict needs a term other than a left side, and to one whose rewrite trees exceed the budget. |
 | `tamarin_theory_reduce` | On a table `theory_certify` accepted for the same arguments: the unique normal form of the term (`theoryReduce_certified`). | `#[#[3]]` only while some rewrite path from the term has at least `n` steps (`theoryReduce_complete`, stated with `CheckedReduction.Within`). `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
 | `tamarin_theory_path_reduce` | Status 1: an irreducible reduct that keeps the sorts of the input, on any table. Not known to be unique. | 2 only if the table is not range restricted or an irreducible reduct lost a sort, 3 only while a rewrite path has at least `n` steps (`theoryPathReduce_correct`). `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
@@ -208,7 +208,7 @@ proves of that search.
 No correctness statement names a search, a classifier or a reference procedure; only a behaviour
 statement does, in the one shape the audit allows (below). A decline is limited
 either by a condition on the decoded packet and the rewrite relation, or by a concrete packet, or
-by the caller's `poll`. Apart from the decline of the naming export, four replies are not limited everywhere. One is `false` of `theory_certify`
+by the caller's `poll`. Apart from the decline of the naming export, four replies are not limited everywhere. One is a refusal (`.rejected` or `.outOfBudget`) of `theory_certify`
 outside its class and the builtin-only tables: termination, confluence and the finite variant property
 are undecidable. Another is the give-up word `#[#[3]]` of `theory_maude_unify`, whose caller then
 asks `theory_unify` instead, and so is that of `theory_factored_unify`. The fourth is the give-up word `#[#[3, r]]` of `theory_maude_variants`,
@@ -509,7 +509,7 @@ API" of the proof root, say what an answer means about the denotations of the in
 | --- | --- |
 | `unify` | The rows do not fit in words (`encodable`: identifiers below `2^64`, fewer than `2^64` rows), or a member of the complete family adds at least `2^64 - bound` variables (`TotalUnifyWire.Packet.Overflows`, `theoryUnify_correct`). Never for equations without a solution that fit (`Api.unify_unsatisfiable`). |
 | `matchTerms` | The rows do not fit, or the bindable variables cannot be told apart by identifier (`bindableIds`). Otherwise never (`Api.matchTerms_answers`). |
-| `certify` | `false` claims nothing; where the certifier must accept is `theoryCertify_subterm` and `theoryCertify_builtin` on the table of the theory. `certifyReport` says why (below). |
+| `certify` | `certify` replies a `CertifyVerdict`, not a `Reply`. `.rejected` and `.outOfBudget` claim nothing about the rules; where the certifier must accept is `theoryCertify_subterm` and `theoryCertify_builtin` on the table of the theory. `.rejected` holds at every larger budget and no budget accepts (`Api.certify_rejected`, `Api.certify_rejected_mono`); `.outOfBudget` may turn into either with a larger budget. `certifyReport` says why (below). |
 | `reduce` | The rows of the call do not fit after those of the table (`Theory.callFits`), or, on a certified theory, `fuel` does not bound every rewrite path from the term (`Api.reduce_complete`). |
 | `variants` | The rows do not fit; the export gives up (fuel or work, rules that are not AC-coherent, a kind-level product, a structural check: limited by no statement, `theoryMaudeVariants_behaviour`); its family does not fit in words; or `reduce` gives up on a value. |
 
@@ -519,26 +519,33 @@ API" of the proof root, say what an answer means about the denotations of the in
   visits, a unification of two left sides, a point of the variant search and its successors, a
   pair of variants compared. A run either ends with a verdict or runs out; a verdict does not
   depend on the counter (`Work.run_mono`), so acceptance is monotone in the budget
-  (`Api.certify_mono`). Reductions inside the certifier have no fuel of their own: their depth is
+  (`Api.certify_mono`), and so is a rejection (`Api.certify_rejected_mono`). `certify` is
+  `.accepted` when a presentation passes; otherwise `.outOfBudget` when a presentation passes
+  every check but the row check and its row check ran out of the counter; otherwise `.rejected`.
+  The verdict is read off the counter; neither the report below nor the refuter computes it.
+  Reductions inside the certifier have no fuel of their own: their depth is
   one more than the weight rank of the term (`SymbolWeight.depth`), which bounds every path once
   the weight check has passed. Rules that a structural test settles without reduction or
   unification (`ConstructorRows.freeRow`), and rules a component claims, spend nothing, so the
   builtin theories and the subterm class are accepted at every budget.
-- **Why `certify` refuses.** `certifyReport T budget` replies `.accepted` exactly when `certify`
-  accepts (`Api.certifyReport_accepted`); `.malformed rule` or `.tooLarge` when the theory is not
-  well formed or does not fit; `.outOfBudget check rule` when the work counter of a row check ran
-  out (`Api.certifyReport_outOfBudget`, `Api.certifyReport_outOfBudget_exhausted`), so that a
-  larger budget may or may not help; and `.rejected check rule` only when `certify` refuses at
-  every budget (`Api.certifyReport_rejected`). `check` (`Api.CertifyCheck`) names the first check
-  that failed and `rule` the index of the user rule it failed on. A second traversal of the
-  certifier's checks computes them (`Rewrite/Tables/CertifiedTableReport.lean`, over
-  `CertifiedTable.strategies`); the checks other than the row check read no budget, and a row
-  check that ended with a verdict fails at every budget. It is `.rejected .confluence` when the
-  refuter, run with the same budget, finds two normal forms of a left side. These theorems are in
+- **Why `certify` refuses.** `certifyReport T budget` gives the verdict of `certify`
+  (`Api.certifyReport_verdict`: `(certifyReport T budget).verdict = certify T budget`):
+  `.accepted` exactly when `certify` accepts (`Api.certifyReport_accepted`); `.malformed rule` or
+  `.tooLarge` when the theory is not well formed or does not fit, which `certify` rejects;
+  `.outOfBudget check rule` exactly when `certify` is out of budget, the work counter of a row
+  check having run out (`Api.certifyReport_outOfBudget`, `Api.certifyReport_outOfBudget_iff`,
+  `Api.certifyReport_outOfBudget_exhausted`); and `.rejected check rule` when `certify` rejects
+  (`Api.certifyReport_rejected`). `check` (`Api.CertifyCheck`) names the first check that failed
+  and `rule` the index of the user rule it failed on. A second traversal of the certifier's checks
+  computes them (`Rewrite/Tables/CertifiedTableReport.lean`, over `CertifiedTable.strategies`);
+  the checks other than the row check read no budget, and a row check that ended with a verdict
+  fails at every budget. A rejection whose first failure is the row check is reported
+  `.rejected .confluence` when the refuter, run with the same budget, finds two normal forms of a
+  left side; the refuter changes which check a report names, never its verdict. These theorems are in
   `TamarinAlgebra/Api/Report.lean`, not in the proof root: pinning them would record the
   certifier's checks, and with them about 400 constants of implementation code that may change in
   place, in `SpecManifest.txt`.
-- **Audit.** The operations are no exports. The thirteen statements of "Typed API" mention none,
+- **Audit.** The operations are no exports. The sixteen statements of "Typed API" mention none,
   so `ExportManifest.txt` lists them under `other`; everything they depend on, down to the exports
   they call (followed by type only), is recorded in `SpecManifest.txt` by value, the operations
   included. Changing a definition of `TamarinAlgebra/Api.lean` that a statement reaches fails the

@@ -9,7 +9,7 @@ private def ns : Array (Array UInt64) := #[
   #[0,17,2], #[2,41], #[4,71,0,1], #[4,71,1,0], #[2,19], #[4,11,4,0],
   #[1,21,3], #[4,71,6,1], #[4,71,7,0], #[4,71,6,0], #[4,71,0,0], #[4,11,1,0],
   #[4,11,2,4], #[4,71,7,1], #[4,71,1,1], #[0,71,2]]
-private def check (rules : Array UInt64) := CertifiedTableWire.run ds ns rules 0
+private def check (rules : Array UInt64) := CertifiedTableWire.run ds ns rules 0 == .accepted
 private def reduce (rules : Array UInt64) (start finish : UInt64) : Bool := Id.run do
   let some ⟨_,rs,[t,want]⟩ := TableWire.input ds ns rules #[start,finish] | return false
   return (CheckedReduction.run rs 4 t).any fun u => ReferenceMatching.equal u want

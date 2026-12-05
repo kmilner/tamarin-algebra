@@ -16,13 +16,13 @@ private def budgetFreePacket (P : Packet) : Bool :=
   | none => false
 
 private theorem run_of_budgetFree {P : Packet} (h : budgetFreePacket P) (fuel : UInt64) :
-    CertifiedTableWire.run P.ds P.ns P.es fuel = true := by
+    CertifiedTableWire.run P.ds P.ns P.es fuel = .accepted := by
   unfold budgetFreePacket at h
   unfold CertifiedTableWire.run
   split at h
   · rename_i decoded
     rw [decoded]
-    exact CertifiedTable.admits_of_budgetFree h _
+    exact (CertifiedTable.verdict_accepted _ _).mpr (CertifiedTable.admits_of_budgetFree h _)
   · cases h
 
 set_option maxHeartbeats 8000000 in
@@ -32,7 +32,7 @@ theorem builtin_certified (sig : Signature) (valid : sig.valid) (noFree : sig.fr
     (noAC : sig.ac = 0) (fuel : UInt64) :
     CertifiedTableWire.run ({ sig with nodes := #[], rules := #[] } : Table).packet.ds
       ({ sig with nodes := #[], rules := #[] } : Table).packet.ns
-      ({ sig with nodes := #[], rules := #[] } : Table).packet.es fuel = true := by
+      ({ sig with nodes := #[], rules := #[] } : Table).packet.es fuel = .accepted := by
   obtain ⟨dh, xor, bp, mset, nat, free, ac⟩ := sig
   cases noFree
   cases noAC

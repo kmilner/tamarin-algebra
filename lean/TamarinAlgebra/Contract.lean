@@ -71,8 +71,9 @@ reply has.
 * Certify and refute, `tamarin_theory_certify` and `tamarin_theory_refute`:
   `theoryCertify_sound`, `theoryRefute_sound`; what the certifier must accept,
   `theoryCertify_subterm` and `theoryCertify_builtin` (with
-  `theoryTable_builtin`); `theoryRefute_certified` (never both),
-  `theoryCertify_foreign`.
+  `theoryTable_builtin`); the budget, `theoryCertify_mono`,
+  `theoryCertify_rejected` and `theoryCertify_rejected_mono`;
+  `theoryRefute_certified` (never both), `_foreign`, `_malformed`.
 * Reduce, `tamarin_theory_reduce`: `theoryReduce_certified`,
   `theoryReduce_complete` (on a certified table); `theoryReduce_correct`,
   `_foreign`, `_malformed`, `_interrupted`. On any table,
@@ -96,7 +97,8 @@ reply has.
   `_interrupted`.
 * Typed API (`TamarinAlgebra/Api.lean`), after `end TamarinAlgebra`:
   `Api.unify_correct`, `Api.unify_empty`, `Api.unify_unsatisfiable`;
-  `Api.matchTerms_correct`, `Api.matchTerms_answers`; `Api.certify_sound`;
+  `Api.matchTerms_correct`, `Api.matchTerms_answers`; `Api.certify_sound`,
+  `Api.certify_mono`, `Api.certify_rejected`, `Api.certify_rejected_mono`;
   `Api.reduce_correct`, `Api.reduce_complete`; `Api.variants_correct`; and
   `_malformed` of `unify`, `matchTerms`, `reduce` and `variants`.
 
@@ -334,20 +336,22 @@ private theorem exportedTotalMatchExists_ambient {ds ns es d p} (ids)
   · refine ⟨fun yes => by simp [no] at yes,fun hit => ?_⟩
     exact (miss (here.mp (same.mp (lifted.mpr hit)))).elim
 
-/-- What `true` means: the packet decodes and its table is certified, that is,
-range restricted, a canonical presentation (terminating and confluent modulo
-the declared C and AC laws) and with the finite variant property, over the
-dictionary of the packet extended by all ambient names.
+/-- What `.accepted` means: the packet decodes and its table is certified,
+that is, range restricted, a canonical presentation (terminating and confluent
+modulo the declared C and AC laws) and with the finite variant property, over
+the dictionary of the packet extended by all ambient names.
 
-`false` carries no information in general. It is the reply to a malformed
-packet, and the checker may also return it for a table that is certified:
-termination, confluence and the finite variant property are undecidable, so
-no statement limits declining on every table. It is limited on the class of
-`exportedCertifyTable_subterm`, and `theoryCertify_builtin` limits it on the
-tables of the builtins alone. Which other user tables are accepted is guarded
-by the corpus, not here. -/
+`.rejected` and `.outOfBudget` carry no information about the table in
+general. `.rejected` is the reply to a malformed packet, and the checker may
+also refuse a table that is certified: termination, confluence and the finite
+variant property are undecidable, so no statement limits declining on every
+table. Declining is limited on the class of `exportedCertifyTable_subterm`, and
+`theoryCertify_builtin` limits it on the tables of the builtins alone. Which
+other user tables are accepted is guarded by the corpus, not here. What the
+budget changes is stated by `theoryCertify_mono`, `theoryCertify_rejected` and
+`theoryCertify_rejected_mono`. -/
 private theorem exportedCertifyTable_sound {ds ns es fuel}
-    (hit : Executable.certifyTable ds ns es fuel = true) :
+    (hit : Executable.certifyTable ds ns es fuel = .accepted) :
     ∃ d rs, TableWire.input ds ns es #[] = some ⟨d,rs,[]⟩ ∧ CertifiedTableWire.Certified rs := by
   have spec := CertifiedTableWire.correct ds ns es fuel
   cases decoded : TableWire.input ds ns es #[] with
@@ -381,13 +385,13 @@ side that has fewer symbols than the left side; and every result has the sort
 of its left side. These are the equations of pairing, symmetric and
 asymmetric encryption and signatures, and user equations of that shape.
 
-Outside this class and the three packets below, `false` stays unlimited:
+Outside this class and the three packets below, refusing stays unlimited:
 termination, confluence and the finite variant property are undecidable, so
 no certifier accepts every certified table. -/
 private theorem exportedCertifyTable_subterm {ds ns es d rs q}
     (decoded : TableWire.input ds ns es #[] = some ⟨d,rs,q⟩)
     (cls : SubtermTable.Presentation rs) (fuel : UInt64) :
-    Executable.certifyTable ds ns es fuel = true :=
+    Executable.certifyTable ds ns es fuel = .accepted :=
   CertifiedTableWire.subterm decoded cls fuel
 
 /-- On any decoded table a status 1 reply of the single-path reducer is an
@@ -449,7 +453,7 @@ the one of the rules-only packet. -/
 private theorem exportedSessionReduce_certified {poll : Unit → Bool} (quiet : poll () = false)
     {ds ns es extra root n d rs t budget}
     (decoded : SessionReductionWire.input ds ns es extra root = some ⟨d,rs,t⟩)
-    (hit : Executable.certifyTable ds ns es budget = true) :
+    (hit : Executable.certifyTable ds ns es budget = .accepted) :
     SessionReductionWire.Answer d rs t (Executable.sessionReduce poll ds ns es extra root n) ∨
       Executable.sessionReduce poll ds ns es extra root n = #[#[3]] :=
   (exportedSessionReduce_correct quiet).valid _ _ _ _ _ _ _ _ _ decoded
@@ -463,7 +467,7 @@ rewrite relation, so the request for more depth cannot persist. -/
 private theorem exportedSessionReduce_complete {poll : Unit → Bool} (quiet : poll () = false)
     {ds ns es extra root d rs t budget}
     (decoded : SessionReductionWire.input ds ns es extra root = some ⟨d,rs,t⟩)
-    (hit : Executable.certifyTable ds ns es budget = true) (n : UInt64)
+    (hit : Executable.certifyTable ds ns es budget = .accepted) (n : UInt64)
     (within : CheckedReduction.Within (TableAmbient.liftRules rs) n.toNat t) :
     SessionReductionWire.Answer d rs t (Executable.sessionReduce poll ds ns es extra root n) :=
   (exportedSessionReduce_correct quiet).completes _ _ _ _ _ _ _ _ decoded
@@ -510,7 +514,7 @@ substitutions on the variables of the observations. -/
 private theorem exportedSessionVariantCheck_certified {poll : Unit → Bool} (quiet : poll () = false)
     {ds ns es extra roots family fuel work d rs q members budget}
     (decoded : SessionVariantCheckWire.input ds ns es extra roots family = some ⟨d,rs,q,members⟩)
-    (hit : Executable.certifyTable ds ns es budget = true)
+    (hit : Executable.certifyTable ds ns es budget = .accepted)
     (accepted : Executable.sessionVariantCheck poll ds ns es extra roots family fuel work = #[#[1]]) :
     ∃ rows, MaudeOperations.VariantReply (Rewriting.ruleRoot (TableAmbient.liftRules rs)) q [] rows ∧
       rows.length = members.length ∧
@@ -544,7 +548,7 @@ the family is closed. -/
 private theorem exportedSessionVariantCheck_complete {poll : Unit → Bool} (quiet : poll () = false)
     {ds ns es extra roots family d rs q members budget}
     (decoded : SessionVariantCheckWire.input ds ns es extra roots family = some ⟨d,rs,q,members⟩)
-    (hit : Executable.certifyTable ds ns es budget = true) (fuel work : UInt64)
+    (hit : Executable.certifyTable ds ns es budget = .accepted) (fuel work : UInt64)
     (deep : ∀ t, VariantCertificate.Demand (Rewriting.ruleRoot (TableAmbient.liftRules rs)) q members t →
       CheckedReduction.Within (TableAmbient.liftRules rs) fuel.toNat t)
     (funded : work = 0 ∨ ¬VariantCertificate.Overcharged
@@ -1167,10 +1171,10 @@ theorem theoryMatchExists_malformed {sig : Theory.Signature} {ns es}
 
 /-! ### Tables -/
 
-/-- What `true` means: the table of the theory, its builtin rules and the user
-rules, decodes and is certified (`exportedCertifyTable_sound`). -/
+/-- What `.accepted` means: the table of the theory, its builtin rules and the
+user rules, decodes and is certified (`exportedCertifyTable_sound`). -/
 theorem theoryCertify_sound {T : Theory.Table} {fuel}
-    (hit : Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules fuel = true) :
+    (hit : Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules fuel = .accepted) :
     ∃ d rs, T.input = some ⟨d,rs,[]⟩ ∧ CertifiedTableWire.Certified rs := by
   obtain ⟨d,rs,decoded,certified⟩ := exportedCertifyTable_sound hit
   exact ⟨d,rs,(Theory.wire_table T).symm.trans decoded,certified⟩
@@ -1178,14 +1182,14 @@ theorem theoryCertify_sound {T : Theory.Table} {fuel}
 /-- `exportedCertifyTable_subterm` on the table of the theory. -/
 theorem theoryCertify_subterm {T : Theory.Table} {d rs q} (decoded : T.input = some ⟨d,rs,q⟩)
     (cls : SubtermTable.Presentation rs) (fuel : UInt64) :
-    Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules fuel = true :=
+    Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules fuel = .accepted :=
   exportedCertifyTable_subterm ((Theory.wire_table T).trans decoded) cls fuel
 
 /-- Every valid combination of the builtins, without user symbols or rules, is
 certified at every budget. -/
 theorem theoryCertify_builtin (sig : Theory.Signature) (valid : sig.valid) (noFree : sig.free = #[])
     (noAC : sig.ac = 0) (fuel : UInt64) :
-    Executable.theoryCertify sig.flags #[] 0 #[] #[] fuel = true := by
+    Executable.theoryCertify sig.flags #[] 0 #[] #[] fuel = .accepted := by
   have packet := Theory.wirePacket_valid (T := { sig with nodes := #[], rules := #[] }) valid
   simp only [noFree, noAC] at packet
   have certified := Theory.builtin_certified sig valid noFree noAC fuel
@@ -1201,19 +1205,47 @@ theorem theoryTable_builtin (sig : Theory.Signature) (valid : sig.valid) (noFree
       sig.builtinEquations d = some rs ∧ CertifiedTableWire.Certified rs := by
   have hit : Executable.theoryCertify ({ sig with nodes := #[], rules := #[] } : Theory.Table).flags
       ({ sig with nodes := #[], rules := #[] } : Theory.Table).free
-      ({ sig with nodes := #[], rules := #[] } : Theory.Table).ac #[] #[] 0 = true := by
-    show Executable.theoryCertify sig.flags sig.free sig.ac #[] #[] 0 = true
+      ({ sig with nodes := #[], rules := #[] } : Theory.Table).ac #[] #[] 0 = .accepted := by
+    show Executable.theoryCertify sig.flags sig.free sig.ac #[] #[] 0 = .accepted
     rw [noFree, noAC]
     exact theoryCertify_builtin sig valid noFree noAC 0
   obtain ⟨d,rs,decoded,certified⟩ := theoryCertify_sound hit
   exact ⟨d,rs,decoded,Theory.input_builtinRules decoded rfl,certified⟩
 
 theorem theoryCertify_foreign {flags free ac} (foreign : Theory.Signature.ofWire flags free ac = none)
-    (nodes rules fuel) : Executable.theoryCertify flags free ac nodes rules fuel = false := by
+    (nodes rules fuel) : Executable.theoryCertify flags free ac nodes rules fuel = .rejected := by
   have spec := CertifiedTableWire.correct (Theory.wirePacket flags free ac nodes rules).ds
     (Theory.wirePacket flags free ac nodes rules).ns (Theory.wirePacket flags free ac nodes rules).es fuel
   rw [(Theory.wire_none (nodes := nodes) (rules := rules) foreign).1 #[]] at spec
   exact spec
+
+/-- A table of the theory that does not decode is rejected. -/
+theorem theoryCertify_malformed {T : Theory.Table} (malformed : T.input = none) (fuel : UInt64) :
+    Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules fuel = .rejected := by
+  have spec := CertifiedTableWire.correct (Theory.wirePacket T.flags T.free T.ac T.nodes T.rules).ds
+    (Theory.wirePacket T.flags T.free T.ac T.nodes T.rules).ns
+    (Theory.wirePacket T.flags T.free T.ac T.nodes T.rules).es fuel
+  rw [(Theory.wire_table T).trans malformed] at spec
+  exact spec
+
+/-- A table accepted at a budget is accepted at every larger budget. -/
+theorem theoryCertify_mono {flags free ac nodes rules} {fuel fuel' : UInt64}
+    (hit : Executable.theoryCertify flags free ac nodes rules fuel = .accepted) (le : fuel ≤ fuel') :
+    Executable.theoryCertify flags free ac nodes rules fuel' = .accepted :=
+  CertifiedTableWire.mono hit le
+
+/-- A table rejected at a budget is accepted at no budget: `.rejected` does not
+depend on the budget, and only `.outOfBudget` asks for a larger one. -/
+theorem theoryCertify_rejected {flags free ac nodes rules} {fuel : UInt64}
+    (h : Executable.theoryCertify flags free ac nodes rules fuel = .rejected) (fuel' : UInt64) :
+    Executable.theoryCertify flags free ac nodes rules fuel' ≠ .accepted :=
+  CertifiedTableWire.rejected h fuel'
+
+/-- A table rejected at a budget is rejected at every larger budget. -/
+theorem theoryCertify_rejected_mono {flags free ac nodes rules} {fuel fuel' : UInt64}
+    (h : Executable.theoryCertify flags free ac nodes rules fuel = .rejected) (le : fuel ≤ fuel') :
+    Executable.theoryCertify flags free ac nodes rules fuel' = .rejected :=
+  CertifiedTableWire.rejected_mono h le
 
 /-- What `true` of the refuter means: the table of the theory, its builtin
 rules and the user rules, decodes, and it is not a canonical presentation
@@ -1230,7 +1262,7 @@ theorem theoryRefute_sound {T : Theory.Table} {fuel}
 /-- The certifier and the refuter never both accept one table, whatever
 their budgets. -/
 theorem theoryRefute_certified {T : Theory.Table} {budget fuel}
-    (certified : Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = true) :
+    (certified : Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = .accepted) :
     Executable.theoryRefute T.flags T.free T.ac T.nodes T.rules fuel = false := by
   cases hit : Executable.theoryRefute T.flags T.free T.ac T.nodes T.rules fuel with
   | false => rfl
@@ -1248,7 +1280,7 @@ table replies with the unique normal form of its term, or with a request for
 more depth. -/
 theorem theoryReduce_certified {poll : Unit → Bool} (quiet : poll () = false) {T : Theory.Table}
     {extra root n d rs t budget} (decoded : T.reduceInput extra root = some ⟨d,rs,t⟩)
-    (hit : Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = true) :
+    (hit : Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = .accepted) :
     SessionReductionWire.Answer d rs t
         (Executable.theoryReduce poll T.flags T.free T.ac T.nodes T.rules extra root n) ∨
       Executable.theoryReduce poll T.flags T.free T.ac T.nodes T.rules extra root n = #[#[3]] :=
@@ -1259,7 +1291,7 @@ table replies with the unique normal form at every depth that bounds all
 rewrite paths from its term. -/
 theorem theoryReduce_complete {poll : Unit → Bool} (quiet : poll () = false) {T : Theory.Table}
     {extra root d rs t budget} (decoded : T.reduceInput extra root = some ⟨d,rs,t⟩)
-    (hit : Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = true) (n : UInt64)
+    (hit : Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = .accepted) (n : UInt64)
     (within : CheckedReduction.Within (TableAmbient.liftRules rs) n.toNat t) :
     SessionReductionWire.Answer d rs t
       (Executable.theoryReduce poll T.flags T.free T.ac T.nodes T.rules extra root n) :=
@@ -1360,7 +1392,7 @@ proposed substitutions on their variables. -/
 theorem theoryVariantCheck_certified {poll : Unit → Bool} (quiet : poll () = false)
     {T : Theory.Table} {extra roots family fuel work d rs q members budget}
     (decoded : T.checkInput extra roots family = some ⟨d,rs,q,members⟩)
-    (hit : Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = true)
+    (hit : Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = .accepted)
     (accepted : Executable.theoryVariantCheck poll T.flags T.free T.ac T.nodes T.rules extra roots family
       fuel work = #[#[1]]) :
     ∃ rows, VariantReply (ruleRoot (TableAmbient.liftRules rs)) q [] rows ∧
@@ -1386,7 +1418,7 @@ closed. -/
 theorem theoryVariantCheck_complete {poll : Unit → Bool} (quiet : poll () = false)
     {T : Theory.Table} {extra roots family d rs q members budget}
     (decoded : T.checkInput extra roots family = some ⟨d,rs,q,members⟩)
-    (hit : Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = true)
+    (hit : Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = .accepted)
     (fuel work : UInt64)
     (deep : ∀ t, VariantCertificate.Demand (ruleRoot (TableAmbient.liftRules rs)) q members t →
       CheckedReduction.Within (TableAmbient.liftRules rs) fuel.toNat t)
@@ -1580,17 +1612,33 @@ theorem matchTerms_malformed (T : Theory) (eqs : List (Term × Term)) (bindable 
 /-- The rules of the theory, its builtin rules and the user rules, are range
 restricted, a canonical presentation over every name, and have the finite
 variant property. -/
-theorem certify_sound {T : Theory} {budget : Nat} (h : certify T budget = true) :
+theorem certify_sound {T : Theory} {budget : Nat} (h : certify T budget = .accepted) :
     ∃ R, T.equations = some R ∧ ReferenceReduction.Bound R ∧ CanonicalPresentation (ruleRoot R) ∧
       FiniteVariantProperty (ruleRoot R) :=
   certify_sound_of (fun hit => theoryCertify_sound hit) h
+
+/-- A theory accepted at a budget is accepted at every larger budget. -/
+theorem certify_mono {T : Theory} {budget budget' : Nat} (h : certify T budget = .accepted)
+    (le : budget ≤ budget') : certify T budget' = .accepted :=
+  certify_mono_of (fun hit le => theoryCertify_mono hit le) h le
+
+/-- A theory rejected at a budget is accepted at no budget: `.rejected` does not
+depend on the budget, and only `.outOfBudget` asks for a larger one. -/
+theorem certify_rejected {T : Theory} {budget : Nat} (h : certify T budget = .rejected) (budget' : Nat) :
+    certify T budget' ≠ .accepted :=
+  certify_rejected_of (fun h fuel' => theoryCertify_rejected h fuel') h budget'
+
+/-- A theory rejected at a budget is rejected at every larger budget. -/
+theorem certify_rejected_mono {T : Theory} {budget budget' : Nat} (h : certify T budget = .rejected)
+    (le : budget ≤ budget') : certify T budget' = .rejected :=
+  certify_rejected_mono_of (fun h le => theoryCertify_rejected_mono h le) h le
 
 /-! ### Reduction -/
 
 /-- On a certified theory, an answer denotes the unique normal form of the
 term. -/
 theorem reduce_correct {T : Theory} {budget : Nat} {t : Term} {fuel : Nat} {u : Term}
-    (c : certify T budget = true) (h : reduce T t fuel = .answer u) :
+    (c : certify T budget = .accepted) (h : reduce T t fuel = .answer u) :
     ∃ R t' u', T.equations = some R ∧ T.denote t = some t' ∧ T.denote u = some u' ∧
       ReductionReply (ruleRoot R) t' u' :=
   reduce_correct_of (fun hit => theoryCertify_sound hit)
@@ -1600,7 +1648,7 @@ theorem reduce_correct {T : Theory} {budget : Nat} {t : Term} {fuel : Nat} {u : 
 /-- On a certified theory, a term that can be written in words gets an answer
 whenever `fuel` bounds every rewrite path from it. -/
 theorem reduce_complete {T : Theory} {budget : Nat} {t : Term} {fuel : Nat} {y : TamarinAlgebra.Term T.Sig}
-    (c : certify T budget = true) (fits : T.callFits [t] = true) (hy : T.denote t = some y) :
+    (c : certify T budget = .accepted) (fits : T.callFits [t] = true) (hy : T.denote t = some y) :
     ∃ R, T.equations = some R ∧
       (CheckedReduction.Within R (clamp fuel).toNat y → ∃ u, reduce T t fuel = .answer u) :=
   reduce_complete_of (fun hit => theoryCertify_sound hit)
@@ -1615,7 +1663,7 @@ theorem reduce_malformed (T : Theory) (t : Term) (fuel : Nat) :
 /-- On a certified theory, the answer denotes a complete family of variants
 of the terms, each with values that are normal forms of its instance. -/
 theorem variants_correct {T : Theory} {budget : Nat} {ts : List Term} {fuel : Nat} {rows : List Variant}
-    (c : certify T budget = true) (h : variants T ts fuel = .answer rows) :
+    (c : certify T budget = .accepted) (h : variants T ts fuel = .answer rows) :
     ∃ R q rows', T.equations = some R ∧ ts.mapM T.denote = some q ∧ Aligned T.DenotesVariant rows rows' ∧
       VariantReply (ruleRoot R) q [] rows' :=
   variants_correct_of (fun hit => theoryCertify_sound hit)

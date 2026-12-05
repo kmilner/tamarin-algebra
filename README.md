@@ -151,7 +151,7 @@ cargo --config 'patch."https://github.com/kmilner/tamarin-algebra.git".tamarin-a
 
 ## Using it from Lean
 
-[`lean/TamarinAlgebra/Api.lean`](lean/TamarinAlgebra/Api.lean) calls the same exports on terms written as Lean values instead of machine words: `unify`, `matchTerms`, `certify`, `reduce` and `variants`. Each has a theorem in the contract that says what its answer means, with the definitions of the specification, about the denotations of its inputs and outputs (`Theory.denote`). A reply is `.answer`, `.gaveUp`, which claims nothing, or `.malformed`, the reply to an input that does not denote.
+[`lean/TamarinAlgebra/Api.lean`](lean/TamarinAlgebra/Api.lean) calls the same exports on terms written as Lean values instead of machine words: `unify`, `matchTerms`, `certify`, `reduce` and `variants`. Each has a theorem in the contract that says what its answer means, with the definitions of the specification, about the denotations of its inputs and outputs (`Theory.denote`). A reply is `.answer`, `.gaveUp`, which claims nothing, or `.malformed`, the reply to an input that does not denote; `certify` replies `.accepted`, `.rejected` or `.outOfBudget` (`CertifyVerdict`).
 
 Require the `lean/` directory of this repository from a Lake package on the same Lean toolchain (`lean/lean-toolchain`):
 
@@ -180,14 +180,14 @@ def mult (a b : Api.Term) : Api.Term := .app .mult [a, b]
 
 #guard unify dh [(h x, h (h y))] == .answer [[(⟨0, .msg⟩, h y), (⟨1, .msg⟩, y)]]
 #guard matchTerms dh [(exp g x, exp g (h y))] [⟨0, .msg⟩] == .answer [[(⟨0, .msg⟩, h y), (⟨1, .msg⟩, y)]]
-#guard certify dh 100
+#guard certify dh 100 == .accepted
 #guard reduce dh (exp (exp g x) y) 100 == .answer (exp g (mult x y))
 #guard variants dh [exp g x] 1000 == .answer [
   ⟨[(⟨0, .msg⟩, .var (2 ^ 63) .msg)], [exp g (.var (2 ^ 63) .msg)]⟩,
   ⟨[(⟨0, .msg⟩, .app .one [])], [g]⟩]
 ```
 
-The five statements, from [`lean/TamarinAlgebra/Contract.lean`](lean/TamarinAlgebra/Contract.lean). Every answer of `unify` denotes a unifier, the answers form a complete set, and none moves a variable outside the equations:
+The statements, from [`lean/TamarinAlgebra/Contract.lean`](lean/TamarinAlgebra/Contract.lean). Every answer of `unify` denotes a unifier, the answers form a complete set, and none moves a variable outside the equations:
 
 ```lean
 theorem unify_correct {T : Theory} {eqs : List (Term × Term)} {answers : List Subst}
@@ -207,18 +207,25 @@ theorem matchTerms_correct {T : Theory} {eqs : List (Term × Term)} {bindable : 
 A theory `certify` accepts has rules, its builtin rules and the user's, that are range restricted, terminating and confluent modulo the axioms, keep sorts and have the finite variant property ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
 
 ```lean
-theorem certify_sound {T : Theory} {budget : Nat} (h : certify T budget = true) :
+theorem certify_sound {T : Theory} {budget : Nat} (h : certify T budget = .accepted) :
     ∃ R, T.equations = some R ∧ ReferenceReduction.Bound R ∧ CanonicalPresentation (ruleRoot R) ∧
       FiniteVariantProperty (ruleRoot R) :=
 ```
 
-`false` claims nothing. `certifyReport T budget` says why: `.accepted` exactly when `certify` accepts, `.malformed` or `.tooLarge`, `.outOfBudget check rule` when the work counter the budget gives the row check ran out (a larger budget may help), or `.rejected check rule` only when no budget certifies the theory, with the check that failed and the index of the user rule it failed on. Those properties, and that acceptance is monotone in the budget (`certify_mono`), are proved in [`lean/TamarinAlgebra/Api/Report.lean`](lean/TamarinAlgebra/Api/Report.lean), outside the contract; the check and the rule are advice.
+A theory accepted at a budget is accepted at every larger one (`certify_mono`). `.rejected` does not depend on the budget: no budget accepts the theory, and every larger budget rejects it ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
+
+```lean
+theorem certify_rejected {T : Theory} {budget : Nat} (h : certify T budget = .rejected) (budget' : Nat) :
+    certify T budget' ≠ .accepted :=
+```
+
+`.outOfBudget` claims nothing: the work the budget gives ran out before the certifier accepted, and a larger budget may accept the theory, reject it or run out again. `certifyReport T budget` says why `certify` replies as it does, with the same verdict (`certifyReport_verdict`): `.accepted`, `.malformed` or `.tooLarge`, `.outOfBudget check rule` when the work counter the budget gives the row check ran out, or `.rejected check rule`, with the check that failed and the index of the user rule it failed on. Those properties are proved in [`lean/TamarinAlgebra/Api/Report.lean`](lean/TamarinAlgebra/Api/Report.lean), outside the contract; the check and the rule are advice.
 
 On such a theory the answer of `reduce` is the unique normal form ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
 
 ```lean
 theorem reduce_correct {T : Theory} {budget : Nat} {t : Term} {fuel : Nat} {u : Term}
-    (c : certify T budget = true) (h : reduce T t fuel = .answer u) :
+    (c : certify T budget = .accepted) (h : reduce T t fuel = .answer u) :
     ∃ R t' u', T.equations = some R ∧ T.denote t = some t' ∧ T.denote u = some u' ∧
       ReductionReply (ruleRoot R) t' u' :=
 ```
@@ -227,7 +234,7 @@ and the answer of `variants` a complete family of variants, each with the normal
 
 ```lean
 theorem variants_correct {T : Theory} {budget : Nat} {ts : List Term} {fuel : Nat} {rows : List Variant}
-    (c : certify T budget = true) (h : variants T ts fuel = .answer rows) :
+    (c : certify T budget = .accepted) (h : variants T ts fuel = .answer rows) :
     ∃ R q rows', T.equations = some R ∧ ts.mapM T.denote = some q ∧ Aligned T.DenotesVariant rows rows' ∧
       VariantReply (ruleRoot R) q [] rows' :=
 ```

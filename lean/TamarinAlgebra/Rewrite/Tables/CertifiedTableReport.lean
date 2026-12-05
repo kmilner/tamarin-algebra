@@ -1,10 +1,11 @@
 import TamarinAlgebra.Rewrite.Tables.CertifiedTable
 import TamarinAlgebra.Rewrite.Tables.RefutedTable
 
-/-! Why `CertifiedTable.admits` refuses a table: a second traversal of the
+/-! Why `CertifiedTable.verdict` refuses a table: a second traversal of the
 checks of each strategy of the certifier (`CertifiedTable.strategies`), which
 names the first check that fails and the row it fails on. It is advice, tied
-to the certifier by three theorems: it reports acceptance exactly when the
+to the certifier by its verdict: the verdict of the explanation is the
+certifier's (`explain_verdict`), so it reports acceptance exactly when the
 certifier accepts (`explain_accepted`), a refusal it calls independent of the
 budget is one at every budget (`explain_rejected`), and a refusal it calls out
 of budget is one where the work counter of a row check ran out
@@ -15,9 +16,10 @@ no budget, and so a failure of one of them is a failure at every budget. The
 row check runs in a work counter (`Work`): it ends with a verdict, or it runs
 out. A verdict does not depend on the counter (`Work.run_mono`), so a row
 check that ended with `false` fails at every budget, and one that ran out is
-reported as out of budget. A failed row check is reported as a failure of
-confluence when the refuter of `RefutedTable` finds two normal forms of a left
-side, which no budget can certify. -/
+reported as out of budget. A row check that ended with `false` is reported as
+a failure of confluence when the refuter of `RefutedTable` finds two normal
+forms of a left side, which no budget can certify. The refuter changes only
+which check a rejection names, never the verdict. -/
 namespace TamarinAlgebra.CertifiedTableReport
 open Rewriting ConstructorVariants
 
@@ -83,6 +85,12 @@ inductive Outcome (s : Signature) where
   | outOfBudget (f : Failure s)
   /-- No budget passes the table. -/
   | rejected (f : Failure s)
+
+/-- The certifier's verdict an outcome reports. -/
+def Outcome.verdict {s : Signature} : Outcome s → CertifyVerdict
+  | .accepted => .accepted
+  | .outOfBudget _ => .outOfBudget
+  | .rejected _ => .rejected
 
 section
 variable {α : Type}
@@ -153,6 +161,25 @@ theorem accepts_split (ps : List (PresentationComponents.Part s)) (w : Head s �
     exact ⟨⟨⟨⟨⟨⟨shape, fun r hr => (dec r hr).2⟩, sorted⟩, agree⟩, own⟩, fun r hr => (dec r hr).1⟩, rows⟩
   · rintro ⟨⟨⟨⟨⟨⟨shape, dup⟩, sorted⟩, agree⟩, own⟩, light⟩, rows⟩
     exact ⟨⟨⟨⟨⟨shape, agree⟩, own⟩, sorted⟩, fun r hr => ⟨light r hr, dup r hr⟩⟩, rows⟩
+
+/-- `fixedChecks` is `PresentationComponents.shaped`, the checks the certifier
+runs before the row check, in another order. -/
+theorem shaped_eq (ps : List (PresentationComponents.Part s)) (w : Head s → Nat) (rs : Problem s) :
+    PresentationComponents.shaped ps rs (PresentationComponents.table ps rs) w = fixedChecks ps w rs := by
+  have unfolded : PresentationComponents.shaped ps rs (PresentationComponents.table ps rs) w =
+      let whole := PresentationComponents.table ps rs
+      (whole.all (shapeOK ps) && (ps.isEmpty || (rs.all (present whole) && whole.all (present rs))) &&
+        ps.all (fun p => whole.all (ownRow p)) && TableDecrease.sorted whole &&
+        SymbolWeight.decreasing w whole) := rfl
+  rw [unfolded]
+  dsimp only [fixedChecks]
+  apply Bool.eq_iff_iff.mpr
+  simp only [Bool.and_eq_true, SymbolWeight.decreasing, List.all_eq_true, lighter, decide_eq_true_eq]
+  constructor
+  · rintro ⟨⟨⟨⟨shape, agree⟩, own⟩, sorted⟩, dec⟩
+    exact ⟨⟨⟨⟨⟨shape, fun r hr => (dec r hr).2⟩, sorted⟩, agree⟩, own⟩, fun r hr => (dec r hr).1⟩
+  · rintro ⟨⟨⟨⟨⟨shape, dup⟩, sorted⟩, agree⟩, own⟩, light⟩
+    exact ⟨⟨⟨⟨shape, agree⟩, own⟩, sorted⟩, fun r hr => ⟨light r hr, dup r hr⟩⟩
 
 /-- The first check of `fixedChecks` that fails. -/
 def fixedFailure (ps : List (PresentationComponents.Part s)) (w : Head s → Nat) (rs : Problem s) :
@@ -339,6 +366,33 @@ theorem strategyFailure_exhausted {st : CertifiedTable.Strategy d} {fuel : Nat}
   · cases h
     cases out
 
+/-- The verdict of a strategy is read off its first failure: none when it
+passes, an exhausted counter when it is out of budget. -/
+theorem strategyFailure_verdict (st : CertifiedTable.Strategy d) (fuel : Nat) :
+    st.verdict fuel = match strategyFailure st fuel with
+      | none => .accepted
+      | some f => if f.exhausted then .outOfBudget else .rejected := by
+  unfold CertifiedTable.Strategy.verdict strategyFailure
+  dsimp only
+  cases st.ready
+  · simp
+  · simp only [Bool.true_and, shaped_eq (s := TableAmbient.sig d)]
+    unfold acceptsFailure
+    dsimp only
+    cases hf : fixedFailure st.parts st.weight st.rows with
+    | some g =>
+      have stuck : fixedChecks st.parts st.weight st.rows = false :=
+        Bool.eq_false_iff.mpr fun ok => by simp [(fixedFailure_none (s := TableAmbient.sig d)).mpr ok] at hf
+      simp [stuck, first, fixedFailure_exhausted hf]
+    | none =>
+      simp only [(fixedFailure_none (s := TableAmbient.sig d)).mp hf, ite_true, first,
+        CertifiedTable.runVerdict]
+      generalize (PresentationComponents.rows st.parts (PresentationComponents.table st.parts st.rows)
+        st.weight).run (CertifiedTable.counter fuel) = ran
+      rcases ran with _ | ⟨⟨b, _⟩, k⟩
+      · rfl
+      · cases b <;> rfl
+
 /-! ### The refuter -/
 
 /-- A rule whose left side has two normal forms that differ modulo the C and
@@ -360,22 +414,19 @@ theorem refutation_refutes {rs : Problem s} {work : Nat} {r : Equation s} (h : r
 
 /-- What the certifier makes of the table at the budget: accepted when a
 strategy passes. Otherwise, when the row check of a strategy ran out of work,
-`outOfBudget` with the failure of the first such strategy, unless the refuter, with the budget as its allowance, finds a rule
-with two normal forms (`rejected` with check `confluence`). When every strategy
-failed a check with a verdict, which no budget changes, `rejected` with the failure of the
-first strategy (the DH presentation when the rules contain DH, which is the one
-meant for them); when that failure is the row check, the refuter is tried
-first in the same way. -/
+`outOfBudget` with the failure of the first such strategy. When every strategy
+failed a check with a verdict, which no budget changes, `rejected` with the
+failure of the first strategy (the DH presentation when the rules contain DH,
+which is the one meant for them); when that failure is the row check and the
+refuter, with the budget as its allowance, finds a rule with two normal forms,
+`rejected` with check `confluence` instead. -/
 def explain (rs : Problem d.sig) (fuel : Nat) : Outcome (TableAmbient.sig d) :=
   let fs := (CertifiedTable.strategies rs).map (strategyFailure · fuel)
   if fs.any (·.isNone) then .accepted
   else
     let failures := fs.filterMap id
     match failures.find? (·.exhausted) with
-    | some f =>
-      match refutation (TableAmbient.liftRules rs) fuel with
-      | some r => .rejected ⟨.confluence, some r, false⟩
-      | none => .outOfBudget f
+    | some f => .outOfBudget f
     | none =>
       match failures with
       | f :: _ =>
@@ -387,62 +438,69 @@ def explain (rs : Problem d.sig) (fuel : Nat) : Outcome (TableAmbient.sig d) :=
       -- `strategies` is never empty.
       | [] => .rejected ⟨.ruleShape, none, false⟩
 
-theorem explain_accepted (rs : Problem d.sig) (fuel : Nat) :
-    explain rs fuel = .accepted ↔ CertifiedTable.admits rs fuel = true := by
-  rw [CertifiedTable.admits_strategies]
-  have same : ((CertifiedTable.strategies rs).map (strategyFailure · fuel)).any (·.isNone) =
-      (CertifiedTable.strategies rs).any (·.passes fuel) := by
-    simp only [List.any_map]
-    congr 1
-    funext st
-    show (strategyFailure st fuel).isNone = st.passes fuel
-    cases h : strategyFailure st fuel with
-    | none => simp [strategyFailure_none.mp h]
-    | some f =>
-      have : st.passes fuel ≠ true := fun p => by simp [strategyFailure_none.mpr p] at h
-      simpa using this
+/-- The explanation reports the certifier's verdict. -/
+theorem explain_verdict (rs : Problem d.sig) (fuel : Nat) :
+    (explain rs fuel).verdict = CertifiedTable.verdict rs fuel := by
+  rw [CertifiedTable.verdict_strategies, CertifiedTable.first_eq]
+  have accepted (st : CertifiedTable.Strategy d) :
+      st.verdict fuel = .accepted ↔ strategyFailure st fuel = none := by
+    rw [strategyFailure_verdict]
+    cases strategyFailure st fuel with
+    | none => simp
+    | some f => cases e : f.exhausted <;> simp [e]
+  have out (st : CertifiedTable.Strategy d) :
+      st.verdict fuel = .outOfBudget ↔ ∃ f, strategyFailure st fuel = some f ∧ f.exhausted = true := by
+    rw [strategyFailure_verdict]
+    cases strategyFailure st fuel with
+    | none => simp
+    | some f => cases e : f.exhausted <;> simp [e]
   unfold explain
   dsimp only
-  rw [same]
-  cases (CertifiedTable.strategies rs).any (·.passes fuel)
-  · simp only [Bool.false_eq_true, ite_false, iff_false]
-    split
-    · split <;> simp
+  simp only [List.mem_map]
+  split
+  · rename_i some_passes
+    obtain ⟨o, mem, none_⟩ := List.any_eq_true.mp some_passes
+    obtain ⟨st, hst, rfl⟩ := List.mem_map.mp mem
+    rw [ite_eq_left ⟨st, hst, (accepted st).mpr (by simpa using none_)⟩]
+    rfl
+  · rename_i none_passes
+    rw [ite_eq_right]
     · split
-      · split
-        · split <;> simp
-        · simp
-      · simp
-  · simp
+      · rename_i f found
+        have exhausted : f.exhausted = true := by simpa using List.find?_some found
+        obtain ⟨o, mem, hg⟩ := List.mem_filterMap.mp (List.mem_of_find?_eq_some found)
+        obtain ⟨st, hst, rfl⟩ := List.mem_map.mp mem
+        rw [ite_eq_left ⟨st, hst, (out st).mpr ⟨f, hg, exhausted⟩⟩]
+        rfl
+      · rename_i none_exhausted
+        rw [ite_eq_right]
+        · split
+          · split
+            · split <;> rfl
+            · rfl
+          · rfl
+        · rintro ⟨st, hst, oob⟩
+          obtain ⟨f, hf, exhausted⟩ := (out st).mp oob
+          have := List.find?_eq_none.mp none_exhausted f
+            (List.mem_filterMap.mpr ⟨_, List.mem_map_of_mem hst, hf⟩)
+          simp [exhausted] at this
+    · rintro ⟨st, hst, yes⟩
+      apply none_passes
+      exact List.any_eq_true.mpr ⟨_, List.mem_map_of_mem hst, by simp [(accepted st).mp yes]⟩
+
+theorem explain_accepted (rs : Problem d.sig) (fuel : Nat) :
+    explain rs fuel = .accepted ↔ CertifiedTable.admits rs fuel = true := by
+  rw [← CertifiedTable.verdict_accepted, ← explain_verdict]
+  cases explain rs fuel <;> simp [Outcome.verdict]
 
 theorem explain_rejected {rs : Problem d.sig} {fuel : Nat} {f : Failure (TableAmbient.sig d)}
     (h : explain rs fuel = .rejected f) (fuel' : Nat) : CertifiedTable.admits rs fuel' = false := by
-  unfold explain at h
-  dsimp only at h
-  split at h
-  · cases h
-  · rename_i passing
-    split at h
-    · split at h
-      · rename_i r refuted
-        apply Bool.eq_false_iff.mpr
-        intro accepted
-        exact RefutedTable.refutes_sound (refutation_refutes refuted)
-          (CertifiedTable.admits_sound accepted).2.1
-      · cases h
-    · rename_i none_exhausted
-      rw [CertifiedTable.admits_strategies]
-      apply List.any_eq_false.mpr
-      intro st mem
-      have failing := List.any_eq_false.mp (Bool.eq_false_iff.mpr passing) _ (List.mem_map_of_mem mem)
-      cases hg : strategyFailure st fuel with
-      | none => simp [hg] at failing
-      | some g =>
-        have fixed : g.exhausted = false := by
-          have := List.find?_eq_none.mp none_exhausted g
-            (List.mem_filterMap.mpr ⟨_, List.mem_map_of_mem mem, hg⟩)
-          simpa using this
-        simp [strategyFailure_fixed hg fixed fuel']
+  have rejected : CertifiedTable.verdict rs fuel = .rejected := by
+    rw [← explain_verdict, h]
+    rfl
+  apply Bool.eq_false_iff.mpr
+  intro accepted
+  exact CertifiedTable.verdict_rejected rejected fuel' ((CertifiedTable.verdict_accepted rs fuel').mpr accepted)
 
 /-- An `outOfBudget` explanation: the certifier refuses the table at this
 budget, and the row check of some strategy ran out of work (`Exhausted`). -/
@@ -458,14 +516,12 @@ theorem explain_outOfBudget {rs : Problem d.sig} {fuel : Nat} {f : Failure (Tabl
   · cases h
   split at h
   · rename_i g found
-    split at h
-    · cases h
-    · cases h
-      have out : f.exhausted = true := by simpa using List.find?_some found
-      obtain ⟨o, mem, hg⟩ := List.mem_filterMap.mp (List.mem_of_find?_eq_some found)
-      obtain ⟨st, hst, rfl⟩ := List.mem_map.mp mem
-      obtain ⟨check, exhausted⟩ := strategyFailure_exhausted hg out
-      exact ⟨refused, check, st, hst, hg, exhausted⟩
+    cases h
+    have out : f.exhausted = true := by simpa using List.find?_some found
+    obtain ⟨o, mem, hg⟩ := List.mem_filterMap.mp (List.mem_of_find?_eq_some found)
+    obtain ⟨st, hst, rfl⟩ := List.mem_map.mp mem
+    obtain ⟨check, exhausted⟩ := strategyFailure_exhausted hg out
+    exact ⟨refused, check, st, hst, hg, exhausted⟩
   · split at h
     · split at h
       · split at h <;> cases h
