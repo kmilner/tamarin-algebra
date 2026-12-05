@@ -3,7 +3,9 @@ import TamarinAlgebra.Api
 /-! What `Api.certifyReport` says about `Api.certify`. These theorems are not
 statements of the contract (`TamarinAlgebra/Contract.lean`, pinned by the
 audit): pinning them would pin the explanation and, through it, the checks of
-the certifier, which are implementation code that may change in place. -/
+the certifier, which are implementation code that may change in place. CI replays this
+module in the kernel from an empty environment (`leanchecker --fresh`), as it
+does the contract. -/
 namespace TamarinAlgebra.Api
 
 private theorem certify_unfold (T : Theory) (budget : Nat) :
