@@ -1,5 +1,6 @@
 import TamarinAlgebra.Spec
 import TamarinAlgebra.Runtime
+import TamarinAlgebra.Rewrite.Tables.CertifiedTableReport
 
 /-!
 # The typed interface
@@ -22,9 +23,10 @@ terms written as Lean values, without the machine words of the exports.
   substitutions.
 * `unify`, `matchTerms`, `certify`, `reduce`, `variants`: the operations.
   Each encodes its arguments as the packets of an export of
-  `TamarinAlgebra/Runtime.lean`, calls it with a `poll` that never says stop,
-  and decodes the reply. A reply is `.answer`, `.gaveUp` (no claim) or
-  `.malformed` (the input does not denote).
+  `TamarinAlgebra/Runtime.lean`, calls it with a `poll` that never says stop
+  when it takes one, and decodes the reply. A reply is `.answer`, `.gaveUp`
+  (no claim) or `.malformed` (the input does not denote); `certify` replies
+  with a `CertifyVerdict`: `.accepted`, `.rejected` or `.outOfBudget`.
 
 What each answer means is stated in `TamarinAlgebra/Contract.lean`, section
 "Typed API" (`Api.unify_correct`, `Api.matchTerms_correct`,
@@ -407,15 +409,121 @@ def matchTerms (T : Theory) (eqs : List (Term × Term)) (bindable : List Variabl
         | some answers => .answer answers
         | none => .gaveUp
 
-/-- Whether the certifier accepts the theory, with the given budget
-(`tamarin_theory_certify`): its rules, builtin and user, are range restricted,
-terminating and confluent modulo the axioms, keep sorts, and have the finite
-variant property (`Api.certify_sound`). `false` claims nothing; it is the
-reply to a theory that is not well formed (`Theory.wellFormed`) or whose table
-does not fit in words. -/
-def certify (T : Theory) (budget : Nat) : Bool :=
-  T.wellFormed && T.encodable &&
+/-- The certifier's verdict on the theory with the given budget
+(`tamarin_theory_certify`).
+
+* `.accepted`: its rules, builtin and user, are range restricted, terminating
+  and confluent modulo the axioms, keep sorts, and have the finite variant
+  property (`Api.certify_sound`), and every larger budget accepts the theory
+  (`Api.certify_mono`).
+* `.rejected`: no budget accepts the theory, and every larger budget rejects
+  it (`Api.certify_rejected`, `Api.certify_rejected_mono`). It is the reply to
+  a theory that is not well formed (`Theory.wellFormed`) or whose table does
+  not fit in words. It does not say that the rules lack the properties above,
+  only that this certifier does not show them.
+* `.outOfBudget`: claims nothing. The work the budget gives ran out before the
+  certifier accepted; a larger budget may accept the theory, reject it, or run
+  out again.
+
+The budget is a work counter for the checks of the rules that no builtin
+component accounts for (`CertifiedTable.counter`). The certifier tries the
+Diffie–Hellman presentation of the rules when they contain the DH rules, and
+then the presentation without it (`CertifiedTable.strategies`). The verdict is
+`.accepted` when one of them passes; otherwise `.outOfBudget` when one of them
+passes every check but the row check and its row check ran out of the work
+counter; otherwise `.rejected`. -/
+def certify (T : Theory) (budget : Nat) : CertifyVerdict :=
+  if T.wellFormed && T.encodable then
     Executable.theoryCertify T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules (clamp budget)
+  else .rejected
+
+/-- The checks of the certifier that `certifyReport` names; the constructors
+of `CertifiedTableReport.Check` say what each one checks. -/
+abbrev CertifyCheck := CertifiedTableReport.Check
+
+/-- Why `certify` gives its verdict on a theory at a budget (`certifyReport`).
+`rule` is the index of a user rule in `Theory.rules`, `none` when the check is
+about the table as a whole or fails on a builtin rule (or a rule of a
+recognised component that the theory lacks). Its verdict
+(`CertifyReport.verdict`) is the verdict of `certify`
+(`Api.certifyReport_verdict`). -/
+inductive CertifyReport where
+  /-- `certify` accepts the theory at this budget. -/
+  | accepted
+  /-- The theory is not well formed (`Theory.wellFormed`): the signature is not
+  valid (`rule` is `none`), or the user rule `rule` contains a name or does not
+  denote. `certify` rejects it. -/
+  | malformed (rule : Option Nat)
+  /-- The table of the theory does not fit in words (`Theory.encodable`).
+  `certify` rejects it. -/
+  | tooLarge
+  /-- `certify` replies `.outOfBudget`: the check `check`, the row check, ran
+  out of the work counter the budget gives it (`Api.certifyReport_outOfBudget`,
+  `Api.certifyReport_outOfBudget_exhausted`). A larger budget may certify the
+  theory, or may not. A row check that ends with a verdict is reported
+  `.rejected`. `hint` is a diagnosis, not part of the verdict: when the refuter
+  of `tamarin_theory_refute`, run with the same budget, finds a rule whose left
+  side has two normal forms, it is `some (.confluence, r)` with `r` the index
+  of that rule as for `rule`, and then the rules are not confluent and no
+  budget will certify the theory (`Api.certifyReport_outOfBudget_hint`);
+  otherwise it is `none`, which says nothing either way. This hint is not part
+  of the contract. -/
+  | outOfBudget (check : CertifyCheck) (rule : Option Nat) (hint : Option (CertifyCheck × Option Nat))
+  /-- `certify` replies `.rejected`: the check `check` failed in a way no budget
+  changes, and no budget accepts the theory. This does not say that the rules
+  lack the properties `certify` certifies, only that this certifier cannot show
+  them, except for the check `confluence`, whose failure shows that the rules
+  are not confluent. -/
+  | rejected (check : CertifyCheck) (rule : Option Nat)
+  deriving DecidableEq, Repr
+
+/-- The verdict a report gives: `.malformed`, `.tooLarge` and `.rejected` are
+`.rejected`. -/
+def CertifyReport.verdict : CertifyReport → CertifyVerdict
+  | .accepted => .accepted
+  | .outOfBudget .. => .outOfBudget
+  | .malformed .. | .tooLarge | .rejected .. => .rejected
+
+/-- The first user rule that contains a name or does not denote, when the
+signature is valid. -/
+def Theory.malformedRule (T : Theory) : Option Nat :=
+  if !T.signature.valid then none
+  else T.rules.findIdx? fun e =>
+    e.1.hasName || e.2.hasName || (T.denote e.1).isNone || (T.denote e.2).isNone
+
+/-- Why `certify T budget` replies as it does: the same verdict
+(`Api.certifyReport_verdict`), with the first check that failed and the user
+rule it failed on (advice; its explanations are not proved). The certifier
+tries the Diffie–Hellman presentation of the rules when they contain the DH
+rules, and then the presentation without it (`CertifiedTable.strategies`).
+The row check (`CertifyCheck.rowCheck`) runs in a work counter of
+`CertifiedTable.counter budget` units: when it runs out for a presentation
+whose other checks pass and no presentation passes, the report is
+`.outOfBudget` with the failure of the first such, and with what the refuter
+of `tamarin_theory_refute`, run with the same budget, finds as a hint (a
+diagnosis only: the verdict stays `.outOfBudget`). When every presentation
+fails a check that reads no budget, or a row check that ended with `false`,
+which it does at every budget, the report is `.rejected` with the failure of
+the first one (DH when it applies, the one meant for those rules); when that
+failure is the row check and the refuter of `tamarin_theory_refute`, run with
+the same budget, finds a rule with two normal forms, the report is
+`.rejected .confluence` instead. The refuter changes which check a report
+names and the hint of an `.outOfBudget` report, never its verdict. -/
+def certifyReport (T : Theory) (budget : Nat) : CertifyReport :=
+  if !T.wellFormed then .malformed T.malformedRule
+  else if !T.encodable then .tooLarge
+  else
+    let p := TamarinAlgebra.Theory.wirePacket T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules
+    match TableWire.input p.ds p.ns p.es #[] with
+    | none => .rejected .decoding none
+    | some ⟨_, rs, _⟩ =>
+      let builtin := T.signature.builtinRules.length
+      let rule := fun (row : Option (Equation _)) => row.bind fun r =>
+        (CertifiedTableReport.ruleIndex rs r).bind fun i => if i < builtin then none else some (i - builtin)
+      match CertifiedTableReport.explain rs (clamp budget).toNat with
+      | .accepted => .accepted
+      | .outOfBudget f hint => .outOfBudget f.check (rule f.row) (hint.map fun g => (g.check, rule g.row))
+      | .rejected f => .rejected f.check (rule f.row)
 
 /-- The normal form of a term under the rules of the theory
 (`tamarin_theory_reduce`), searched to depth `fuel`. The answer is the unique

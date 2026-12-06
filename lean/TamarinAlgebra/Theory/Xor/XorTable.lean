@@ -109,6 +109,6 @@ def accepts (a : Schema s) (w : Head s → Nat) (fuel : Nat) (rs : Problem s) : 
   let more := rs.filter fun r => a.extraHead (head r.lhs)
   let table := a.rows more
   TablePresentation.Agrees rs table && SymbolWeight.decreasing w table && TableDecrease.sorted table &&
-    more.all (ConstructorRows.checkedRow table fuel)
+    ConstructorRows.checkedRows table w fuel more
 
 end TamarinAlgebra.XorTable

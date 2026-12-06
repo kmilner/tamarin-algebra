@@ -36,6 +36,11 @@ theorem substituted (w : Head s → Nat) (ρ : Substitution s) (t : Term s) :
       (fun i => rank w (xs i) + ((xs i).variables.map extra).sum) from funext ih, UnifierSize.sum_parts]
     omega
 
+/-- A depth for reducing `t`: one more than its rank. When the rules decrease
+`w` (`decreasing`), every step lowers the rank (`step_lt`), so a rewrite path
+from `t` has fewer steps than this depth. -/
+def depth (w : Head s → Nat) (t : Term s) : Nat := rank w t + 1
+
 def decreasing (w : Head s → Nat) (rs : List (Equation s)) : Bool :=
   rs.all fun r => rank w r.rhs < rank w r.lhs && TableDecrease.nonduplicating r
 

@@ -11,6 +11,8 @@ import TamarinAlgebra.Spec.Wire.Packets
 * `CertifiedTableWire.Certified`: what an accepted certificate asserts of a
   table: range restricted, a canonical presentation, the finite variant
   property.
+* `CertifyVerdict`: the reply of the certifier: `accepted`, `rejected` (at every
+  budget) or `outOfBudget`.
 * `SessionWire`: how the further rows of a call on a certified table are read
   (the rows of the table are reused as they are, other names are ambient) and
   how a reply term is read (`Decodes`). `SessionReductionWire.input` and
@@ -54,6 +56,31 @@ def Certified {d : TotalUnifyWire.Dictionary} (rs : Problem d.sig) : Prop :=
   MaudeOperations.FiniteVariantProperty (Rewriting.ruleRoot (TableAmbient.liftRules rs))
 
 end TamarinAlgebra.CertifiedTableWire
+
+namespace TamarinAlgebra
+
+/-- The reply of the certifier (`tamarin_theory_certify`, `Api.certify`). In C
+it is the `uint8_t` of the constructor's index: 0 `rejected`, 1 `accepted`,
+2 `outOfBudget`.
+
+* `accepted`: the table is certified (`theoryCertify_sound`), and it is
+  accepted at every larger budget (`theoryCertify_mono`).
+* `rejected`: the certifier refuses the table for a reason no budget removes:
+  no budget accepts it, and every larger budget rejects it
+  (`theoryCertify_rejected`, `theoryCertify_rejected_mono`); a smaller one may
+  run out instead. This does not say that the table is not certified, only
+  that this certifier does not certify it. It is the reply to a packet that
+  does not decode.
+* `outOfBudget`: the certifier ran out of the work the budget gives it before
+  it could accept. It claims nothing: a larger budget may accept the table,
+  reject it or run out again. -/
+inductive CertifyVerdict where
+  | rejected
+  | accepted
+  | outOfBudget
+  deriving DecidableEq, Repr
+
+end TamarinAlgebra
 
 namespace TamarinAlgebra.VariantCheckWire
 open TotalUnifyWire Rewriting MaudeOperations

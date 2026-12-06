@@ -190,29 +190,42 @@ MAUDE_REVERSED = (
     "#[#[1]] ++ ((r.toList.drop 1).splitBy (fun _ b => b != #[])).reverse.flatten.toArray else r)"
 )
 EXPORT_MUTATIONS = [
-    ("certifies_conflicting_tables", CERTIFY_RUN, "true", "theorem theoryCertify_sound"),
+    ("certifies_conflicting_tables", CERTIFY_RUN, ".accepted", "theorem theoryCertify_sound"),
     ("certifies_missing_rules", CERTIFY_RUN, "CertifiedTableWire.run ds ns #[] fuel",
      "theorem theoryCertify_builtin"),
-    ("refuses_all_certificates", CERTIFY_RUN, "false", "theorem theoryCertify_builtin"),
+    ("refuses_all_certificates", CERTIFY_RUN, ".rejected", "theorem theoryCertify_builtin"),
+    ("runs_out_on_all_certificates", CERTIFY_RUN, ".outOfBudget", "theorem theoryCertify_builtin"),
+    # A verdict that depends on the budget other than through the work counter:
+    # every refusal reported as a rejection, though a larger budget accepts
+    # (the trapdoor tables), or acceptance only at small budgets.
+    ("rejects_out_of_budget", CERTIFY_RUN,
+     "(match CertifiedTableWire.run ds ns rules fuel with | .outOfBudget => .rejected | v => v)",
+     "theorem theoryCertify_rejected"),
+    ("accepts_below_a_budget", CERTIFY_RUN,
+     "(if fuel < 2 then .accepted else CertifiedTableWire.run ds ns rules fuel)",
+     "theorem exportedCertifyTable_sound"),
+    ("rejects_above_a_budget", CERTIFY_RUN,
+     "(if fuel > 1000 then .rejected else CertifiedTableWire.run ds ns rules fuel)",
+     "theorem theoryCertify_builtin"),
     # The tables of the builtins alone that a theory sends for DH with XOR and
     # for DH with bilinear pairing: `theoryCertify_builtin` says both are accepted.
     ("refuses_dh_xor_builtin_table", CERTIFY_RUN,
-     "(ds != Theory.Signature.declarations ⟨true, true, false, false, false, #[], 0⟩ && "
-     "CertifiedTableWire.run ds ns rules fuel)",
+     "(if ds != Theory.Signature.declarations ⟨true, true, false, false, false, #[], 0⟩ then "
+     "CertifiedTableWire.run ds ns rules fuel else .rejected)",
      "theorem theoryCertify_builtin"),
     ("refuses_dh_bp_builtin_table", CERTIFY_RUN,
-     "(ds != Theory.Signature.declarations ⟨true, false, true, false, false, #[], 0⟩ && "
-     "CertifiedTableWire.run ds ns rules fuel)",
+     "(if ds != Theory.Signature.declarations ⟨true, false, true, false, false, #[], 0⟩ then "
+     "CertifiedTableWire.run ds ns rules fuel else .rejected)",
      "theorem theoryCertify_builtin"),
     # Accepts only the packet of a table of the builtins alone, so it refuses
     # every table with a user rule. The lemma is the one theoryCertify_subterm
     # is proved from.
     ("refuses_user_rule_tables", CERTIFY_RUN,
-     "((List.range 32).any (fun f => match Theory.Signature.ofWire f.toUInt64 #[] 0 with "
+     "(if (List.range 32).any (fun f => match Theory.Signature.ofWire f.toUInt64 #[] 0 with "
      "| some sig => (({ sig with nodes := #[], rules := #[] } : Theory.Table).packet.ds == ds && "
      "({ sig with nodes := #[], rules := #[] } : Theory.Table).packet.ns == ns && "
      "({ sig with nodes := #[], rules := #[] } : Theory.Table).packet.es == rules) "
-     "| none => false) && CertifiedTableWire.run ds ns rules fuel)",
+     "| none => false) then CertifiedTableWire.run ds ns rules fuel else .rejected)",
      "theorem exportedCertifyTable_subterm"),
     # A refuter that refutes every table, every decodable one (the builtins
     # alone among them, which are certified), or the table without its user
@@ -496,10 +509,15 @@ def standalone_audit(directory: str, env: dict) -> None:
                      # the typed API: its denotations and the operations, which call exports
                      "TamarinAlgebra.Api.denote", "TamarinAlgebra.Api.Theory.problem",
                      "TamarinAlgebra.Api.Theory.equations", "TamarinAlgebra.Api.Theory.Denotes",
-                     "TamarinAlgebra.Api.unify", "TamarinAlgebra.Api.variants"]:
+                     "TamarinAlgebra.Api.unify", "TamarinAlgebra.Api.variants", "TamarinAlgebra.Api.certify",
+                     # the certifier's reply
+                     "TamarinAlgebra.CertifyVerdict"]:
         assert re.search(rf"^\w+ {re.escape(constant)} [0-9a-f]{{64}}$", recorded, flags=re.M), (
             f"{constant}, part of the contract, is not recorded")
     for constant in ["TamarinAlgebra.MixedUnification", "TamarinAlgebra.CertifiedTable.admits",
+                     "TamarinAlgebra.CertifiedTable.verdict", "TamarinAlgebra.CertifiedTableReport",
+                     # the certifier's explanation, advice outside the contract
+                     "TamarinAlgebra.Api.certifyReport", "TamarinAlgebra.Api.CertifyReport",
                      "TamarinAlgebra.CheckedReduction.run", "TamarinAlgebra.CheckedReductionWire.admitted",
                      "TamarinAlgebra.VariantCertificate.check", "TamarinAlgebra.ACSystem",
                      # the typed API calls exports, which are followed by type only

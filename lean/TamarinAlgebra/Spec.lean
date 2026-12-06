@@ -123,8 +123,9 @@ declaration words; it lives in the runtime module
 packed conjunctions; `Spec/Wire/Matching.lean` says which pattern variables a
 matching request lets bind; `Spec/Wire/UnifierNames.lean` gives the naming
 tables of `tamarin_name_unifiers`; `Spec/Wire/Tables.lean` reads rewrite tables
-and sessions on a certified table and says what a certificate asserts
-(`CertifiedTableWire.Certified`); `Spec/Wire/VariantDecision.lean` lists the
+and sessions on a certified table, says what a certificate asserts
+(`CertifiedTableWire.Certified`) and gives the replies of the certifier
+(`CertifyVerdict`); `Spec/Wire/VariantDecision.lean` lists the
 replies the variant check may give (`VariantCheckWire.Decision`).
 
 ## Using it from Lean

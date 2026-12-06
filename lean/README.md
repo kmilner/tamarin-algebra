@@ -167,14 +167,14 @@ and distinguish exhaustion, interruption and unsupported input from a complete a
 
 The exports fall into two classes, listed in [`ExportManifest.txt`](ExportManifest.txt).
 
-**Contract exports** are the fifteen whose reply the Rust backend may use as the answer. Each is
+**Contract exports** are the sixteen whose reply the Rust backend may use as the answer. Each is
 mentioned by theorems of the proof root [`TamarinAlgebra/Contract.lean`](TamarinAlgebra/Contract.lean), and those theorems
-are the whole of what is promised to a caller. Thirteen of them take the theory of a Tamarin file
+are the whole of what is promised to a caller. Fourteen of them take the theory of a Tamarin file
 (`TamarinAlgebra.Theory`, below) instead of declaration words: the caller sends the builtin flags, the
 arities of its other free symbols, the number of its user AC symbols and, for a table, its user
 rules, and the export builds the declarations and the builtin rules itself. A reduction or
-variant-check call takes its certificate as `theoryCertify … = true` on the same table arguments.
-Each of them but `tamarin_theory_unify_checked` replies `#[#[0]]`, 0 or `false` to arguments that
+variant-check call takes its certificate as `theoryCertify … = .accepted` on the same table arguments.
+Each of them but `tamarin_theory_unify_checked` replies `#[#[0]]`, 0, `false` or `.rejected` to arguments that
 are not those of a valid signature (`_foreign`) and to a query or table that does not decode
 (`_malformed`); that export's reply is made of the replies of two others.
 
@@ -182,24 +182,25 @@ are not those of a valid signature (`_foreign`) and to a query or table that doe
 | --- | --- | --- |
 | `tamarin_theory_unify` | The reply decodes to a complete, sound, domain-restricted family of unifiers of the decoded query, also in every extension of the caller's signature (`theoryUnify_correct`, `_ambient`). | `#[#[0]]` on a malformed packet, or when one answer of the family adds at least `2^64 - bound` distinct variables to the query, `bound` being the least identifier above the query's variables (`TotalUnifyWire.Packet.Overflows`): the unifier names the variables it adds by consecutive identifiers from that bound (`UnifierDensity.verified_dense`). Never on a query without solutions (`_unsatisfiable`). `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
 | `tamarin_theory_maude_unify` | The query of `tamarin_theory_unify`, with rank words and fuel for the port of Maude's unification algorithm (`TamarinAlgebra.MaudeUnifyExport`). For every value of those: the status row `#[1]` and, for each member of a complete, sound, domain-restricted family of unifiers of the decoded query (the notion of `theoryUnify_correct`), one binding row per query variable, the rows of every member in one order of the query's variables (`theoryMaudeUnify_correct`). Beyond that, the whole reply is pinned: it is, word for word, the reply of the frozen reference `MaudeUnifyExport.Reference.run` (`theoryMaudeUnify_behaviour`, a behaviour statement, below), so the family, its order, the order of the rows, the numbering of the added variables and the give-up word are those of the port as it was pinned. With Maude's ranks they are Maude's; this is checked on the corpus, not proved. | `#[#[3]]` exactly where the frozen reference gives it, which is when the port runs out of fuel or an answer does not fit in words (`_behaviour`); no semantic condition limits it. `#[#[0]]` on a malformed packet (`_foreign`, `_malformed`). `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
+| `tamarin_theory_factored_unify` | The query of `tamarin_theory_unify`, with rank words and fuel. The Maude backend's free unifier on the query, then the port of Maude's unification algorithm on the equations it leaves, each answer composed with the free unifier's bindings (`TamarinAlgebra.FactoredMaudeUnify`). For every value of the ranks and the fuel: a reply of the form of `tamarin_theory_unify`'s that decodes to a complete, sound, domain-restricted family of unifiers of the decoded query (`theoryFactoredUnify_correct`), which the naming export reads as it reads that one (`theoryNameFactoredUnifiers_total`, `_natFree`). Nothing is stated about which family, its order or its names; with the Maude backend's ranks, order of variables and names they are that backend's, which is checked on the corpus, not proved. | `#[#[3]]` where the port runs out of fuel or an answer does not fit in words; no semantic condition limits it. `#[#[0]]` on a malformed packet (`_foreign`, `_malformed`). `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
 | `tamarin_theory_unify_check` | The query of `tamarin_theory_unify`, a family of substitutions proposed by the caller, written as the rows of a reply of `tamarin_theory_maude_unify` after its status row, and hints. `#[#[1]]`: the rows decode, in one order `vs` of the query's variables, to a complete, sound, domain-restricted family of unifiers of the decoded query, the notion of `theoryUnify_correct` (`theoryUnifyCheck_correct`: the conclusion of `theoryMaudeUnify_correct` for a family the caller supplies). The hints order the search and change no statement. | `#[#[2, reason, index]]` refuses, and carries no guarantee: `1` the rows of member `index` do not name the query's variables in the order of member 0 (index 0: those of member 0 do not name each of them once), `2` a term of member `index` has no sort at or below its variable's, `3` member `index` does not solve every equation modulo the axioms, `4` the member `index` of the family `tamarin_theory_unify` replies is an instance of no proposed member. `#[#[0]]` on a malformed packet (`_foreign`, `_malformed`) or family rows that do not decode. `#[#[3]]` is allowed by `_correct` but never replied. `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
 | `tamarin_theory_unify_checked` | The arguments of `tamarin_theory_unify_check` without hints. The reply of `tamarin_theory_unify_check` on them, one row, followed by the reply of `tamarin_theory_unify` on the query, from one run of the total unifier (`theoryUnifyChecked_eq`); the check orders its search by hints of its own, and the statements of `tamarin_theory_unify_check` hold for every hints. | Where those two exports decline. |
 | `tamarin_theory_unify_exists` | 1 exactly when the decoded query has a unifier and 2 exactly when it has none, also in every signature extension (`theoryUnifyExists_correct`, `_ambient`). No family is listed where the residuals of free factoring and of the alignments of commutative roots are sums of variables at one AC head, all of the sort of that head: a positive solution of the linear system decides. Other queries are decided by listing. | Malformed packets (reply 0). 4 exactly when the caller's `poll` says stop (`_interrupted`). |
 | `tamarin_name_unifiers` | Tables that name the variables a family of unifiers adds to its query. The caller reads the reply of `tamarin_theory_unify` through them and in no other way; the reading is specified (`UnifierNames.apply`). A reply that decodes to a family and can be read through the tables reads as that family, or as its members without a variable of the sort of natural numbers, up to an injective renaming of the range of each member, and no name of the range is the name of a query variable of its sort (`exportedNameUnifiers_correct`). With `tamarin_theory_unify`'s own reply the reading is a complete family of unifiers (`theoryNameUnifiers_total`), and for a module without natural numbers it decides every solution without such a variable (`theoryNameUnifiers_natFree`). Without a proposal every name has the hint 0 and an index of no query variable, above every index of the query unless the caller set `low`. The export sees the labels of the query variables and what the caller says the range variables are, never the reply, and the statement assumes nothing about what it is told. | **No limit**: `#[#[0]]` may be the reply to any call. It is the reply when two query variables of one sort have one label, and when no index is left above the query and `low` is not set. A proposal that fails the test of the tables is replaced by the default names. |
 | `tamarin_unpack_conjunction` | The rows are the conjunction the packed command denotes, or the clash header (`exportedUnpackConjunction_correct`). | Malformed packets only. |
 | `tamarin_theory_match`, `tamarin_theory_match_exists` | The complete set of scoped matches, and 1 or 2 exactly as one exists, also in every signature extension (`theoryMatch_correct`, `_ambient`, `theoryMatchExists_correct`, `_ambient`). | Malformed packets only. |
-| `tamarin_theory_certify` | `true`: the table of the theory, its builtin rules followed by the user rules, decodes, is range restricted, a canonical presentation and has the finite variant property over all ambient names (`theoryCertify_sound`). | `false` is the reply to a malformed packet. It is never the reply to a decoded table of constructor-pattern rules whose results are subterms or constants (`theoryCertify_subterm`, class `SubtermTable.Presentation`, below), nor to a valid combination of builtins without user symbols or rules, at any budget (`theoryCertify_builtin`). On any other table it carries no information. |
+| `tamarin_theory_certify` | A `CertifyVerdict`, in C the `uint8_t` 0 `rejected`, 1 `accepted`, 2 `outOfBudget`. `.accepted`: the table of the theory, its builtin rules followed by the user rules, decodes, is range restricted, a canonical presentation and has the finite variant property over all ambient names (`theoryCertify_sound`); every larger budget accepts it too (`theoryCertify_mono`). `.rejected`: no budget accepts the table and every larger budget rejects it (`theoryCertify_rejected`, `_rejected_mono`), so a caller need not retry. `.outOfBudget` claims nothing: the certifier's work counter ran out before it accepted, and a larger budget may accept. | `.rejected` is the reply to a malformed packet (`_foreign`, `_malformed`). No refusal is the reply to a decoded table of constructor-pattern rules whose results are subterms or constants (`theoryCertify_subterm`, class `SubtermTable.Presentation`, below), nor to a valid combination of builtins without user symbols or rules, at any budget (`theoryCertify_builtin`). On any other table a refusal carries no information about the table. |
 | `tamarin_theory_refute` | `true`: the table of the theory, its builtin rules followed by the user rules, decodes and is not a canonical presentation over all ambient names, the presentation of `theoryCertify_sound` (`theoryRefute_sound`): the left side of one of its rules has two irreducible reducts that differ modulo the declared C and AC laws, so the table is not confluent (`TamarinAlgebra.RefutedTable`). It never accepts a table `theory_certify` accepts (`theoryRefute_certified`). The budget bounds the rewrite tree explored from each left side. | **No limit**: `false` carries no information. It is the reply to a malformed packet, to a table whose conflict needs a term other than a left side, and to one whose rewrite trees exceed the budget. |
 | `tamarin_theory_reduce` | On a table `theory_certify` accepted for the same arguments: the unique normal form of the term (`theoryReduce_certified`). | `#[#[3]]` only while some rewrite path from the term has at least `n` steps (`theoryReduce_complete`, stated with `CheckedReduction.Within`). `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
 | `tamarin_theory_path_reduce` | Status 1: an irreducible reduct that keeps the sorts of the input, on any table. Not known to be unique. | 2 only if the table is not range restricted or an irreducible reduct lost a sort, 3 only while a rewrite path has at least `n` steps (`theoryPathReduce_correct`). `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
 | `tamarin_theory_variant_check` | Status 1 on a canonical presentation: the proposed family is closed, hence a complete set of variants with exactly the proposed substitutions (`theoryVariantCheck_correct`, `_certified`). A rejection names the clause of closedness that fails (`_decides`). | Status 3 only if a term the check has to normalize (`VariantCertificate.Demand`: a term of the query, its instance by a member, or a value of a most general narrowing successor of a member) has a rewrite path at least as long as the depth, or the work limit is nonzero and below the positions of the narrowing layers (`VariantCertificate.Overcharged`); see `_decides`, `_complete` and `variantDemand_bounded`. `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
 | `tamarin_theory_maude_variants` | The table and observations of `tamarin_theory_variant_check`, with rank words and fuel for the generator of Maude's listings and the equations of the Maude module as Maude reads them (node rows and the two sides of each equation, in module order; `TamarinAlgebra.TheoryMaudeVariants`). For every value of the ranks, the fuel and the module: `#[1, n]`, `n` rows that extend the call's further rows, and a family that `theory_variant_check` decodes, on the same table and observations, to members that, on a canonical presentation, are a complete set of variants of the observations with exactly those substitutions on the observed variables (`theoryMaudeVariants_correct`: the conclusion of `theoryVariantCheck_correct` for an accepted family, without running the check). Beyond that, the whole reply is pinned: it is, word for word, that of the frozen reference `TheoryMaudeVariants.Reference.run` (`theoryMaudeVariants_behaviour`, a behaviour statement, below), so the family, its order, the names, when the export gives up and the reason word are those of the generator as pinned. With Maude's ranks and module the family is Maude's listing in Maude's order; this is checked on the corpus, not proved. | `#[#[3, r]]` exactly where the frozen reference gives it (`_behaviour`), which is when the search runs out of fuel or work, the module's equations are not AC-coherent (an AC-headed left side does not absorb one more factor), an observation has a kind-level product of an operator at the top of a left side, the module's equations and the table's rules are not instances of each other, or a structural check of the search or of its family fails: no semantic condition limits it. The reason word `r` is pinned by `_behaviour` but has no semantic specification: `1` the search ran out of fuel or work, `2` not AC-coherent or such a kind-level product, `3` not the same rules, `4` a structural or end check failed, `5` anything else. `#[#[0]]` on arguments that are no signature or observations that do not decode (`_foreign`, `_malformed`). `#[#[4]]` exactly when the caller's `poll` says stop (`_interrupted`). |
 
-Twelve of the thirteen theory exports are, by definition, the functions `totalUnify`, `maudeUnify`, `unifyCheck`, `unifyChecked`, `totalUnifyExists`,
+Thirteen of the fourteen theory exports are, by definition, the functions `totalUnify`, `maudeUnify`, `factoredUnify`, `unifyCheck`, `unifyChecked`, `totalUnifyExists`,
 `totalMatch`, `totalMatchExists`, `certifyTable`, `refuteTable`, `pathReduce`, `sessionReduce` and
 `sessionVariantCheck` of `TamarinAlgebra/Runtime.lean` on the packet of the theory. Those functions take
 declaration words and are no exports; what `TamarinAlgebra/Contract.lean` proves of them directly is a set of
-private lemmas of the theory statements, not contract. The thirteenth, `tamarin_theory_maude_variants`,
+private lemmas of the theory statements, not contract. The fourteenth, `tamarin_theory_maude_variants`,
 is the search `TheoryMaudeVariants.run`, which takes the theory itself, under the caller's `poll`;
 its statements follow from what [`TheoryMaudeVariantsContract`](TamarinAlgebra/Maude/TheoryVariants/TheoryMaudeVariantsContract.lean)
 proves of that search.
@@ -207,10 +208,10 @@ proves of that search.
 No correctness statement names a search, a classifier or a reference procedure; only a behaviour
 statement does, in the one shape the audit allows (below). A decline is limited
 either by a condition on the decoded packet and the rewrite relation, or by a concrete packet, or
-by the caller's `poll`. Apart from the decline of the naming export, three replies are not limited everywhere. One is `false` of `theory_certify`
+by the caller's `poll`. Apart from the decline of the naming export, four replies are not limited everywhere. One is a refusal (`.rejected` or `.outOfBudget`) of `theory_certify`
 outside its class and the builtin-only tables: termination, confluence and the finite variant property
 are undecidable. Another is the give-up word `#[#[3]]` of `theory_maude_unify`, whose caller then
-asks `theory_unify` instead. The third is the give-up word `#[#[3, r]]` of `theory_maude_variants`,
+asks `theory_unify` instead, and so is that of `theory_factored_unify`. The fourth is the give-up word `#[#[3, r]]` of `theory_maude_variants`,
 after which the Rust backend stops the session with an error.
 There coverage is guarded by the corpus and the benchmarks.
 
@@ -508,11 +509,48 @@ API" of the proof root, say what an answer means about the denotations of the in
 | --- | --- |
 | `unify` | The rows do not fit in words (`encodable`: identifiers below `2^64`, fewer than `2^64` rows), or a member of the complete family adds at least `2^64 - bound` variables (`TotalUnifyWire.Packet.Overflows`, `theoryUnify_correct`). Never for equations without a solution that fit (`Api.unify_unsatisfiable`). |
 | `matchTerms` | The rows do not fit, or the bindable variables cannot be told apart by identifier (`bindableIds`). Otherwise never (`Api.matchTerms_answers`). |
-| `certify` | `false` claims nothing; where the certifier must accept is `theoryCertify_subterm` and `theoryCertify_builtin` on the table of the theory. |
+| `certify` | `certify` replies a `CertifyVerdict`, not a `Reply`. `.rejected` and `.outOfBudget` claim nothing about the rules; where the certifier must accept is `theoryCertify_subterm` and `theoryCertify_builtin` on the table of the theory. `.rejected` holds at every larger budget and no budget accepts (`Api.certify_rejected`, `Api.certify_rejected_mono`); `.outOfBudget` may turn into either with a larger budget. `certifyReport` says why (below). |
 | `reduce` | The rows of the call do not fit after those of the table (`Theory.callFits`), or, on a certified theory, `fuel` does not bound every rewrite path from the term (`Api.reduce_complete`). |
 | `variants` | The rows do not fit; the export gives up (fuel or work, rules that are not AC-coherent, a kind-level product, a structural check: limited by no statement, `theoryMaudeVariants_behaviour`); its family does not fit in words; or `reduce` gives up on a value. |
 
-- **Audit.** The operations are no exports. The thirteen statements of "Typed API" mention none,
+- **The budget.** `certify` runs the row check of the certifier (the rules that no recognised
+  component claims) in one work counter of `CertifiedTable.counter budget` units for each
+  presentation it tries (`Core/Work.lean`). Each step charges the counter: a term a reduction
+  visits, a unification of two left sides, a point of the variant search and its successors, a
+  pair of variants compared. A run either ends with a verdict or runs out; a verdict does not
+  depend on the counter (`Work.run_mono`), so acceptance is monotone in the budget
+  (`Api.certify_mono`), and so is a rejection (`Api.certify_rejected_mono`). `certify` is
+  `.accepted` when a presentation passes; otherwise `.outOfBudget` when a presentation passes
+  every check but the row check and its row check ran out of the counter; otherwise `.rejected`.
+  The verdict is read off the counter; neither the report below nor the refuter computes it.
+  Reductions inside the certifier have no fuel of their own: their depth is
+  one more than the weight rank of the term (`SymbolWeight.depth`), which bounds every path once
+  the weight check has passed. Rules that a structural test settles without reduction or
+  unification (`ConstructorRows.freeRow`), and rules a component claims, spend nothing, so the
+  builtin theories and the subterm class are accepted at every budget.
+- **Why `certify` refuses.** `certifyReport T budget` gives the verdict of `certify`
+  (`Api.certifyReport_verdict`: `(certifyReport T budget).verdict = certify T budget`):
+  `.accepted` exactly when `certify` accepts (`Api.certifyReport_accepted`); `.malformed rule` or
+  `.tooLarge` when the theory is not well formed or does not fit, which `certify` rejects;
+  `.outOfBudget check rule hint` exactly when `certify` is out of budget, the work counter of a row
+  check having run out (`Api.certifyReport_outOfBudget`, `Api.certifyReport_outOfBudget_iff`,
+  `Api.certifyReport_outOfBudget_exhausted`); and `.rejected check rule` when `certify` rejects
+  (`Api.certifyReport_rejected`). `check` (`Api.CertifyCheck`) names the first check that failed
+  and `rule` the index of the user rule it failed on. A second traversal of the certifier's checks
+  computes them (`Rewrite/Tables/CertifiedTableReport.lean`, over `CertifiedTable.strategies`);
+  the checks other than the row check read no budget, and a row check that ended with a verdict
+  fails at every budget. A rejection whose first failure is the row check is reported
+  `.rejected .confluence` when the refuter, run with the same budget, finds two normal forms of a
+  left side. An out-of-budget report carries what the same refuter finds as `hint`: `some
+  (.confluence, rule)` when it finds a left side with two normal forms, and then the table decodes
+  and its rules are not a canonical presentation, as `theoryRefute_sound` says of the refuter, so
+  no budget will certify the theory (`Api.certifyReport_outOfBudget_hint`); `none` says nothing
+  either way. The hint is a diagnosis only, not part of the contract. The refuter changes which
+  check a report names and its hint, never its verdict. These theorems are in
+  `TamarinAlgebra/Api/Report.lean`, not in the proof root: pinning them would record the
+  certifier's checks, and with them about 400 constants of implementation code that may change in
+  place, in `SpecManifest.txt`.
+- **Audit.** The operations are no exports. The sixteen statements of "Typed API" mention none,
   so `ExportManifest.txt` lists them under `other`; everything they depend on, down to the exports
   they call (followed by type only), is recorded in `SpecManifest.txt` by value, the operations
   included. Changing a definition of `TamarinAlgebra/Api.lean` that a statement reaches fails the
@@ -904,8 +942,8 @@ When this criterion is inconclusive, Lean can compute a finite covering family o
 for a single rule's left side in the entire table. Agreement on every overlap gives a unique
 normal form for each normalized instance. The finite family also bounds the path to that
 form. This works for defined calls in a result, such as `decode(box(x)) → check(x)`, and
-for calls nested in a pattern, such as `inspect(check(x)) → x`. Search can defer if it
-cannot certify the family within its budget. [Rule check](TamarinAlgebra/Rewrite/Tables/DefinedPatterns.lean) ·
+for calls nested in a pattern, such as `inspect(check(x)) → x`. The search runs in the
+certifier's work counter and gives up when the counter runs out. [Rule check](TamarinAlgebra/Rewrite/Tables/DefinedPatterns.lean) ·
 [Uniform bound](TamarinAlgebra/Variants/OperatorVariantBounds.lean) · [Whole-table proof](TamarinAlgebra/Theory/PresentationComponents.lean)
 
 For a user-declared AC symbol with the single law `join(x,e) → x`, Lean checks that `e`

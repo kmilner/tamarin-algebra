@@ -272,6 +272,28 @@ void *tamarin_lean_theory_maude_unify(uint64_t flags, whole_word_slice free, uin
                         word_rows(rows, count), atom_array(equations.data, equations.size)));
 }
 
+extern lean_object *tamarin_theory_factored_unify(lean_object *, uint64_t, lean_object *, uint64_t,
+                                                  lean_object *, uint64_t, lean_object *, lean_object *);
+
+/* The Maude backend's free unifier on the packet of tamarin_lean_theory_unify, then the port of
+   Maude's unification algorithm on the equations it leaves, each answer of the port composed with
+   the free unifier's bindings (lean/TamarinAlgebra/Maude/Unify/MaudeUnifyFactored.lean). The rank
+   rows are rows 0 to 5 of tamarin_lean_theory_maude_unify, then by identifier the code of the name
+   of each variable (row 6), the argument of the constant of each name (row 7) and the place of each
+   variable in the backend's order of variables (row 8), and a nonzero word 0 of row 9 where the
+   free unifier is not run. fuel bounds the port's recursion. The reply is that of
+   tamarin_lean_theory_unify, which the naming export reads; {3} when the port ran out of fuel or
+   an answer does not fit in words; {0} for a malformed packet. NULL when the call was interrupted:
+   see interrupt_watch. */
+void *tamarin_lean_theory_factored_unify(uint64_t flags, whole_word_slice free, uint64_t ac,
+                                         const whole_word_slice *ranks, size_t rank_count,
+                                         uint64_t fuel, const whole_word_slice *rows, size_t count,
+                                         whole_word_slice equations, interrupt_watch *watch) {
+    return watched_rows(watch, tamarin_theory_factored_unify(watch_closure(watch), flags,
+                        atom_array(free.data, free.size), ac, word_rows(ranks, rank_count), fuel,
+                        word_rows(rows, count), atom_array(equations.data, equations.size)));
+}
+
 extern lean_object *tamarin_theory_unify_check(lean_object *, uint64_t, lean_object *, uint64_t,
                                                lean_object *, lean_object *, lean_object *,
                                                lean_object *);
@@ -355,10 +377,14 @@ uint8_t tamarin_lean_theory_match_exists(uint64_t flags, whole_word_slice free, 
 extern uint8_t tamarin_theory_certify(uint64_t, lean_object *, uint64_t, lean_object *, lean_object *,
                                       uint64_t);
 
-/* 1 certifies the table of the theory, builtin rules and user rules: it decodes, is range
-   restricted, convergent modulo the declared C and AC laws and has the finite variant property.
-   0 carries no information: it is the reply to a malformed packet and may be the reply to any
-   table, certified or not. */
+/* The certifier's verdict on the table of the theory, builtin rules and user rules, with the
+   budget fuel (Lean's CertifyVerdict, the index of its constructor):
+   1 accepted: the table decodes, is range restricted, convergent modulo the declared C and AC laws
+     and has the finite variant property; every larger fuel accepts it too.
+   0 rejected: no fuel accepts the table and every larger fuel rejects it. It is the reply to a
+     malformed packet and may be the reply to any table, certified or not.
+   2 out of budget: the work the fuel gives ran out before the certifier accepted. It claims
+     nothing; a larger fuel may accept the table, reject it or run out again. */
 uint8_t tamarin_lean_theory_certify(uint64_t flags, whole_word_slice free, uint64_t ac,
                                     const whole_word_slice *rows, size_t count,
                                     whole_word_slice rules, uint64_t fuel) {

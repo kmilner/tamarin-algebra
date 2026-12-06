@@ -17,9 +17,9 @@ private def capture : Substitution (sig d) := Substitution.binding x unseen (.at
 -- The checked family still represents x = unseen by instantiating its
 -- returned variable. The same substitution must explain the stored value.
 #guard
-  match CheckedVariants.solve (liftRules (d := d) []) [liftTerm termX] 1 2 with
-  | none => false
-  | some result =>
+  match (CheckedVariants.solve (liftRules (d := d) []) (fun _ => 1) [liftTerm termX]).eval 1000 with
+  | none | some none => false
+  | some (some result) =>
     (emit [termX] result.val).isSome &&
       result.val.any fun a =>
         ReferenceMatching.equal (capture.apply (a.subst.image x)) unseen &&

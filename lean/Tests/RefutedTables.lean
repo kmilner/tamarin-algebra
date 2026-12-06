@@ -20,7 +20,7 @@ private def unionRules : Array UInt64 := #[3,0]
 #guard Executable.theoryRefute 3 #[1] 1 unionRows unionRules work
 #guard Executable.theoryRefute 31 #[1] 1 unionRows unionRules work
 -- The certifier refuses it; the two verdicts never agree (`theoryRefute_certified`).
-#guard !Executable.theoryCertify 0 #[1] 1 unionRows unionRules 384
+#guard Executable.theoryCertify 0 #[1] 1 unionRows unionRules 384 == .rejected
 -- A tree the allowance does not cover is not searched: no verdict.
 #guard !Executable.theoryRefute 0 #[1] 1 unionRows unionRules 0
 -- Invalid flags and an undecodable table are never refuted.
@@ -44,13 +44,13 @@ private def pairFree : Array UInt64 := #[2,1,1]
 private def pairRows : Array (Array UInt64) :=
   #[#[0,0,2], #[0,1,2], #[2,16,0,1], #[2,17,2], #[2,18,2]]
 private def pairRules : Array UInt64 := #[3,0,4,1]
-#guard Executable.theoryCertify 0 pairFree 0 pairRows pairRules 0
+#guard Executable.theoryCertify 0 pairFree 0 pairRows pairRules 0 == .accepted
 #guard !Executable.theoryRefute 0 pairFree 0 pairRows pairRules work
 #guard !Executable.theoryRefute 7 pairFree 0 pairRows pairRules work
 -- dup(x) = twice(x, x), dup 16 and twice 17: convergent, refused by the
 -- certifier (the rule copies its variable), and not refuted.
 private def dupRows : Array (Array UInt64) := #[#[0,0,2], #[2,16,0], #[2,17,0,0]]
-#guard !Executable.theoryCertify 0 #[1,2] 0 dupRows #[1,2] 384
+#guard Executable.theoryCertify 0 #[1,2] 0 dupRows #[1,2] 384 == .rejected
 #guard !Executable.theoryRefute 0 #[1,2] 0 dupRows #[1,2] work
 -- merge(red, red) = red with merge AC (red 16, blue 17): convergent modulo AC.
 private def mergeRows : Array (Array UInt64) := #[#[2,16], #[4,16,0,0]]

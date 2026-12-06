@@ -1,4 +1,5 @@
 import TamarinAlgebra.Rewrite.Tables.DefinedPatterns
+import TamarinAlgebra.Rewrite.Tables.SubtermDecrease
 import TamarinAlgebra.Wire.TableWire
 
 namespace TamarinAlgebra.DefinedPatternsTests
@@ -10,23 +11,23 @@ set_option maxRecDepth 8192
 private def decls : Array UInt64 := #[2,0,1,2,2, 2,1,1,2,2, 2,2,0,2, 2,3,0,2, 2,4,0,2]
 private def nodes : Array (Array UInt64) := #[
   #[0,17,2], #[2,1,0], #[2,0,1], #[2,2], #[2,3], #[2,1,3], #[2,0,4], #[2,4]]
-private def uniqueOuter (roots : Array UInt64) (fuel : Nat)
+private def uniqueOuter (roots : Array UInt64) (work : Nat)
     (decls := decls) (nodes := nodes) : Bool := Id.run do
   let some ⟨_,rs,_⟩ := TableWire.input decls nodes roots #[] | return false
   let r :: _ := rs | return false
-  return (DefinedPatterns.frontier rs fuel r).isSome
+  return ((DefinedPatterns.frontier rs (SubtermDecrease.proposeWeight (fun _ => 1) rs) r).eval work).any (·.isSome)
 
-#guard uniqueOuter #[2,0, 5,4, 6,3] 4
+#guard uniqueOuter #[2,0, 5,4, 6,3] 1024
 -- Without the joining rule, inspect(check(a)) can reach a or inspect(b).
 -- With a conflicting joining rule those endpoints reduce to a and c.
-#guard !uniqueOuter #[2,0, 5,4] 4
-#guard !uniqueOuter #[2,0, 5,4, 6,7] 4
+#guard !uniqueOuter #[2,0, 5,4] 1024
+#guard !uniqueOuter #[2,0, 5,4, 6,7] 1024
 
 -- Repeat the capture under a commutative check/2. A specialized inner
 -- rewrite can now match either orientation, and the same join is required.
 private def commDecls := decls.extract 0 5 ++ #[3,1,2,2,2,2] ++ decls.extract 10 decls.size
 private def commNodes := (nodes.set! 1 #[3,1,0,0]).set! 5 #[3,1,3,3]
-#guard uniqueOuter #[2,0, 5,4, 6,3] 4 commDecls commNodes
-#guard !uniqueOuter #[2,0, 5,4, 6,7] 4 commDecls commNodes
+#guard uniqueOuter #[2,0, 5,4, 6,3] 1024 commDecls commNodes
+#guard !uniqueOuter #[2,0, 5,4, 6,7] 1024 commDecls commNodes
 
 end TamarinAlgebra.DefinedPatternsTests

@@ -82,8 +82,8 @@ private def xorRoots : Array UInt64 := #[2,3, 8,9, 12,13]
 #guard xorTable.packet.ds == xorWords
 #guard xorTable.packet.ns == xorRows
 #guard xorTable.packet.es == xorRoots
-#guard Executable.theoryCertify 2 #[] 0 #[] #[] 0
-#guard Executable.certifyTable xorWords xorRows xorRoots 0
+#guard Executable.theoryCertify 2 #[] 0 #[] #[] 0 == .accepted
+#guard Executable.certifyTable xorWords xorRows xorRoots 0 == .accepted
 
 -- xor(a, xor(b, a)) reduces to b. The term rows are numbered from 0; the
 -- packet of the old export has them after the 14 rule rows.
@@ -114,11 +114,11 @@ private def pairTable : Table := ⟨⟨false, false, false, false, false, pairFr
 #guard pairTable.packet.es == pairRules
 #guard Executable.theoryCertify 0 pairFree 0 pairRows pairRules 0 ==
   Executable.certifyTable pairWords pairRows pairRules 0
-#guard Executable.theoryCertify 0 pairFree 0 pairRows pairRules 0
+#guard Executable.theoryCertify 0 pairFree 0 pairRows pairRules 0 == .accepted
 -- A user row may name only earlier user rows.
-#guard !Executable.theoryCertify 0 pairFree 0 #[#[0,0,2], #[2,17,5]] #[1,0] 0
-#guard !Executable.theoryCertify 0 pairFree 0 pairRows #[3,0,4,5] 0
-#guard !Executable.theoryCertify 4 pairFree 0 pairRows pairRules 0
+#guard Executable.theoryCertify 0 pairFree 0 #[#[0,0,2], #[2,17,5]] #[1,0] 0 == .rejected
+#guard Executable.theoryCertify 0 pairFree 0 pairRows #[3,0,4,5] 0 == .rejected
+#guard Executable.theoryCertify 4 pairFree 0 pairRows pairRules 0 == .rejected
 
 -- The variant check on fst(z), z with the family z ↦ z, z ↦ pair(x', y').
 private def pairExtra : Array (Array UInt64) :=
@@ -147,12 +147,13 @@ private def pairExtraMoved : Array (Array UInt64) :=
 private def bilinearTable : Table :=
   ⟨⟨true, true, true, false, false, #[2,1,1], 0⟩,
     #[#[0,0,2], #[0,1,2], #[2,16,0,1], #[2,17,2], #[2,18,2]], #[3,0,4,1]⟩
-#guard Executable.certifyTable BilinearWire.declarations BilinearWire.nodes BilinearWire.ruleRoots 0
-#guard Executable.theoryCertify 7 #[2,1,1] 0 bilinearTable.nodes bilinearTable.rules 0
-#guard Executable.certifyTable bilinearTable.packet.ds bilinearTable.packet.ns bilinearTable.packet.es 0
+#guard Executable.certifyTable BilinearWire.declarations BilinearWire.nodes BilinearWire.ruleRoots 0 == .accepted
+#guard Executable.theoryCertify 7 #[2,1,1] 0 bilinearTable.nodes bilinearTable.rules 0 == .accepted
+#guard Executable.certifyTable bilinearTable.packet.ds bilinearTable.packet.ns bilinearTable.packet.es 0 ==
+  .accepted
 -- Every valid combination of builtins alone is certified at every budget
 -- (`theoryCertify_builtin`); invalid flags are refused (`theoryCertify_foreign`).
-#guard Executable.theoryCertify 31 #[] 0 #[] #[] 0
-#guard !Executable.theoryCertify 6 #[] 0 #[] #[] 0
+#guard Executable.theoryCertify 31 #[] 0 #[] #[] 0 == .accepted
+#guard Executable.theoryCertify 6 #[] 0 #[] #[] 0 == .rejected
 
 end TamarinAlgebra.TheoryTests

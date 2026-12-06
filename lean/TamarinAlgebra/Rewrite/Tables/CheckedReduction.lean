@@ -1,6 +1,7 @@
 import TamarinAlgebra.Rewrite.ReductionHeight
 import TamarinAlgebra.Core.FiniteOccurs
 import TamarinAlgebra.Spec.Rewriting
+import TamarinAlgebra.Core.Work
 
 /-! Check every reachable normal endpoint before accepting a reduction on an
 uncertified table. Fuel bounds rewrite depth; exhausting it yields no answer. -/
@@ -219,5 +220,59 @@ theorem correct {t u : Term s} {n} (h : run rs n t = some u) :
       exact ⟨⟨path,nf,(sorts_iff ..).mp safe⟩,fun u hu => agrees_sound bound _ _ _ _ others hu.1 hu.2.1⟩
     · simp only [run,hc] at h
       split at h <;> contradiction
+
+end TamarinAlgebra.CheckedReduction
+
+/-! ## Counted copies for the certifier
+
+`chooseWork`, `agreesWork` and `runWork` compute `choose`, `agrees` and `run`
+at the same depth and charge a work counter (`Work`) at each term they visit,
+`visitCost`: the bound that `affordable` charges for computing its successors.
+Their values are those of the plain functions, so `correct` applies to them.
+The certifier runs these copies; the depth it gives them comes from a weight
+that the rules decrease, so that it bounds every path, and the counter is the
+only limit. -/
+namespace TamarinAlgebra.CheckedReduction
+open MaudeOperations Rewriting
+variable {s : Signature} [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom]
+
+/-- The work charged for visiting `t`: a bound on computing its successors. -/
+def visitCost (rs : List (Equation s)) (t : Term s) : Nat :=
+  ((List.range (branching t + 1)).map Nat.succ).prod * FiniteOccurs.nodes t * (rs.length + 1)
+
+/-- `choose`, charging `visitCost` at each term it visits. -/
+def chooseWork (rs : List (Equation s)) : (n : Nat) → (t : Term s) →
+    Work {o : Option (Term s) // o = choose rs n t}
+  | 0, _ => pure ⟨none, rfl⟩
+  | n+1, t => do
+    Work.charge (visitCost rs t)
+    match h : next rs t with
+    | [] => pure ⟨some t, by simp [choose, h]⟩
+    | u :: _ =>
+      let ⟨o, e⟩ ← chooseWork rs n u
+      pure ⟨o, by simp [choose, h, e]⟩
+
+/-- `agrees`, charging `visitCost` at each term it visits. -/
+def agreesWork (rs : List (Equation s)) (result : Term s) : (n : Nat) → (t : Term s) →
+    Work {b : Bool // b = agrees rs result n t}
+  | 0, _ => pure ⟨false, rfl⟩
+  | n+1, t => do
+    Work.charge (visitCost rs t)
+    match h : next rs t with
+    | [] => pure ⟨ReferenceMatching.equal t result, by simp [agrees, h]⟩
+    | u :: us =>
+      let ⟨b, e⟩ ← Work.allEq (u :: us) (agreesWork rs result n)
+      pure ⟨b, by simp [agrees, h, e]⟩
+
+/-- `run`, charging `visitCost` at each term it visits. -/
+def runWork (rs : List (Equation s)) (fuel : Nat) (t : Term s) : Work {o : Option (Term s) // o = run rs fuel t} := do
+  let ⟨c, e⟩ ← chooseWork rs fuel t
+  match c, e with
+  | none, e => pure ⟨none, by simp [run, ← e]⟩
+  | some v, e =>
+    if safe : sorts t v then
+      let ⟨b, e'⟩ ← agreesWork rs v fuel t
+      pure ⟨if b then some v else none, by simp [run, ← e, safe, ← e']⟩
+    else pure ⟨none, by simp [run, ← e, safe]⟩
 
 end TamarinAlgebra.CheckedReduction

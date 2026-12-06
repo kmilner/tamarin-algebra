@@ -1,4 +1,5 @@
 import TamarinAlgebra.Rewrite.Tables.DefinedPatterns
+import TamarinAlgebra.Rewrite.Tables.SubtermDecrease
 import TamarinAlgebra.Variants.SubtermVariants
 import TamarinAlgebra.Wire.TableWire
 
@@ -20,7 +21,7 @@ private def ns : Array (Array UInt64) := #[
 private def source (roots : Array UInt64) : Bool := Id.run do
   let some ⟨_,rs,_⟩ := TableWire.input ds ns roots #[] | return false
   let some r := rs.find? (fun r => match r.lhs with | .free f _ => f.val == 0 | _ => false) | return false
-  return (DefinedPatterns.frontier rs 4 r).isSome
+  return ((DefinedPatterns.frontier rs (SubtermDecrease.proposeWeight (fun _ => 1) rs) r).eval 1000).any (·.isSome)
 
 #guard source #[2,7, 6,5]
 #guard source #[6,5, 2,7]

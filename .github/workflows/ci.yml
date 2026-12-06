@@ -26,10 +26,12 @@ jobs:
           lake build TamarinAlgebra.Contract TamarinAlgebra.Runtime
           # Theorems outside the contract (proposer exports, library facts): built so
           # the proofs stay alive. Nothing here is pinned or promised to a caller.
-          lake build TamarinAlgebra.Proposers
+          lake build TamarinAlgebra.Proposers TamarinAlgebra.Api.Report
           # Replay every declaration of the proof root and of everything it
           # imports in the kernel, starting from an empty environment.
           lake env leanchecker --fresh TamarinAlgebra.Contract
+          # The same replay for the report theorems, which are outside the contract.
+          lake env leanchecker --fresh TamarinAlgebra.Api.Report
           # Audit the compiled modules from outside: exports, their contract
           # theorems and statements, the definitions those statements depend
           # on (SpecManifest.txt), the reference code of the behaviour
