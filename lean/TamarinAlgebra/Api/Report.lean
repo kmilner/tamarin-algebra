@@ -61,7 +61,7 @@ theorem certifyReport_tooLarge_rejected {T : Theory} {budget : Nat} (h : certify
 
 /-- `certify` is out of budget exactly when the report is `.outOfBudget`. -/
 theorem certifyReport_outOfBudget_iff (T : Theory) (budget : Nat) :
-    certify T budget = .outOfBudget ↔ ∃ check rule, certifyReport T budget = .outOfBudget check rule := by
+    certify T budget = .outOfBudget ↔ ∃ check rule hint, certifyReport T budget = .outOfBudget check rule hint := by
   rw [← certifyReport_verdict]
   cases certifyReport T budget <;> simp [CertifyReport.verdict]
 
@@ -71,7 +71,7 @@ budget. The work counter of the row check ran out
 is reported `.rejected` instead. A larger budget may still not help, for
 instance when the variants of a left side are infinitely many. -/
 theorem certifyReport_outOfBudget {T : Theory} {budget : Nat} {check : CertifyCheck} {rule : Option Nat}
-    (h : certifyReport T budget = .outOfBudget check rule) :
+    {hint : Option (CertifyCheck × Option Nat)} (h : certifyReport T budget = .outOfBudget check rule hint) :
     certify T budget = .outOfBudget ∧ check = .rowCheck := by
   refine ⟨by rw [← certifyReport_verdict, h]; rfl, ?_⟩
   unfold certifyReport at h
@@ -91,7 +91,8 @@ the theory decodes, and the row check of one of the strategies of the
 certifier (`CertifiedTable.strategies`), whose other checks pass, gives no
 verdict within the counter of the budget (`CertifiedTableReport.Exhausted`). -/
 theorem certifyReport_outOfBudget_exhausted {T : Theory} {budget : Nat} {check : CertifyCheck}
-    {rule : Option Nat} (h : certifyReport T budget = .outOfBudget check rule) :
+    {rule : Option Nat} {hint : Option (CertifyCheck × Option Nat)}
+    (h : certifyReport T budget = .outOfBudget check rule hint) :
     ∃ d rs q, TableWire.input
         (TamarinAlgebra.Theory.wirePacket T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules).ds
         (TamarinAlgebra.Theory.wirePacket T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules).ns
@@ -109,6 +110,37 @@ theorem certifyReport_outOfBudget_exhausted {T : Theory} {budget : Nat} {check :
     · rename_i f explained
       obtain ⟨_, _, st, mem, _, exhausted⟩ := CertifiedTableReport.explain_outOfBudget explained
       exact ⟨d, rs, q, decoded, st, mem, exhausted⟩
+    · cases h
+
+/-- A hint on an `.outOfBudget` report is a finding of the refuter of
+`tamarin_theory_refute`, and sound in the sense of `theoryRefute_sound`: the
+check it names is `confluence`, the table of the theory decodes, and its rules
+are not a canonical presentation, so no budget will certify the theory. The
+hint is a diagnosis only: it does not change the verdict
+(`certifyReport_verdict`), and `none` says nothing. -/
+theorem certifyReport_outOfBudget_hint {T : Theory} {budget : Nat} {check : CertifyCheck}
+    {rule : Option Nat} {hint : CertifyCheck × Option Nat}
+    (h : certifyReport T budget = .outOfBudget check rule (some hint)) :
+    hint.1 = .confluence ∧ ∃ d rs q, TableWire.input
+        (TamarinAlgebra.Theory.wirePacket T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules).ds
+        (TamarinAlgebra.Theory.wirePacket T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules).ns
+        (TamarinAlgebra.Theory.wirePacket T.table.flags T.table.free T.table.ac T.table.nodes T.table.rules).es
+        #[] = some ⟨d, rs, q⟩ ∧
+      ¬ MaudeOperations.CanonicalPresentation (Rewriting.ruleRoot (TableAmbient.liftRules rs)) := by
+  unfold certifyReport at h
+  cases wf : T.wellFormed <;> cases enc : T.encodable <;> simp only [wf, enc, Bool.not_false,
+    Bool.not_true, ↓reduceIte, reduceCtorEq, Bool.false_eq_true] at h
+  split at h
+  · cases h
+  · rename_i d rs q decoded
+    split at h
+    · cases h
+    · rename_i f g explained
+      obtain ⟨-, -, hinted⟩ := CertifyReport.outOfBudget.inj h
+      rw [CertifiedTableReport.explain_outOfBudget_hint explained] at hinted
+      obtain ⟨g', found, rfl⟩ := Option.map_eq_some_iff.mp hinted
+      exact ⟨(CertifiedTableReport.refuted_sound found).1, d, rs, q, decoded,
+        (CertifiedTableReport.refuted_sound found).2⟩
     · cases h
 
 /-- `.malformed` exactly when the theory is not well formed. -/

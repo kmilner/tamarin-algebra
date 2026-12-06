@@ -18,8 +18,11 @@ out. A verdict does not depend on the counter (`Work.run_mono`), so a row
 check that ended with `false` fails at every budget, and one that ran out is
 reported as out of budget. A row check that ended with `false` is reported as
 a failure of confluence when the refuter of `RefutedTable` finds two normal
-forms of a left side, which no budget can certify. The refuter changes only
-which check a rejection names, never the verdict. -/
+forms of a left side, which no budget can certify. A row check that ran out
+carries what the refuter finds as a hint (`explain_outOfBudget_hint`): the
+table is not a canonical presentation, so no budget will certify it
+(`refuted_sound`). The refuter changes only which check a rejection names and
+the hint of an out-of-budget outcome, never the verdict. -/
 namespace TamarinAlgebra.CertifiedTableReport
 open Rewriting ConstructorVariants
 
@@ -81,15 +84,17 @@ structure Failure (s : Signature) where
 inductive Outcome (s : Signature) where
   | accepted
   /-- The work counter of a row check ran out; a larger budget may pass it,
-  or may not. -/
-  | outOfBudget (f : Failure s)
+  or may not. `hint` is what the refuter finds (`refuted`), when it finds
+  something: a failure of `confluence`, which shows that no budget passes the
+  table. It does not change the verdict. -/
+  | outOfBudget (f : Failure s) (hint : Option (Failure s))
   /-- No budget passes the table. -/
   | rejected (f : Failure s)
 
 /-- The certifier's verdict an outcome reports. -/
 def Outcome.verdict {s : Signature} : Outcome s → CertifyVerdict
   | .accepted => .accepted
-  | .outOfBudget _ => .outOfBudget
+  | .outOfBudget .. => .outOfBudget
   | .rejected _ => .rejected
 
 section
@@ -410,29 +415,49 @@ theorem refutation_refutes {rs : Problem s} {work : Nat} {r : Equation s} (h : r
     exact List.any_eq_true.mpr ⟨r, List.mem_of_find?_eq_some h, List.find?_some h⟩
   · cases h
 
+/-- What the refuter, with allowance `fuel`, finds on the rules of the table:
+a failure of check `confluence` on a rule whose left side has two normal
+forms. -/
+def refuted (rs : Problem d.sig) (fuel : Nat) : Option (Failure (TableAmbient.sig d)) :=
+  (refutation (TableAmbient.liftRules rs) fuel).map fun r => ⟨.confluence, some r, false⟩
+
+/-- A finding of the refuter is a failure of `confluence`, and the rules of the
+table are not a canonical presentation (`RefutedTable.refutes_sound`), so no
+budget certifies the table. -/
+theorem refuted_sound {rs : Problem d.sig} {fuel : Nat} {g : Failure (TableAmbient.sig d)}
+    (h : refuted rs fuel = some g) :
+    g.check = .confluence ∧ ¬ MaudeOperations.CanonicalPresentation (ruleRoot (TableAmbient.liftRules rs)) := by
+  unfold refuted at h
+  cases hr : refutation (TableAmbient.liftRules rs) fuel with
+  | none => simp [hr] at h
+  | some r =>
+    simp only [hr, Option.map_some, Option.some.injEq] at h
+    exact ⟨by rw [← h], RefutedTable.refutes_sound (refutation_refutes hr)⟩
+
 /-! ### The table -/
 
 /-- What the certifier makes of the table at the budget: accepted when a
 strategy passes. Otherwise, when the row check of a strategy ran out of work,
-`outOfBudget` with the failure of the first such strategy. When every strategy
-failed a check with a verdict, which no budget changes, `rejected` with the
-failure of the first strategy (the DH presentation when the rules contain DH,
-which is the one meant for them); when that failure is the row check and the
-refuter, with the budget as its allowance, finds a rule with two normal forms,
-`rejected` with check `confluence` instead. -/
+`outOfBudget` with the failure of the first such strategy, and with what the
+refuter, with the budget as its allowance, finds (`refuted`) as a hint. When
+every strategy failed a check with a verdict, which no budget changes,
+`rejected` with the failure of the first strategy (the DH presentation when the
+rules contain DH, which is the one meant for them); when that failure is the
+row check and the refuter finds a rule with two normal forms, `rejected` with
+check `confluence` instead. -/
 def explain (rs : Problem d.sig) (fuel : Nat) : Outcome (TableAmbient.sig d) :=
   let fs := (CertifiedTable.strategies rs).map (strategyFailure · fuel)
   if fs.any (·.isNone) then .accepted
   else
     let failures := fs.filterMap id
     match failures.find? (·.exhausted) with
-    | some f => .outOfBudget f
+    | some f => .outOfBudget f (refuted rs fuel)
     | none =>
       match failures with
       | f :: _ =>
         if f.check = .rowCheck then
-          match refutation (TableAmbient.liftRules rs) fuel with
-          | some r => .rejected ⟨.confluence, some r, false⟩
+          match refuted rs fuel with
+          | some g => .rejected g
           | none => .rejected f
         else .rejected f
       -- `strategies` is never empty.
@@ -505,7 +530,7 @@ theorem explain_rejected {rs : Problem d.sig} {fuel : Nat} {f : Failure (TableAm
 /-- An `outOfBudget` explanation: the certifier refuses the table at this
 budget, and the row check of some strategy ran out of work (`Exhausted`). -/
 theorem explain_outOfBudget {rs : Problem d.sig} {fuel : Nat} {f : Failure (TableAmbient.sig d)}
-    (h : explain rs fuel = .outOfBudget f) :
+    {hint : Option (Failure (TableAmbient.sig d))} (h : explain rs fuel = .outOfBudget f hint) :
     CertifiedTable.admits rs fuel = false ∧ f.check = .rowCheck ∧
       ∃ st ∈ CertifiedTable.strategies rs, strategyFailure st fuel = some f ∧ Exhausted st fuel := by
   have refused : CertifiedTable.admits rs fuel = false :=
@@ -522,6 +547,25 @@ theorem explain_outOfBudget {rs : Problem d.sig} {fuel : Nat} {f : Failure (Tabl
     obtain ⟨st, hst, rfl⟩ := List.mem_map.mp mem
     obtain ⟨check, exhausted⟩ := strategyFailure_exhausted hg out
     exact ⟨refused, check, st, hst, hg, exhausted⟩
+  · split at h
+    · split at h
+      · split at h <;> cases h
+      · cases h
+    · cases h
+
+/-- The hint of an `outOfBudget` explanation is what the refuter finds
+(`refuted`), and so a present hint shows that no budget certifies the table
+(`refuted_sound`). -/
+theorem explain_outOfBudget_hint {rs : Problem d.sig} {fuel : Nat} {f : Failure (TableAmbient.sig d)}
+    {hint : Option (Failure (TableAmbient.sig d))} (h : explain rs fuel = .outOfBudget f hint) :
+    hint = refuted rs fuel := by
+  unfold explain at h
+  dsimp only at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+    rfl
   · split at h
     · split at h
       · split at h <;> cases h

@@ -89,8 +89,10 @@ the budget gives the row check ran out, and a larger budget may help. These
 theorems are in the contract.
 
 `certifyReport` gives the same verdict (`Api.certifyReport_verdict`) with the
-first check that failed and the index of the user rule it failed on. Its
-theorems are in `TamarinAlgebra/Api/Report.lean`. -/
+first check that failed and the index of the user rule it failed on. An
+`.outOfBudget` report also carries an optional hint, what the refuter finds
+when it finds something; it is a diagnosis only. Its theorems are in
+`TamarinAlgebra/Api/Report.lean`. -/
 
 #guard certifyReport dh 100 == .accepted
 #guard certifyReport xorPair 100 == .accepted
@@ -125,7 +127,7 @@ def trapdoor : Api.Theory where
      (f 3 [f 0 [v 1, v 2, f 5 [v 3]], f 1 [v 1, v 2, v 3, v 0], v 3], v 0),
      (f 6 [f 4 [v 5, v 6]], v 6)]
 
-#guard certifyReport trapdoor 16 == .outOfBudget .rowCheck (some 4)
+#guard certifyReport trapdoor 16 == .outOfBudget .rowCheck (some 4) none
 #guard certifyReport trapdoor 21 == .accepted
 #guard certifyReport trapdoor 64 == .accepted
 #guard certify trapdoor 16 == .outOfBudget
@@ -145,7 +147,7 @@ def overlap : Api.Theory where
 -- budget the row check has no work to spend.
 #guard certifyReport overlap 100 == .rejected .confluence (some 1)
 #guard certifyReport overlap 1 == .rejected .rowCheck (some 0)
-#guard certifyReport overlap 0 == .outOfBudget .rowCheck (some 0)
+#guard certifyReport overlap 0 == .outOfBudget .rowCheck (some 0) none
 -- The refuter changes which check a report names, never the verdict.
 #guard certify overlap 100 == .rejected
 #guard certify overlap 1 == .rejected
@@ -163,7 +165,7 @@ def instanceOverlap : Api.Theory where
   rules := [(.app (.user 0) [.app (.user 1) [x]], x), (.app (.user 1) [.app (.user 2) []], .app (.user 3) [])]
 
 -- With no budget the row check has no work to spend.
-#guard certifyReport instanceOverlap 0 == .outOfBudget .rowCheck (some 0)
+#guard certifyReport instanceOverlap 0 == .outOfBudget .rowCheck (some 0) none
 #guard certifyReport instanceOverlap 1 == .rejected .rowCheck (some 0)
 #guard certifyReport instanceOverlap 100 == .rejected .rowCheck (some 0)
 
@@ -176,7 +178,28 @@ def unbounded : Api.Theory where
                  free := #[1, 1], ac := 0 }
   rules := [(.app (.user 0) [.app (.user 1) [x]], .app (.user 0) [x])]
 
-#guard certifyReport unbounded 2 == .outOfBudget .rowCheck (some 0)
+#guard certifyReport unbounded 2 == .outOfBudget .rowCheck (some 0) none
 #guard certify unbounded 2 == .outOfBudget
+
+/-- `unbounded` with the rules of `overlap` after it: `f(s(x)) → f(x)`,
+`g(x) → c` and `g(a) → b`, with `f` 0/1, `s` 1/1, `g` 2/1 and constants `a`
+3, `b` 4, `c` 5. The row check runs out on rule 0, as for `unbounded`, so the
+verdict is `.outOfBudget`. -/
+def unboundedOverlap : Api.Theory where
+  signature := { dh := false, xor := false, bp := false, mset := false, nat := false,
+                 free := #[1, 1, 1, 0, 0, 0], ac := 0 }
+  rules := [(.app (.user 0) [.app (.user 1) [x]], .app (.user 0) [x]),
+            (.app (.user 2) [x], .app (.user 5) []),
+            (.app (.user 2) [.app (.user 3) []], .app (.user 4) [])]
+
+-- With a budget of 100 the refuter finds the two normal forms of the left side
+-- of rule 2, and the report carries that as a hint (`some (.confluence, some
+-- 2)`): no budget will certify the theory (`Api.certifyReport_outOfBudget_hint`).
+-- With a budget of 2 it finds nothing, and the hint is `none`. The hint never
+-- changes the verdict.
+#guard certifyReport unboundedOverlap 100 == .outOfBudget .rowCheck (some 0) (some (.confluence, some 2))
+#guard certifyReport unboundedOverlap 2 == .outOfBudget .rowCheck (some 0) none
+#guard certify unboundedOverlap 100 == .outOfBudget
+#guard certify unboundedOverlap 2 == .outOfBudget
 
 end ApiExample

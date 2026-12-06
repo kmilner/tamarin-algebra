@@ -532,7 +532,7 @@ API" of the proof root, say what an answer means about the denotations of the in
   (`Api.certifyReport_verdict`: `(certifyReport T budget).verdict = certify T budget`):
   `.accepted` exactly when `certify` accepts (`Api.certifyReport_accepted`); `.malformed rule` or
   `.tooLarge` when the theory is not well formed or does not fit, which `certify` rejects;
-  `.outOfBudget check rule` exactly when `certify` is out of budget, the work counter of a row
+  `.outOfBudget check rule hint` exactly when `certify` is out of budget, the work counter of a row
   check having run out (`Api.certifyReport_outOfBudget`, `Api.certifyReport_outOfBudget_iff`,
   `Api.certifyReport_outOfBudget_exhausted`); and `.rejected check rule` when `certify` rejects
   (`Api.certifyReport_rejected`). `check` (`Api.CertifyCheck`) names the first check that failed
@@ -541,7 +541,12 @@ API" of the proof root, say what an answer means about the denotations of the in
   the checks other than the row check read no budget, and a row check that ended with a verdict
   fails at every budget. A rejection whose first failure is the row check is reported
   `.rejected .confluence` when the refuter, run with the same budget, finds two normal forms of a
-  left side; the refuter changes which check a report names, never its verdict. These theorems are in
+  left side. An out-of-budget report carries what the same refuter finds as `hint`: `some
+  (.confluence, rule)` when it finds a left side with two normal forms, and then the table decodes
+  and its rules are not a canonical presentation, as `theoryRefute_sound` says of the refuter, so
+  no budget will certify the theory (`Api.certifyReport_outOfBudget_hint`); `none` says nothing
+  either way. The hint is a diagnosis only, not part of the contract. The refuter changes which
+  check a report names and its hint, never its verdict. These theorems are in
   `TamarinAlgebra/Api/Report.lean`, not in the proof root: pinning them would record the
   certifier's checks, and with them about 400 constants of implementation code that may change in
   place, in `SpecManifest.txt`.

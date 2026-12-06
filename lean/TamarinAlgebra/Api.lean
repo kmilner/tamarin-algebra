@@ -461,8 +461,14 @@ inductive CertifyReport where
   out of the work counter the budget gives it (`Api.certifyReport_outOfBudget`,
   `Api.certifyReport_outOfBudget_exhausted`). A larger budget may certify the
   theory, or may not. A row check that ends with a verdict is reported
-  `.rejected`. -/
-  | outOfBudget (check : CertifyCheck) (rule : Option Nat)
+  `.rejected`. `hint` is a diagnosis, not part of the verdict: when the refuter
+  of `tamarin_theory_refute`, run with the same budget, finds a rule whose left
+  side has two normal forms, it is `some (.confluence, r)` with `r` the index
+  of that rule as for `rule`, and then the rules are not confluent and no
+  budget will certify the theory (`Api.certifyReport_outOfBudget_hint`);
+  otherwise it is `none`, which says nothing either way. This hint is not part
+  of the contract. -/
+  | outOfBudget (check : CertifyCheck) (rule : Option Nat) (hint : Option (CertifyCheck × Option Nat))
   /-- `certify` replies `.rejected`: the check `check` failed in a way no budget
   changes, and no budget accepts the theory. This does not say that the rules
   lack the properties `certify` certifies, only that this certifier cannot show
@@ -493,14 +499,16 @@ rules, and then the presentation without it (`CertifiedTable.strategies`).
 The row check (`CertifyCheck.rowCheck`) runs in a work counter of
 `CertifiedTable.counter budget` units: when it runs out for a presentation
 whose other checks pass and no presentation passes, the report is
-`.outOfBudget` with the failure of the first such. When every presentation
+`.outOfBudget` with the failure of the first such, and with what the refuter
+of `tamarin_theory_refute`, run with the same budget, finds as a hint (a
+diagnosis only: the verdict stays `.outOfBudget`). When every presentation
 fails a check that reads no budget, or a row check that ended with `false`,
 which it does at every budget, the report is `.rejected` with the failure of
 the first one (DH when it applies, the one meant for those rules); when that
 failure is the row check and the refuter of `tamarin_theory_refute`, run with
 the same budget, finds a rule with two normal forms, the report is
 `.rejected .confluence` instead. The refuter changes which check a report
-names, never its verdict. -/
+names and the hint of an `.outOfBudget` report, never its verdict. -/
 def certifyReport (T : Theory) (budget : Nat) : CertifyReport :=
   if !T.wellFormed then .malformed T.malformedRule
   else if !T.encodable then .tooLarge
@@ -514,7 +522,7 @@ def certifyReport (T : Theory) (budget : Nat) : CertifyReport :=
         (CertifiedTableReport.ruleIndex rs r).bind fun i => if i < builtin then none else some (i - builtin)
       match CertifiedTableReport.explain rs (clamp budget).toNat with
       | .accepted => .accepted
-      | .outOfBudget f => .outOfBudget f.check (rule f.row)
+      | .outOfBudget f hint => .outOfBudget f.check (rule f.row) (hint.map fun g => (g.check, rule g.row))
       | .rejected f => .rejected f.check (rule f.row)
 
 /-- The normal form of a term under the rules of the theory
