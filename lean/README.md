@@ -536,6 +536,8 @@ compiled on the terms of protocol rules, with a time bound for each.
     native_decide
   ```
 
+  When the call sits inside a definition of the client (under a `match` or a binder), `rw` does
+  not find it: unfold the definition and rewrite with `simp only [← variantsCheckK_eq]`.
   `variantsCheckK` computes the reply of `variantsCheck` in less time and memory in the kernel;
   the proof depends on `propext`, `Classical.choice` and `Quot.sound` only. `native_decide`
   evaluates the call with Lean's interpreter (the library's code is not compiled into `lean`;
