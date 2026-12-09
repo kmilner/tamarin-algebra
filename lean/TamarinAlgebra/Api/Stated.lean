@@ -2,22 +2,27 @@ import TamarinAlgebra.Api.Rows
 
 /-! # The stated equations of a theory
 
-* `redundant_rules_of`: rules whose instances reduce with a smaller table, and
-  whose left sides that table already rewrites, change neither `Reduces` nor
-  `Normal`. Rewriting modulo B (`StepModulo`) rewrites under any
-  rearrangement of an AC product, so an AC extension rule is such a rule
-  (`plain_extension`; `unit_extension` when a unit rule follows).
+* `redundant_rules_of`, `redundant_rule`: rules whose instances reduce with a
+  smaller table, and whose left sides that table already rewrites, change
+  neither `Reduces` nor `Normal`. Rewriting modulo B (`StepModulo`) rewrites
+  under any rearrangement of an AC product, so an AC extension rule is such a
+  rule (`plain_extension`; `unit_extension` when a unit rule follows).
 * `marked_redundant`: each marked rule of `Theory.builtinRules` is redundant
   over the denotations of the unmarked ones.
 * `equations_builtinRules_of`: `Theory.equations` is the denotation of
   `Theory.builtinRules` followed by the user rules.
-* `equations_stated_of`: the rules of the theory and its stated equations
+* `equations_stated`: the rules of the theory and its stated equations
   (`Theory.statedRules`, the builtin rules without the marked extension rules)
   have the same `Reduces` and `Normal`, and so has every table between them.
 * `equations_stated_canonical_of`: so they share range restriction and the
   canonical presentation (from the rules to the stated equations), and the
   finite variant property, reduction replies and variant replies
   (`replies_congr`, `canonical_of_sub`).
+* `rulesAgree_canonical_of`: the same of a list of rules whose rules are
+  instances modulo B of the rules of the theory and of one of whose rules each
+  stated equation is an instance (`Theory.rulesAgree`, checked with the
+  matcher: `instanceOf_sound_of`), through `ruleRoot_of_instances`,
+  `agree_of_roots`, `canonical_of_stepModulo` and `bound_of_instances`.
 -/
 
 namespace TamarinAlgebra.StatedRules
@@ -137,7 +142,10 @@ theorem redundant_rules_of {E R : Problem s} (sub : ∀ e ∈ E, e ∈ R)
     obtain ⟨v, x, y, e₁', st', e₂'⟩ := steps_of_root root st
     exact hn v ⟨x, y, .trans e₁ e₁', st', e₂'⟩
 
-theorem redundant_rule_of {E : Problem s} {r : Equation s}
+/-- A rule whose every instance reduces with `E` to the same instance of its
+right side, and whose left side `E` already rewrites, changes neither the
+reductions nor the normal forms of `E`. -/
+theorem redundant_rule {E : Problem s} {r : Equation s}
     (reach : ∀ σ : Substitution s, Reduces (ruleRoot E) (σ.apply r.lhs) (σ.apply r.rhs))
     (reducible : ∀ σ : Substitution s, ∃ u, StepModulo (ruleRoot E) (σ.apply r.lhs) u) :
     (∀ a b, Reduces (ruleRoot (r :: E)) a b ↔ Reduces (ruleRoot E) a b) ∧
@@ -238,6 +246,112 @@ theorem canonical_of_sub {R₁ R₂ : Root s} (sub : ∀ a b, R₁ a b → R₂ 
   sortPreserving st k hs := c.sortPreserving (stepModulo_mono sub st) k hs
 
 end Transfer
+
+/-! ## Tables whose rules are instances of each other modulo B -/
+
+section Instances
+open MaudeOperations
+
+/-- A step whose rewrites at the root are steps modulo B of `R'` is one. -/
+theorem stepModulo_of_root {R R' : Root s} (h : ∀ a b, R a b → StepModulo R' a b) :
+    ∀ {a b : Term s}, Step R a b → StepModulo R' a b := by
+  intro a b st
+  induction st with
+  | root r => exact h _ _ r
+  | free f args i _ ih =>
+    obtain ⟨x, y, e₁, st, e₂⟩ := ih
+    refine ⟨.free f (fun j => if j = i then x else args j), .free f (fun j => if j = i then y else args j),
+      .free f _ _ fun j => ?_, ?_, .free f _ _ fun j => ?_⟩
+    · by_cases hj : j = i
+      · subst hj; simpa using e₁
+      · simpa [hj] using EquivB.refl (args j)
+    · have := Step.free (root := R') f (fun j => if j = i then x else args j) i (u := y) (by simpa using st)
+      have e : (fun j => if j = i then y else (fun j => if j = i then x else args j) j) =
+          (fun j => if j = i then y else args j) := by
+        funext j; by_cases hj : j = i <;> simp [hj]
+      rwa [e] at this
+    · by_cases hj : j = i
+      · subst hj; simpa using e₂
+      · simpa [hj] using EquivB.refl (args j)
+  | comm_left f c _ ih =>
+    obtain ⟨x, y, e₁, st, e₂⟩ := ih
+    exact ⟨_, _, .comm_congr f e₁ (.refl c), .comm_left f c st, .comm_congr f e₂ (.refl c)⟩
+  | comm_right f c _ ih =>
+    obtain ⟨x, y, e₁, st, e₂⟩ := ih
+    exact ⟨_, _, .comm_congr f (.refl c) e₁, .comm_right f c st, .comm_congr f (.refl c) e₂⟩
+  | ac_left f c _ ih =>
+    obtain ⟨x, y, e₁, st, e₂⟩ := ih
+    exact ⟨_, _, .ac_congr f e₁ (.refl c), .ac_left f c st, .ac_congr f e₂ (.refl c)⟩
+  | ac_right f c _ ih =>
+    obtain ⟨x, y, e₁, st, e₂⟩ := ih
+    exact ⟨_, _, .ac_congr f (.refl c) e₁, .ac_right f c st, .ac_congr f (.refl c) e₂⟩
+
+theorem stepModulo_of_root' {R R' : Root s} (h : ∀ a b, R a b → StepModulo R' a b)
+    {a b : Term s} : StepModulo R a b → StepModulo R' a b
+  | ⟨_, _, e₁, st, e₂⟩ =>
+    let ⟨x, y, f₁, st', f₂⟩ := stepModulo_of_root h st
+    ⟨x, y, e₁.trans f₁, st', f₂.trans e₂⟩
+
+/-- `p` is an instance of `r` modulo B: one substitution for both sides. -/
+def InstanceModB (p r : Equation s) : Prop :=
+  ∃ θ : Substitution s, EquivB (θ.apply r.lhs) p.lhs ∧ EquivB (θ.apply r.rhs) p.rhs
+
+/-- A rewrite with a rule that is an instance modulo B of a rule of `R` is a
+step modulo B of `R`. -/
+theorem ruleRoot_of_instances {P R : Problem s} (h : ∀ p ∈ P, ∃ r ∈ R, InstanceModB p r) :
+    ∀ a b, ruleRoot P a b → StepModulo (ruleRoot R) a b := by
+  rintro _ _ ⟨p, hp, σ, rfl, rfl⟩
+  obtain ⟨r, hr, θ, hl, hrr⟩ := h p hp
+  refine ⟨(Substitution.compose σ θ).apply r.lhs, (Substitution.compose σ θ).apply r.rhs, ?_,
+    .root ⟨r, hr, _, rfl, rfl⟩, ?_⟩
+  · rw [Substitution.apply_compose]; exact (hl.subst σ.image).symm
+  · rw [Substitution.apply_compose]; exact hrr.subst σ.image
+
+/-- A root `P` whose steps are steps modulo B of `R`, and that makes every step
+of `E` modulo B, has the `Reduces` and `Normal` of `R` when `E` has them. -/
+theorem agree_of_roots {R E P : Root s} (sub : ∀ a b, P a b → StepModulo R a b)
+    (cover : ∀ a b, E a b → StepModulo P a b)
+    (hR : ∀ a b, Reduces E a b ↔ Reduces R a b) (hN : ∀ t, Normal E t ↔ Normal R t) :
+    (∀ a b, StepModulo P a b → StepModulo R a b) ∧
+    (∀ a b, Reduces P a b ↔ Reduces R a b) ∧ (∀ t, Normal P t ↔ Normal R t) := by
+  have toR : ∀ a b, StepModulo P a b → StepModulo R a b := fun _ _ => stepModulo_of_root' sub
+  have toP : ∀ a b, StepModulo E a b → StepModulo P a b := fun _ _ => stepModulo_of_root' cover
+  refine ⟨toR, fun a b => ⟨fun r => ?_, fun r => ?_⟩, fun t => ⟨fun n => ?_, fun n u st => n u (toR _ _ st)⟩⟩
+  · exact reduces_of_root (fun a b h => .step (sub a b h)) r
+  · exact reduces_of_root (fun a b h => .step (cover a b h)) ((hR a b).2 r)
+  · exact (hN t).1 fun u st => n u (toP _ _ st)
+
+/-- A root whose steps modulo B are steps of a canonical presentation with the
+same `Reduces` is one. -/
+theorem canonical_of_stepModulo {R₁ R₂ : Root s} (sub : ∀ a b, StepModulo R₁ a b → StepModulo R₂ a b)
+    (hR : ∀ a b, Reduces R₁ a b ↔ Reduces R₂ a b) (c : CanonicalPresentation R₂) :
+    CanonicalPresentation R₁ where
+  terminating := Subrelation.wf (fun h => sub _ _ h) c.terminating
+  confluent h₁ h₂ :=
+    let ⟨w, a, b⟩ := c.confluent ((hR _ _).1 h₁) ((hR _ _).1 h₂)
+    ⟨w, (hR _ _).2 a, (hR _ _).2 b⟩
+  sortPreserving st k hs := c.sortPreserving (sub _ _ st) k hs
+
+/-- Instances modulo B of range-restricted rules are range restricted. -/
+theorem bound_of_instances {P R : Problem s} (h : ∀ p ∈ P, ∃ r ∈ R, InstanceModB p r)
+    (b : ReferenceReduction.Bound R) : ReferenceReduction.Bound P := by
+  intro p hp v hv
+  obtain ⟨r, hr, θ, hl, hrr⟩ := h p hp
+  have hv' : (θ.apply r.rhs).Occurs v := (hrr.occurs_iff v).2 hv
+  obtain ⟨x, hx, hw⟩ := Substitution.occurs_in_image θ r.rhs v hv'
+  have back : ∀ t : Term s, t.Occurs x → (θ.apply t).Occurs v := by
+    intro t
+    induction t with
+    | var n => intro h; cases h; exact hw
+    | atom => intro h; exact h.elim
+    | free f args ih => intro ⟨i, hi⟩; exact ⟨i, ih i hi⟩
+    | comm _ _ _ ia ib | ac _ _ _ ia ib =>
+      intro h; rcases h with h | h
+      · exact Or.inl (ia h)
+      · exact Or.inr (ib h)
+  exact (hl.occurs_iff v).1 (back _ (b r hr x hx))
+
+end Instances
 
 end TamarinAlgebra.StatedRules
 
@@ -642,7 +756,10 @@ theorem filter_cover (T : Theory) :
           · exact .inl h
           · exact .inr ⟨y, List.mem_cons_of_mem _ hy, h⟩
 
-theorem equations_stated_of {T : Theory} {R : Problem T.Sig} (h : T.equations = some R) :
+/-- The stated equations of a theory with rules denote a part `E` of its
+rules, and every table between `E` and the rules has the reductions and normal
+forms of the rules. -/
+theorem equations_stated {T : Theory} {R : Problem T.Sig} (h : T.equations = some R) :
     ∃ E, T.problem T.statedRules = some E ∧ (∀ e ∈ E, e ∈ R) ∧
       ∀ E' : Problem T.Sig, (∀ e ∈ E, e ∈ E') → (∀ e ∈ E', e ∈ R) →
         (∀ a b, Reduces (ruleRoot E') a b ↔ Reduces (ruleRoot R) a b) ∧
@@ -701,10 +818,129 @@ theorem equations_stated_canonical_of {T : Theory} {R : Problem T.Sig} (h : T.eq
         (∀ t u, MaudeOperations.ReductionReply (ruleRoot E') t u ↔ MaudeOperations.ReductionReply (ruleRoot R) t u) ∧
         (∀ q avoid rows, MaudeOperations.VariantReply (ruleRoot E') q avoid rows ↔
           MaudeOperations.VariantReply (ruleRoot R) q avoid rows) := by
-  obtain ⟨E, hE, sub, same⟩ := equations_stated_of h
+  obtain ⟨E, hE, sub, same⟩ := equations_stated h
   refine ⟨E, hE, sub, fun E' sub₁ sub₂ => ?_⟩
   obtain ⟨hR, hN⟩ := same E' sub₁ sub₂
   obtain ⟨reply, fvp, variant⟩ := replies_congr hR hN
   exact ⟨fun b r hr => b r (sub₂ r hr), canonical_of_sub (ruleRoot_mono sub₂) hR, fvp, reply, variant⟩
+
+/-! ## Rule lists that agree with the rules of a theory -/
+
+theorem problem_mem {T : Theory} : ∀ {xs : List (Term × Term)} {P : Problem T.Sig}, T.problem xs = some P →
+    (∀ x ∈ xs, ∃ e ∈ P, T.denote x.1 = some e.lhs ∧ T.denote x.2 = some e.rhs) ∧
+      ∀ e ∈ P, ∃ x ∈ xs, T.denote x.1 = some e.lhs ∧ T.denote x.2 = some e.rhs
+  | [], P, h => by
+    simp only [Theory.problem, List.mapM_nil, Option.pure_def, Option.some.injEq] at h
+    subst h
+    simp
+  | (l, r) :: xs, P, h => by
+    obtain ⟨e, es, rfl, hl, hr, hs⟩ := problem_cons h
+    obtain ⟨ih₁, ih₂⟩ := problem_mem hs
+    refine ⟨fun x hx => ?_, fun e' he' => ?_⟩
+    · rcases List.mem_cons.mp hx with rfl | hx
+      · exact ⟨e, List.mem_cons_self, hl, hr⟩
+      · obtain ⟨e', he', h'⟩ := ih₁ x hx
+        exact ⟨e', List.mem_cons_of_mem _ he', h'⟩
+    · rcases List.mem_cons.mp he' with rfl | he'
+      · exact ⟨(l, r), List.mem_cons_self, hl, hr⟩
+      · obtain ⟨x, hx, h'⟩ := ih₂ e' he'
+        exact ⟨x, List.mem_cons_of_mem _ hx, h'⟩
+
+theorem problem_of_denotes {T : Theory} : ∀ {xs : List (Term × Term)},
+    (∀ x ∈ xs, ∃ a b, T.denote x.1 = some a ∧ T.denote x.2 = some b) → ∃ P, T.problem xs = some P
+  | [], _ => ⟨[], rfl⟩
+  | (l, r) :: xs, h => by
+    obtain ⟨a, b, ha, hb⟩ := h (l, r) List.mem_cons_self
+    obtain ⟨P, hP⟩ := problem_of_denotes fun x hx => h x (List.mem_cons_of_mem _ hx)
+    exact ⟨⟨a, b⟩ :: P, problem_cons_some (e := ⟨a, b⟩) ha hb hP⟩
+
+section Agree
+variable {T : Theory}
+  (mc : ∀ {eqs : List (Term × Term)} {bindable : List Variable} {answers : List Subst},
+    matchTerms T eqs bindable = .answer answers →
+    ∃ p σs, T.problem eqs = some p ∧ Aligned T.Denotes answers σs ∧ Matching.Complete p (· ∈ bindable) σs)
+include mc
+
+/-- An instance found by `Theory.instanceOf` is one modulo B, given what
+`Api.matchTerms_correct` says of the matcher. -/
+theorem instanceOf_sound_of {r p : Term × Term} (h : T.instanceOf r p = true) :
+    ∃ rl rr pl pr, T.denote r.1 = some rl ∧ T.denote r.2 = some rr ∧ T.denote p.1 = some pl ∧
+      T.denote p.2 = some pr ∧ InstanceModB (⟨pl, pr⟩ : Equation T.Sig) ⟨rl, rr⟩ := by
+  unfold Theory.instanceOf at h
+  replace h := ((Bool.and_eq_true _ _).mp h).2
+  cases hm : matchTerms T [(r.1, p.1), (r.2, p.2)] (Term.varsArgs [r.1, r.2]) with
+  | gaveUp | malformed => simp [hm] at h
+  | answer answers =>
+    cases answers with
+    | nil => simp [hm] at h
+    | cons a rest =>
+      obtain ⟨P, σs, hP, al, c⟩ := mc hm
+      obtain ⟨e₁, es, rfl, h₁l, h₁r, hs⟩ := problem_cons hP
+      obtain ⟨e₂, es', rfl, h₂l, h₂r, -⟩ := problem_cons hs
+      cases σs with
+      | nil => exact al.elim
+      | cons σ _ =>
+        have m := (c.sound σ List.mem_cons_self).1
+        exact ⟨_, _, _, _, h₁l, h₂l, h₁r, h₂r, σ, m e₁ List.mem_cons_self, m e₂ (by simp)⟩
+
+theorem instanceOf_denotes {r p : Term × Term} (h : T.instanceOf r p = true) {e q : Equation T.Sig}
+    (hrl : T.denote r.1 = some e.lhs) (hrr : T.denote r.2 = some e.rhs)
+    (hpl : T.denote p.1 = some q.lhs) (hpr : T.denote p.2 = some q.rhs) : InstanceModB q e := by
+  obtain ⟨rl, rr, pl, pr, h₁, h₂, h₃, h₄, i⟩ := instanceOf_sound_of mc h
+  rw [h₁, Option.some.injEq] at hrl
+  rw [h₂, Option.some.injEq] at hrr
+  rw [h₃, Option.some.injEq] at hpl
+  rw [h₄, Option.some.injEq] at hpr
+  obtain ⟨el, er⟩ := e
+  obtain ⟨ql, qr⟩ := q
+  simp only at hrl hrr hpl hpr
+  subst hrl hrr hpl hpr
+  exact i
+
+/-- A list of rules that agrees with the rules of a theory (`Theory.rulesAgree`)
+denotes a table with their reductions, normal forms and replies. -/
+theorem rulesAgree_canonical_of {L : List (Term × Term)} {R : Problem T.Sig}
+    (h : T.equations = some R) (agree : T.rulesAgree L = true) :
+    ∃ P, T.problem L = some P ∧
+      (∀ a b, Reduces (ruleRoot P) a b ↔ Reduces (ruleRoot R) a b) ∧
+      (∀ t, Normal (ruleRoot P) t ↔ Normal (ruleRoot R) t) ∧
+      (ReferenceReduction.Bound R → ReferenceReduction.Bound P) ∧
+      (MaudeOperations.CanonicalPresentation (ruleRoot R) → MaudeOperations.CanonicalPresentation (ruleRoot P)) ∧
+      (MaudeOperations.FiniteVariantProperty (ruleRoot P) ↔ MaudeOperations.FiniteVariantProperty (ruleRoot R)) ∧
+      (∀ t u, MaudeOperations.ReductionReply (ruleRoot P) t u ↔ MaudeOperations.ReductionReply (ruleRoot R) t u) ∧
+      (∀ q avoid rows, MaudeOperations.VariantReply (ruleRoot P) q avoid rows ↔
+        MaudeOperations.VariantReply (ruleRoot R) q avoid rows) := by
+  simp only [Theory.rulesAgree, Bool.and_eq_true, List.all_eq_true, List.any_eq_true] at agree
+  obtain ⟨inst, cover⟩ := agree
+  have hR : T.problem ((T.builtinRules.map fun r => (r.1, r.2.1)) ++ T.rules) = some R := by
+    have h' := h
+    rw [equations_builtinRules_of] at h'
+    cases hn : T.rules.all fun e => !e.1.hasName && !e.2.hasName
+    · simp [hn, guard, failure] at h'
+    · simpa [hn, guard] using h'
+  obtain ⟨P, hP⟩ : ∃ P, T.problem L = some P := problem_of_denotes fun x hx => by
+    obtain ⟨_, -, hi⟩ := inst x hx
+    obtain ⟨_, _, pl, pr, -, -, h₁, h₂, -⟩ := instanceOf_sound_of mc hi
+    exact ⟨pl, pr, h₁, h₂⟩
+  obtain ⟨E, hE, subE, same⟩ := equations_stated h
+  obtain ⟨hRE, hNE⟩ := same E (fun _ h => h) subE
+  have sub : ∀ p ∈ P, ∃ r ∈ R, InstanceModB p r := by
+    intro p hp
+    obtain ⟨x, hx, hxl, hxr⟩ := (problem_mem hP).2 p hp
+    obtain ⟨r, hr, hi⟩ := inst x hx
+    obtain ⟨e, he, hel, her⟩ := (problem_mem hR).1 r hr
+    exact ⟨e, he, instanceOf_denotes mc hi hel her hxl hxr⟩
+  have cov : ∀ e ∈ E, ∃ p ∈ P, InstanceModB e p := by
+    intro e he
+    obtain ⟨x, hx, hxl, hxr⟩ := (problem_mem hE).2 e he
+    obtain ⟨y, hy, hi⟩ := cover x hx
+    obtain ⟨p, hp, hpl, hpr⟩ := (problem_mem hP).1 y hy
+    exact ⟨p, hp, instanceOf_denotes mc hi hpl hpr hxl hxr⟩
+  obtain ⟨toR, hRed, hNorm⟩ :=
+    agree_of_roots (ruleRoot_of_instances sub) (ruleRoot_of_instances cov) hRE hNE
+  obtain ⟨reply, fvp, variant⟩ := replies_congr hRed hNorm
+  exact ⟨P, hP, hRed, hNorm, bound_of_instances sub, canonical_of_stepModulo toR hRed, fvp, reply, variant⟩
+
+end Agree
 
 end TamarinAlgebra.Api

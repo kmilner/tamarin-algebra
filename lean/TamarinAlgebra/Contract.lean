@@ -100,9 +100,10 @@ reply has.
   `Api.unify_correct`, `Api.unify_empty`, `Api.unify_unsatisfiable`;
   `Api.matchTerms_correct`, `Api.matchTerms_answers`; `Api.certify_sound`,
   `Api.certify_mono`, `Api.certify_rejected`, `Api.certify_rejected_mono`;
-  `Api.reduce_correct`, `Api.reduce_complete`; `Api.variants_correct`,
-  `Api.variants_identity`; `Api.variantsCheck_correct`; and `_malformed` of
-  `unify`, `matchTerms`, `reduce`, `variants` and `variantsCheck`. The
+  `Api.reduce_correct`, `Api.reduce_complete`; `Api.variants_correct`;
+  `Api.variantsCheck_correct`; and `_malformed` of `unify`, `matchTerms`,
+  `reduce`, `variants` and `variantsCheck`. The rules: `Api.equations_builtinRules`,
+  `Api.equations_stated_canonical`, `Api.rulesAgree_canonical`. The
   signature, the names and equality modulo B: `Api.certify_valid`,
   `Api.sig_symbols`, `Api.sig_injective`, `Api.sig_sorts`, `Api.sig_names`,
   `Api.matchTerms_equivB`, `Api.equalModB_iff`.
@@ -1690,28 +1691,6 @@ theorem variants_malformed (T : Theory) (ts : List Term) (fuel : Nat) :
     variants T ts fuel = .malformed ↔ (T.wellFormed && (ts.mapM T.denote).isSome) = false :=
   variants_malformed_iff T ts fuel
 
-/-- On a certified theory, the answer has a member that covers the identity:
-its substitution renames the variables of the terms, by a renaming `ρ` that
-keeps sorts and is injective on them, and its values denote normal forms of
-the terms renamed by `ρ`; a substitution `δ` that undoes `ρ` on the variables
-of the terms turns them into every choice of normal forms of the terms, modulo
-B. -/
-theorem variants_identity {T : Theory} {budget : Nat} {ts : List Term} {fuel : Nat} {rows : List Variant}
-    (c : certify T budget = .accepted) (h : variants T ts fuel = .answer rows) :
-    ∃ R q, T.equations = some R ∧ ts.mapM T.denote = some q ∧
-      ∃ a ∈ rows, ∃ (ρ : Variable → Variable) (vs : List (TamarinAlgebra.Term T.Sig)) (δ : Substitution T.Sig),
-        (∀ v ∈ Term.varsArgs ts, (ρ v).sort = v.sort ∧ a.subst.image v = .var (ρ v).id (ρ v).sort ∧
-          δ.image (ρ v) = .var v) ∧
-        (∀ v ∈ Term.varsArgs ts, ∀ w ∈ Term.varsArgs ts, ρ v = ρ w → v = w) ∧
-        a.values.mapM T.denote = some vs ∧
-        Aligned (fun t u => NormalForm (ruleRoot R) (t.subst fun v => .var (ρ v)) u) q vs ∧
-        ∀ ns, Aligned (NormalForm (ruleRoot R)) q ns → Aligned (fun n u => EquivB n (δ.apply u)) ns vs := by
-  obtain ⟨R, q, rows', hR, hq, al, vr⟩ := variants_correct c h
-  obtain ⟨_, hR', _, canonical, _⟩ := certify_sound c
-  rw [hR] at hR'
-  cases hR'
-  exact ⟨R, q, hR, hq, identity_row canonical hq al vr⟩
-
 /-! ### Checking a family of variants -/
 
 /-- On a certified theory, an answer of the check denotes a complete family
@@ -1732,26 +1711,16 @@ theorem variantsCheck_malformed (T : Theory) (ts : List Term) (family : List Sub
       (T.wellFormed && (ts.mapM T.denote).isSome && ((familyTerms family).mapM T.denote).isSome) = false :=
   variantsCheck_malformed_iff T ts family fuel
 
-/-! ### The stated equations
+/-! ### The stated equations and a caller's own rules
 
 `Theory.equations` are the denotations of `Theory.builtinRules`, a table of
 data in a fixed variable numbering and argument order, followed by the user
-rules. The rules marked in that table are AC extension rules: rewriting modulo
-B rewrites under every rearrangement of an AC product, so each is redundant
-over the unmarked ones (`redundant_rule`), and the stated equations
-(`Theory.statedRules`) have the reductions and normal forms of the rules of
-the theory (`equations_stated`), and so their reduction and variant replies
-(`equations_stated_canonical`). -/
-
-/-- A rule whose every instance reduces with `E` to the same instance of its
-right side, and whose left side `E` already rewrites, changes neither the
-reductions nor the normal forms of `E`. -/
-theorem redundant_rule {s : Signature} {E : Problem s} {r : Equation s}
-    (reach : ∀ σ : Substitution s, Reduces (ruleRoot E) (σ.apply r.lhs) (σ.apply r.rhs))
-    (reducible : ∀ σ : Substitution s, ∃ u, StepModulo (ruleRoot E) (σ.apply r.lhs) u) :
-    (∀ a b, Reduces (ruleRoot (r :: E)) a b ↔ Reduces (ruleRoot E) a b) ∧
-      ∀ t, Normal (ruleRoot (r :: E)) t ↔ Normal (ruleRoot E) t :=
-  StatedRules.redundant_rule_of reach reducible
+rules. The rules marked in that table are AC extension rules, redundant over
+the unmarked ones: the stated equations (`Theory.statedRules`) and every table
+between them and the rules have the reductions and replies of the rules
+(`equations_stated_canonical`). A caller with its own list of rules, in its
+own numbering, argument order and association, checks it with
+`Theory.rulesAgree` and reads the same of its table (`rulesAgree_canonical`). -/
 
 /-- The rules of a theory are the denotations of its builtin rules, as data,
 followed by the user rules. -/
@@ -1760,16 +1729,6 @@ theorem equations_builtinRules (T : Theory) :
       guard (T.rules.all fun e => !e.1.hasName && !e.2.hasName)
       T.problem ((T.builtinRules.map fun r => (r.1, r.2.1)) ++ T.rules)) :=
   equations_builtinRules_of T
-
-/-- The stated equations of a theory with rules denote a part `E` of its
-rules, and every table between `E` and the rules has the reductions and normal
-forms of the rules. -/
-theorem equations_stated {T : Theory} {R : Problem T.Sig} (h : T.equations = some R) :
-    ∃ E, T.problem T.statedRules = some E ∧ (∀ e ∈ E, e ∈ R) ∧
-      ∀ E' : Problem T.Sig, (∀ e ∈ E, e ∈ E') → (∀ e ∈ E', e ∈ R) →
-        (∀ a b, Reduces (ruleRoot E') a b ↔ Reduces (ruleRoot R) a b) ∧
-        (∀ t, Normal (ruleRoot E') t ↔ Normal (ruleRoot R) t) :=
-  equations_stated_of h
 
 /-- What `certify_sound`, `reduce_correct` and `variants_correct` say of the
 rules of a theory holds of its stated equations, and of every table between
@@ -1785,6 +1744,27 @@ theorem equations_stated_canonical {T : Theory} {R : Problem T.Sig} (h : T.equat
         (∀ t u, ReductionReply (ruleRoot E') t u ↔ ReductionReply (ruleRoot R) t u) ∧
         (∀ q avoid rows, VariantReply (ruleRoot E') q avoid rows ↔ VariantReply (ruleRoot R) q avoid rows) :=
   equations_stated_canonical_of h
+
+/-- A list of rules that agrees with the rules of the theory modulo B
+(`Theory.rulesAgree`: each of its rules is an instance of a rule of the theory,
+and each stated equation an instance of one of its rules) denotes a table with
+the reductions, normal forms and replies of the rules: what `certify_sound`,
+`reduce_correct` and `variants_correct` say of the rules holds of it, and range
+restriction and the canonical presentation carry over. It says nothing of
+`StepModulo` (a step of the table is a step of the rules, not conversely), nor
+of `CheckedReduction.Within` and the fuel of `reduce`, which stay about the
+rules of the theory. -/
+theorem rulesAgree_canonical {T : Theory} {L : List (Term × Term)} {R : Problem T.Sig}
+    (h : T.equations = some R) (agree : T.rulesAgree L = true) :
+    ∃ P, T.problem L = some P ∧
+      (∀ a b, Reduces (ruleRoot P) a b ↔ Reduces (ruleRoot R) a b) ∧
+      (∀ t, Normal (ruleRoot P) t ↔ Normal (ruleRoot R) t) ∧
+      (ReferenceReduction.Bound R → ReferenceReduction.Bound P) ∧
+      (CanonicalPresentation (ruleRoot R) → CanonicalPresentation (ruleRoot P)) ∧
+      (FiniteVariantProperty (ruleRoot P) ↔ FiniteVariantProperty (ruleRoot R)) ∧
+      (∀ t u, ReductionReply (ruleRoot P) t u ↔ ReductionReply (ruleRoot R) t u) ∧
+      (∀ q avoid rows, VariantReply (ruleRoot P) q avoid rows ↔ VariantReply (ruleRoot R) q avoid rows) :=
+  rulesAgree_canonical_of (fun hm => matchTerms_correct hm) h agree
 
 /-! ### The signature, the names and equality modulo B
 

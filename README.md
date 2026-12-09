@@ -239,7 +239,7 @@ theorem variants_correct {T : Theory} {budget : Nat} {ts : List Term} {fuel : Na
       VariantReply (ruleRoot R) q [] rows' :=
 ```
 
-Some row of that answer covers the identity, its substitution a renaming of the query's variables (`variants_identity`), and on a certified theory every term has a normal form (`CanonicalPresentation.exists_reply`). `variantsCheck T ts family fuel` checks a family given as data with the variant check of the exports and answers it with its values; unlike `variants`, it evaluates in the kernel, so a proof can compute the family outside (with the compiled `variants`), paste it and close `variantsCheck T ts family fuel = .answer rows` by `rw [← variantsCheckK_eq]` and `decide +kernel`. The kernel checks families of a few members; for the larger families of Diffie–Hellman and bilinear-pairing rules a proof uses `native_decide`, which adds an axiom ([`lean/README.md`](lean/README.md#the-typed-api), "Discharging a family"). Its answer means what that of `variants` means ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
+On a certified theory every term has a normal form (`CanonicalPresentation.exists_reply`). `variantsCheck T ts family fuel` checks a family given as data with the variant check of the exports and answers it with its values; unlike `variants`, it evaluates in the kernel, so a proof can compute the family outside (with the compiled `variants`), paste it and close `variantsCheck T ts family fuel = .answer rows` by `rw [← variantsCheckK_eq]` and `decide +kernel`. The kernel checks families of a few members; for the larger families of Diffie–Hellman and bilinear-pairing rules a proof uses `native_decide`, which adds an axiom ([`lean/README.md`](lean/README.md#the-typed-api), "Discharging a family"). Its answer means what that of `variants` means ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
 
 ```lean
 theorem variantsCheck_correct {T : Theory} {budget : Nat} {ts : List Term} {family : List Subst} {fuel : Nat}
@@ -248,17 +248,22 @@ theorem variantsCheck_correct {T : Theory} {budget : Nat} {ts : List Term} {fami
       VariantReply (ruleRoot R) q [] rows' :=
 ```
 
-`T.equations` are the builtin rules of `Theory.builtinRules`, a table of terms in a fixed variable numbering and argument order that a client may compare with its own, followed by the user rules (`equations_builtinRules`). The rules marked in that table are AC extension rules, which rewriting modulo the axioms makes redundant: the stated equations, `Theory.statedRules`, have the reductions and normal forms of the rules ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
+`T.equations` are the builtin rules of `Theory.builtinRules`, a table of terms in a fixed variable numbering and argument order, followed by the user rules (`equations_builtinRules`). The rules marked in that table are AC extension rules, which rewriting modulo the axioms makes redundant: the stated equations, `Theory.statedRules`, have the reductions and replies of the rules (`equations_stated_canonical`). A client with its own list of rules, in its own numbering, argument order and association of AC products, checks it with `T.rulesAgree L` (each rule of `L` an instance modulo the axioms of a rule of the theory, each stated equation an instance of a rule of `L`; it evaluates under `decide +kernel` in seconds) and reads what the statements above say of its own table ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
 
 ```lean
-theorem equations_stated {T : Theory} {R : Problem T.Sig} (h : T.equations = some R) :
-    ∃ E, T.problem T.statedRules = some E ∧ (∀ e ∈ E, e ∈ R) ∧
-      ∀ E' : Problem T.Sig, (∀ e ∈ E, e ∈ E') → (∀ e ∈ E', e ∈ R) →
-        (∀ a b, Reduces (ruleRoot E') a b ↔ Reduces (ruleRoot R) a b) ∧
-        (∀ t, Normal (ruleRoot E') t ↔ Normal (ruleRoot R) t) :=
+theorem rulesAgree_canonical {T : Theory} {L : List (Term × Term)} {R : Problem T.Sig}
+    (h : T.equations = some R) (agree : T.rulesAgree L = true) :
+    ∃ P, T.problem L = some P ∧
+      (∀ a b, Reduces (ruleRoot P) a b ↔ Reduces (ruleRoot R) a b) ∧
+      (∀ t, Normal (ruleRoot P) t ↔ Normal (ruleRoot R) t) ∧
+      (ReferenceReduction.Bound R → ReferenceReduction.Bound P) ∧
+      (CanonicalPresentation (ruleRoot R) → CanonicalPresentation (ruleRoot P)) ∧
+      (FiniteVariantProperty (ruleRoot P) ↔ FiniteVariantProperty (ruleRoot R)) ∧
+      (∀ t u, ReductionReply (ruleRoot P) t u ↔ ReductionReply (ruleRoot R) t u) ∧
+      (∀ q avoid rows, VariantReply (ruleRoot P) q avoid rows ↔ VariantReply (ruleRoot R) q avoid rows) :=
 ```
 
-So the reduction and variant replies of the rules are those of the stated equations, and a canonical presentation of the rules is one of the stated equations (`equations_stated_canonical`).
+A rule of `L` that is a consequence of the rules but not an instance of one is rejected, and the fuel of `reduce` stays about the rules of the theory.
 
 A client reads the terms of `Theory.Sig T` without the layout of that signature: the lists `Theory.freeSymbols`, `Theory.cSymbols` and `Theory.acSymbols` and the names `Theory.name` say what its symbols and atoms are (`sig_symbols`, `sig_injective`, `sig_sorts`, `sig_names`), and `Theory.equalModB` decides equality modulo the axioms in the kernel (`equalModB_iff`). [`lean/README.md`](lean/README.md#what-a-client-may-rely-on) lists what a client may rely on; the rest of `TamarinAlgebra` is implementation.
 

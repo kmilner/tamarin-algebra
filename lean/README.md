@@ -561,13 +561,14 @@ compiled on the terms of protocol rules, with a time bound for each.
   members; making it faster is open. The compiled `variantsCheck` takes 0.17 s, 0.27 s and 1.2 s
   on the last three (`lake exe api-rule-variants`): the interpreter is about 15 times slower.
 - **The identity variant.** `variants` renames every variable of a family, the identity variant's
-  too (`⟨[(x, .var (2^63) .msg)], …⟩`). `Api.variants_identity` says that on a certified theory
-  some row covers the identity: its substitution sends the variables of the query to distinct
-  variables of the same sorts (`ρ`), its values denote normal forms of the query renamed by `ρ`,
-  and a substitution that undoes `ρ` turns them into the normal forms of the query, modulo B.
-  `TamarinAlgebra/Api/Identity.lean` proves it of any rows with the conclusion of
-  `variants_correct` (`identity_row`), so of the answers of `variantsCheck` too; there it is
-  simpler to put `[]` in the family, whose row then reads `(v, .var v)` for each variable `v`.
+  too (`⟨[(x, .var (2^63) .msg)], …⟩`). On a certified theory some row covers the identity: its
+  substitution sends the variables of the query to distinct variables of the same sorts (`ρ`), its
+  values denote normal forms of the query renamed by `ρ`, and a substitution that undoes `ρ` turns
+  them into the normal forms of the query, modulo B. `identity_row`
+  (`TamarinAlgebra/Api/Identity.lean`, a lemma, not a statement of the contract) proves it of any
+  rows with the conclusion of `variants_correct`, so of the answers of `variantsCheck` too; there
+  it is simpler to put `[]` in the family, whose row then reads `(v, .var v)` for each variable
+  `v`.
 - **Normal forms exist.** `MaudeOperations.CanonicalPresentation.exists_reply`: on a canonical
   presentation (`certify_sound`) every term has a reduction reply, a normal form unique modulo B,
   whether or not `reduce` computes it within its fuel.
@@ -577,8 +578,9 @@ compiled on the terms of protocol rules, with a time bound for each.
   The decoder keeps its own copy (`Spec/Wire/Theory.lean`, specification constants pinned in
   `SpecManifest.txt`); the theorem ties the two together. The variable numbering of the table (`x1`, `x2`, `x3` are
   `.var 1 .msg`, `.var 2 .msg`, `.var 3 .msg`), the argument order and the order of the rules
-  are part of the interface: a client may compare its own table with it literally, by
-  `decide +kernel` (`Tests/BuiltinRules.lean`, which prints each table). Multisets, natural
+  are part of the interface (`Tests/BuiltinRules.lean` prints each table). A client with its own
+  list of rules need not adopt them: `Theory.rulesAgree` compares the list with the table modulo
+  B (below). Multisets, natural
   numbers and user AC symbols add no rules: the rules of a user AC symbol, a unit and its
   extension included, are user rules.
 - **Extension rules.** The marked rules are Diffie–Hellman rules 6, 9 and 11 and exclusive-or rule
@@ -589,11 +591,12 @@ compiled on the terms of protocol rules, with a time bound for each.
   8 (`mult(x1, one) → x1`) or 2 (`xor(x1, zero) → x1`). `StepModulo` rewrites a subterm of any
   rearrangement modulo B, so it rewrites any part of an AC product: every instance of the left
   side of a marked rule has a rewrite by the unmarked rule and reduces to the same instance of
-  its right side in one or two steps. `Api.redundant_rule` says that such a rule changes neither
-  `Reduces` nor `Normal`, and `Api.equations_stated` that the stated equations
-  (`Theory.statedRules`: the unmarked builtin rules, then the user rules) denote a part `E` of
-  the rules `R` of the theory such that every table between `E` and `R` has the `Reduces` and
-  the `Normal` of `R`. `Api.equations_stated_canonical` draws the consequences for such a table
+  its right side in one or two steps. Such a rule changes neither `Reduces` nor `Normal`
+  (`StatedRules.redundant_rule`), so the stated equations (`Theory.statedRules`: the unmarked
+  builtin rules, then the user rules) denote a part `E` of the rules `R` of the theory such that
+  every table between `E` and `R` has the `Reduces` and the `Normal` of `R` (`Api.equations_stated`;
+  both are lemmas of `TamarinAlgebra/Api/Stated.lean`, not statements of the contract).
+  `Api.equations_stated_canonical` draws the consequences for such a table
   `E'`: `ReductionReply`, `VariantReply` and `FiniteVariantProperty` are the same for `E'` as for
   `R` (they mention the root only through `Reduces` and `Normal`), and range restriction and
   `CanonicalPresentation` carry over from `R` to `E'` (the steps of `E'` are steps of `R`), so
@@ -601,6 +604,26 @@ compiled on the terms of protocol rules, with a time bound for each.
   equations. Convertibility (the equivalence closure of `Reduces`) is the same too. `StepModulo`
   is not (an extension rule is one step where the stated equations may take two), so `Within`
   and the fuel of `reduce` are about `R`.
+- **Your own list of rules.** `T.rulesAgree L` checks a list `L : List (Term × Term)` against the
+  rules of `T` modulo B, with the matcher: every rule of `L` is an instance of a rule of
+  `Theory.equations` (one substitution for both sides, `Theory.instanceOf`; marked rules
+  included), and every stated equation is an instance of a rule of `L`. `Api.rulesAgree_canonical`
+  then gives the table `P` of `L` (`T.problem L = some P`, rule by rule the list) with the
+  `Reduces`, `Normal`, `ReductionReply`, `VariantReply` and `FiniteVariantProperty` of the rules
+  `R` of the theory, and carries range restriction and `CanonicalPresentation` from `R` to `P`; with
+  `certify_sound` that is what a client reads of its own rules, in its own variable numbering,
+  argument order of C and AC symbols and association of AC products, with or without the extension
+  rules, with duplicates or with instances of rules added. Use it instead of writing the rules in
+  the library's numbering. A rule of `L` that is a consequence of the rules but not an instance of
+  one (`exp(exp(x0, x1), inv(x1)) → x0`) is rejected, and so is a list that states a rule only for
+  a narrower sort or a more specific left side, or that misses a stated equation (the empty list
+  for a theory with rules). The check speaks of `Reduces` and `Normal`, not of `StepModulo`: a step
+  of `P` is a step of `R`, not conversely, so `Within` and the fuel of `reduce` stay about `R`. It
+  evaluates in the kernel: `decide +kernel` proves `rulesAgree` in under a second for exclusive or,
+  in about 3 s for Diffie–Hellman's stated equations, 7–8 s for its 13 rules in a numbering from
+  `x0`, and 9–10 s for those with the bilinear-pairing rules (`Tests/BuiltinRules.lean`; one
+  matcher call costs 0.1–0.4 s in the kernel, and `instanceOf` calls it only when every symbol of
+  each side of `r` occurs in that side of `p`).
 - **Restrictions.** A rule may not contain a name (write a constant as a nullary user symbol). The
   matcher receives the identifiers of the bindable variables, so two pattern variables with one
   identifier, one bindable and one not, make `matchTerms` give up.
@@ -652,7 +675,7 @@ compiled on the terms of protocol rules, with a time bound for each.
   `TamarinAlgebra/Api/Report.lean`, not in the proof root: pinning them would record the
   certifier's checks, and with them about 400 constants of implementation code that may change in
   place, in `SpecManifest.txt`.
-- **Audit.** The operations are no exports. The thirty statements of "Typed API" mention none,
+- **Audit.** The operations are no exports. The twenty-eight statements of "Typed API" mention none,
   so `ExportManifest.txt` lists them under `other`; everything they depend on, down to the exports
   they call (followed by type only), is recorded in `SpecManifest.txt` by value, the operations
   included. Changing a definition of `TamarinAlgebra/Api.lean` that a statement reaches fails the
