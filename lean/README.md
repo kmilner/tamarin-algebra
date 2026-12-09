@@ -674,6 +674,34 @@ the private lemma `theoryMaudeVariants_quiet`.
   giving up elsewhere); this needs the owner's review and a corpus comparison with Maude. A diff
   of `ExportManifest.txt` or `SpecManifest.txt`: the contract changed; owner review.
 
+**Reference changes since v0.2.** The diff of `BehaviourManifest.txt` from tag `v0.2` changes
+how reference functions are written so that the kernel can evaluate them, not what they
+compute. For each changed, added or removed entry, the theorem that shows the function
+unchanged:
+
+- `ACBasis.ForcedCoordinates.labels` finds the first coordinate of a key by a list search;
+  its v0.2 body, through the hash map `origins`, is `labelsFast`, and
+  `labels_eq_labelsFast` proves the two equal. `origins` left the closure: only
+  `labelsFast`, a compiled replacement, calls it.
+- `ACFeasibility.ColumnQuotient.collect` (with `collect._f`) and `representatives` keep the
+  profiles seen in a list; their v0.2 bodies, with a hash set, are `collectFast` and
+  `representativesFast` (`collectFast_eq`, `representatives_eq_representativesFast`).
+- `KernelList.merge` and `KernelList.mergeSort` (with their `._unary`) are new: equal to
+  `List.merge` and `List.mergeSort` (`KernelList.merge_eq`, `KernelList.mergeSort_eq`).
+  `MaudeUnify.Dag.normAC`, `Dag.instArgs` and `MaudeUnify.normPicks` call them where they
+  called the core functions, and are otherwise unchanged.
+- `MaudeUnify.Dag.vars`, `Dag.eval`, `Dag.touched`, `Dag.inst` and `MaudeUnify.renameOut`
+  gained `termination_by d => sizeOf d` and nothing else: `Tests/ReferenceTermination.lean`
+  copies each v0.2 definition and proves it equal (`varsV02_eq`, `evalV02_eq`,
+  `touchedV02_eq`, `instV02_eq`, `renameOutV02_eq`).
+- `VariantCertificate.allJoined._f`: `allJoined` finds the entry of a choice by its shapes,
+  where v0.2 compared their codes first. The two are equal on an index whose entries carry
+  the codes of their shapes (`allJoinedV02_eq`, in the same test), and `factored`, the only
+  caller, builds such an index (`factoredV02_eq`).
+
+The closure sizes went from 309 and 1,425 to 313 and 1,428: the four `KernelList`
+constants were added to both, and `origins` left the second.
+
 What the tightening gave up, relative to the previous contract:
 
 - `theory_certify` no longer has to accept what the reference classifier `CertifiedTable.admits`
