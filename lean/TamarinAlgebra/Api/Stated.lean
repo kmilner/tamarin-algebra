@@ -5,7 +5,10 @@ import TamarinAlgebra.Api.Rows
 * `redundant_rules_of`: rules whose instances reduce with a smaller table, and
   whose left sides that table already rewrites, change neither `Reduces` nor
   `Normal`. Rewriting modulo B (`StepModulo`) rewrites under any
-  rearrangement of an AC product, so an AC extension rule is such a rule.
+  rearrangement of an AC product, so an AC extension rule is such a rule
+  (`plain_extension`; `unit_extension` when a unit rule follows).
+* `marked_redundant`: each marked rule of `Theory.builtinRules` is redundant
+  over the denotations of the unmarked ones.
 * `equations_builtinRules_of`: `Theory.equations` is the denotation of
   `Theory.builtinRules` followed by the user rules.
 * `equations_stated_of`: the rules of the theory and its stated equations

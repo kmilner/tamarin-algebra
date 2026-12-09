@@ -239,6 +239,16 @@ theorem variants_correct {T : Theory} {budget : Nat} {ts : List Term} {fuel : Na
       VariantReply (ruleRoot R) q [] rows' :=
 ```
 
+`T.equations` are the builtin rules of `Theory.builtinRules`, a table of terms in a fixed variable numbering and argument order that a client may compare with its own, followed by the user rules (`equations_builtinRules`). The rules marked in that table are AC extension rules, which rewriting modulo the axioms makes redundant: the stated equations, `Theory.statedRules`, have the reductions and normal forms of the rules ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
+
+```lean
+theorem equations_stated {T : Theory} {R : Problem T.Sig} (h : T.equations = some R) :
+    ∃ E, T.problem T.statedRules = some E ∧ (∀ e ∈ E, e ∈ R) ∧
+      ∀ E' : Problem T.Sig, (∀ e ∈ E, e ∈ E') → (∀ e ∈ E', e ∈ R) →
+        (∀ a b, Reduces (ruleRoot E') a b ↔ Reduces (ruleRoot R) a b) ∧
+        (∀ t, Normal (ruleRoot E') t ↔ Normal (ruleRoot R) t) :=
+```
+
 [`lean/README.md`](lean/README.md#the-typed-api) says when each operation gives up and how the audit pins the interface.
 
 ## Continuous integration
