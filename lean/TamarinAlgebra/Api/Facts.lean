@@ -3,9 +3,9 @@ import TamarinAlgebra.Api.Variants
 /-! # When the operations answer
 
 * `unify_malformed_iff`, `matchTerms_malformed_iff`, `reduce_malformed_iff`,
-  `variants_malformed_iff`: `.malformed` is the reply exactly to an input that does
-  not denote (a signature that is not valid, a term that does not denote, a
-  rule with a name).
+  `variants_malformed_iff`, `variantsCheck_malformed_iff`: `.malformed` is the
+  reply exactly to an input that does not denote (a signature that is not
+  valid, a term that does not denote, a rule with a name).
 * `unify_unsatisfiable_of`: equations without a solution get the empty
   family, unless the encoding does not fit in words.
 * `matchTerms_answers_of`: the matcher always answers, unless the encoding
@@ -52,6 +52,17 @@ theorem variants_malformed_iff (T : Theory) (ts : List Term) (fuel : Nat) :
     variants T ts fuel = .malformed ↔ (T.wellFormed && (ts.mapM T.denote).isSome) = false := by
   unfold variants
   by_cases c : (T.wellFormed && (ts.mapM T.denote).isSome) = true
+  · simp only [c, Bool.not_true, Bool.false_eq_true, ite_false, Bool.true_eq_false, iff_false]
+    repeat' split
+    all_goals exact fun h => nomatch h
+  · simp only [Bool.not_eq_true] at c
+    simp [c]
+
+theorem variantsCheck_malformed_iff (T : Theory) (ts : List Term) (family : List Subst) (fuel : Nat) :
+    variantsCheck T ts family fuel = .malformed ↔
+      (T.wellFormed && (ts.mapM T.denote).isSome && ((familyTerms family).mapM T.denote).isSome) = false := by
+  unfold variantsCheck
+  by_cases c : (T.wellFormed && (ts.mapM T.denote).isSome && ((familyTerms family).mapM T.denote).isSome) = true
   · simp only [c, Bool.not_true, Bool.false_eq_true, ite_false, Bool.true_eq_false, iff_false]
     repeat' split
     all_goals exact fun h => nomatch h

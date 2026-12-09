@@ -640,4 +640,59 @@ def variants (T : Theory) (ts : List Term) (fuel : Nat) : Reply (List Variant) :
       | none => .gaveUp
     | none => .gaveUp
 
+/-- The terms of a family of substitutions, in order: for each binding of
+each member, the variable, then its image. -/
+def familyTerms (family : List Subst) : List Term :=
+  family.flatMap fun a => a.flatMap fun b => [.var b.1.id b.1.sort, b.2]
+
+/-- The family rows of the variant check: given the roots of `familyTerms
+family`, for each member the (variable row, image row) pairs of its bindings. -/
+def familyRows (roots : List UInt64) : List Subst → List (Array UInt64)
+  | [] => []
+  | a :: rest => (roots.take (2 * a.length)).toArray :: familyRows (roots.drop (2 * a.length)) rest
+
+/-- Checks that `family` is a complete family of variants of the terms `ts`
+under the rules of the theory, and answers it with the values of each member
+(`Api.variantsCheck_correct`, the conclusion of `Api.variants_correct`). It
+runs the variant check of the exports (`tamarin_theory_variant_check`) on the
+family, at depth `fuel` and without a work limit, and reduces the query under
+each member with `reduce`, as `variants` does.
+
+It is meant for a proof that evaluates in the kernel, where the generator
+behind `variants` does not (its memo tables are hash maps): compute the family
+by any untrusted means, for instance the substitutions of the answer of the
+compiled `variants`, write it into the proof as a literal, and prove
+`variantsCheck T ts family fuel = .answer rows` by `decide +kernel`. A
+substitution is as in `Subst`: a variable without a binding is sent to itself,
+so the empty substitution `[]` is the identity variant. A binding of a variable
+that occurs in no term of `ts` is checked but plays no part, and the answer
+lists, for each member in order, its bindings of the variables of `ts` (each
+variable once, in order of first occurrence) and their values.
+
+`.gaveUp` when the rows of the query and the family do not fit in words, when
+the check rejects the family (it is not complete, a member is not a variant, an
+image does not have the sort of its variable) or does not reach a verdict
+within `fuel`, or when `reduce` gives up on a value; it claims nothing.
+`.malformed` exactly when the theory is not well formed or a term of `ts` or
+of the family does not denote (`Api.variantsCheck_malformed`). -/
+def variantsCheck (T : Theory) (ts : List Term) (family : List Subst) (fuel : Nat) : Reply (List Variant) :=
+  let S := T.signature
+  if !(T.wellFormed && (ts.mapM T.denote).isSome && ((familyTerms family).mapM T.denote).isSome) then
+    .malformed
+  else if !T.callFits (ts ++ familyTerms family) then .gaveUp
+  else
+    let e := encode S (ts ++ familyTerms family)
+    let roots := (encode S ts).2
+    let rows := (familyRows (e.2.toList.drop ts.length) family).toArray
+    let reply := Executable.theoryVariantCheck never T.table.flags T.table.free T.table.ac T.table.nodes
+      T.table.rules e.1 roots rows (clamp fuel) 0
+    if reply == #[#[1]] then
+      match readMembers T (Term.varsArgs ts).eraseDups e.1 roots rows with
+      | some members =>
+        match members.mapM (values T ts fuel) with
+        | some rows => .answer rows
+        | none => .gaveUp
+      | none => .gaveUp
+    else .gaveUp
+
 end TamarinAlgebra.Api
