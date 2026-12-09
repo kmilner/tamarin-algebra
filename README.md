@@ -151,7 +151,7 @@ cargo --config 'patch."https://github.com/kmilner/tamarin-algebra.git".tamarin-a
 
 ## Using it from Lean
 
-[`lean/TamarinAlgebra/Api.lean`](lean/TamarinAlgebra/Api.lean) calls the same exports on terms written as Lean values instead of machine words: `unify`, `matchTerms`, `certify`, `reduce` and `variants`. Each has a theorem in the contract that says what its answer means, with the definitions of the specification, about the denotations of its inputs and outputs (`Theory.denote`). A reply is `.answer`, `.gaveUp`, which claims nothing, or `.malformed`, the reply to an input that does not denote; `certify` replies `.accepted`, `.rejected` or `.outOfBudget` (`CertifyVerdict`).
+[`lean/TamarinAlgebra/Api.lean`](lean/TamarinAlgebra/Api.lean) calls the same exports on terms written as Lean values instead of machine words: `unify`, `matchTerms`, `certify`, `reduce`, `variants` and `variantsCheck`. Each has a theorem in the contract that says what its answer means, with the definitions of the specification, about the denotations of its inputs and outputs (`Theory.denote`). A reply is `.answer`, `.gaveUp`, which claims nothing, or `.malformed`, the reply to an input that does not denote; `certify` replies `.accepted`, `.rejected` or `.outOfBudget` (`CertifyVerdict`).
 
 Require the `lean/` directory of this repository from a Lake package on the same Lean toolchain (`lean/lean-toolchain`):
 
@@ -235,6 +235,15 @@ and the answer of `variants` a complete family of variants, each with the normal
 ```lean
 theorem variants_correct {T : Theory} {budget : Nat} {ts : List Term} {fuel : Nat} {rows : List Variant}
     (c : certify T budget = .accepted) (h : variants T ts fuel = .answer rows) :
+    ∃ R q rows', T.equations = some R ∧ ts.mapM T.denote = some q ∧ Aligned T.DenotesVariant rows rows' ∧
+      VariantReply (ruleRoot R) q [] rows' :=
+```
+
+Some row of that answer covers the identity, its substitution a renaming of the query's variables (`variants_identity`), and on a certified theory every term has a normal form (`CanonicalPresentation.exists_reply`). `variantsCheck T ts family fuel` checks a family given as data with the variant check of the exports and answers it with its values; unlike `variants`, it evaluates in the kernel, so a proof can compute the family outside (with the compiled `variants`), paste it and close `variantsCheck T ts family fuel = .answer rows` by `decide +kernel`. Its answer means what that of `variants` means ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
+
+```lean
+theorem variantsCheck_correct {T : Theory} {budget : Nat} {ts : List Term} {family : List Subst} {fuel : Nat}
+    {rows : List Variant} (c : certify T budget = .accepted) (h : variantsCheck T ts family fuel = .answer rows) :
     ∃ R q rows', T.equations = some R ∧ ts.mapM T.denote = some q ∧ Aligned T.DenotesVariant rows rows' ∧
       VariantReply (ruleRoot R) q [] rows' :=
 ```

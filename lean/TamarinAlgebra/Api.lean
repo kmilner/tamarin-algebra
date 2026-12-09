@@ -21,7 +21,8 @@ terms written as Lean values, without the machine words of the exports.
   `Theory.problem`, `Theory.equations` and `Theory.Denotes` lift that to
   equations, to the rules of the theory (its builtin rules first) and to
   substitutions.
-* `unify`, `matchTerms`, `certify`, `reduce`, `variants`: the operations.
+* `unify`, `matchTerms`, `certify`, `reduce`, `variants`, `variantsCheck`:
+  the operations.
   Each encodes its arguments as the packets of an export of
   `TamarinAlgebra/Runtime.lean`, calls it with a `poll` that never says stop
   when it takes one, and decodes the reply. A reply is `.answer`, `.gaveUp`
@@ -30,7 +31,8 @@ terms written as Lean values, without the machine words of the exports.
 
 What each answer means is stated in `TamarinAlgebra/Contract.lean`, section
 "Typed API" (`Api.unify_correct`, `Api.matchTerms_correct`,
-`Api.certify_sound`, `Api.reduce_correct`, `Api.variants_correct`), in terms
+`Api.certify_sound`, `Api.reduce_correct`, `Api.variants_correct`,
+`Api.variantsCheck_correct`), in terms
 of the definitions of `Spec/` applied to the denotations of the inputs and the
 outputs. `Tests/ApiExample.lean` shows them in use.
 -/
