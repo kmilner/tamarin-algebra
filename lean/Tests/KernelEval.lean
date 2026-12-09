@@ -15,9 +15,16 @@ generator proposed, on words and through `Api.variantsCheck`: the generator
 itself (`Api.variants`) does not reduce in the kernel, so its reply is written
 out as data.
 
-The kernel evaluates the same functions the compiled code does, in time that
-grows with the number of unifiers: the twenty-five of `x + y + z = u + v` take it
-about 6 s (see "The typed API" in `README.md`). -/
+The kernel evaluates the logical definitions. Compiled code runs, where a
+definition has one, its `@[csimp]` replacement, proved equal to it, so both
+compute the same values. The kernel's time grows with the number of unifiers:
+the twenty-five of `x + y + z = u + v` take it about 6 s (see "The typed API" in
+`README.md`).
+
+The last block scans what the kernel would have to unfold from these functions
+for opaque constants and `WellFounded.fix`, the two obstacles met so far. It is a
+regression guard that names the culprit when an example stops reducing, not a
+proof that every call reduces: the `decide +kernel` examples are the evidence. -/
 
 open TamarinAlgebra Api
 
@@ -260,7 +267,7 @@ example : variantsCheck xorT [xr x a]
 
 /-- The terms of a protocol rule that decrypts a message `m` with a key `k`
 and projects the plaintext, and sends a pair, with their six variants
-(`#eval variants pairSenc rule 1000`). The kernel takes about 15 s. -/
+(`#eval variants pairSenc rule 1000`). The kernel takes about 12 s. -/
 def m := v 4
 def k := v 5
 def rule : List Api.Term := [sdec m k, fst (sdec m k), snd (sdec m k), pair x (fst y)]
@@ -277,6 +284,54 @@ example : (variantsCheck pairSenc rule ruleFamily 1000 matches .answer _) = true
 
 /-- An image that does not denote: `user 7` is not a symbol of `pairSenc`. -/
 example : variantsCheck pairSenc [fst y] [[(⟨1, .msg⟩, .app (.user 7) [])]] 1000 = .malformed := by
+  decide +kernel
+
+/-! ### Edge cases of `Api.variantsCheck` -/
+
+/-- Two bindings of one variable: the first is the image and the second is
+ignored, in either order. -/
+example : variantsCheck pairSenc [fst y] [[], [(⟨1, .msg⟩, pair x z), (⟨1, .msg⟩, a)]] 1000 = .answer
+    [⟨[(⟨1, .msg⟩, y)], [fst y]⟩, ⟨[(⟨1, .msg⟩, pair x z)], [x]⟩] := by
+  decide +kernel
+
+example : variantsCheck pairSenc [fst y] [[(⟨1, .msg⟩, y), (⟨1, .msg⟩, pair x z)], [(⟨1, .msg⟩, pair x z)]] 1000 =
+    .answer [⟨[(⟨1, .msg⟩, y)], [fst y]⟩, ⟨[(⟨1, .msg⟩, pair x z)], [x]⟩] := by
+  decide +kernel
+
+/-- An image of the wrong sort: a `fresh` variable bound to a pair. The family
+is complete without that member. -/
+example : variantsCheck pairSenc [fst (.var 1 .fresh)] [[]] 1000 =
+    .answer [⟨[(⟨1, .fresh⟩, .var 1 .fresh)], [fst (.var 1 .fresh)]⟩] := by
+  decide +kernel
+
+example : variantsCheck pairSenc [fst (.var 1 .fresh)] [[], [(⟨1, .fresh⟩, pair x z)]] 1000 = .gaveUp := by
+  decide +kernel
+
+/-- The same for a variable outside the query: its binding is checked too. -/
+example : variantsCheck pairSenc [fst y] [[(⟨7, .fresh⟩, pair x z)], [(⟨1, .msg⟩, pair x z)]] 1000 = .gaveUp := by
+  decide +kernel
+
+/-- No fuel: the check cannot normalize anything. -/
+example : variantsCheck pairSenc [fst y] [[], [(⟨1, .msg⟩, pair x z)]] 0 = .gaveUp := by
+  decide +kernel
+
+/-- An empty family covers nothing, not even for an empty query. -/
+example : variantsCheck pairSenc [fst y] [] 1000 = .gaveUp := by decide +kernel
+example : variantsCheck pairSenc [x] [] 1000 = .gaveUp := by decide +kernel
+example : variantsCheck pairSenc [] [] 1000 = .gaveUp := by decide +kernel
+
+/-- An empty query: the identity is its one variant, with no bindings and no values. -/
+example : variantsCheck pairSenc [] [[]] 1000 = .answer [⟨[], []⟩] := by decide +kernel
+
+/-- An image that uses a variable of the query (`y ↦ ⟨x, z⟩` in `⟨fst(y), x⟩`)
+ties the two: the member covers no instance with `y ↦ ⟨u, z⟩` and `u ≠ x`, so
+the family is incomplete. With a variable outside the query it is complete. -/
+example : variantsCheck pairSenc [pair (fst y) x] [[], [(⟨1, .msg⟩, pair x z)]] 1000 = .gaveUp := by
+  decide +kernel
+
+example : variantsCheck pairSenc [pair (fst y) x] [[], [(⟨1, .msg⟩, pair w z)]] 1000 = .answer
+    [⟨[(⟨1, .msg⟩, y), (⟨0, .msg⟩, x)], [pair (fst y) x]⟩,
+     ⟨[(⟨1, .msg⟩, pair w z), (⟨0, .msg⟩, x)], [pair w x]⟩] := by
   decide +kernel
 
 
