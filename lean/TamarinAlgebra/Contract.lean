@@ -100,9 +100,13 @@ reply has.
   `Api.unify_correct`, `Api.unify_empty`, `Api.unify_unsatisfiable`;
   `Api.matchTerms_correct`, `Api.matchTerms_answers`; `Api.certify_sound`,
   `Api.certify_mono`, `Api.certify_rejected`, `Api.certify_rejected_mono`;
-  `Api.reduce_correct`, `Api.reduce_complete`; `Api.variants_correct`,
-  `Api.variants_identity`; `Api.variantsCheck_correct`; and `_malformed` of
-  `unify`, `matchTerms`, `reduce`, `variants` and `variantsCheck`.
+  `Api.reduce_correct`, `Api.reduce_complete`; `Api.variants_correct`;
+  `Api.variantsCheck_correct`; and `_malformed` of `unify`, `matchTerms`,
+  `reduce`, `variants` and `variantsCheck`. The rules: `Api.equations_builtinRules`,
+  `Api.equations_stated_canonical`, `Api.rulesAgree_canonical`. The
+  signature, the names and equality modulo B: `Api.certify_valid`,
+  `Api.sig_symbols`, `Api.sig_injective`, `Api.sig_sorts`, `Api.sig_names`,
+  `Api.matchTerms_equivB`, `Api.equalModB_iff`.
 
 The public theorems that do not take the theory of a file
 (`exportedUnpackConjunction_correct`, `exportedNameUnifiers_correct`,
@@ -1687,28 +1691,6 @@ theorem variants_malformed (T : Theory) (ts : List Term) (fuel : Nat) :
     variants T ts fuel = .malformed ↔ (T.wellFormed && (ts.mapM T.denote).isSome) = false :=
   variants_malformed_iff T ts fuel
 
-/-- On a certified theory, the answer has a member that covers the identity:
-its substitution renames the variables of the terms, by a renaming `ρ` that
-keeps sorts and is injective on them, and its values denote normal forms of
-the terms renamed by `ρ`; a substitution `δ` that undoes `ρ` on the variables
-of the terms turns them into every choice of normal forms of the terms, modulo
-B. -/
-theorem variants_identity {T : Theory} {budget : Nat} {ts : List Term} {fuel : Nat} {rows : List Variant}
-    (c : certify T budget = .accepted) (h : variants T ts fuel = .answer rows) :
-    ∃ R q, T.equations = some R ∧ ts.mapM T.denote = some q ∧
-      ∃ a ∈ rows, ∃ (ρ : Variable → Variable) (vs : List (TamarinAlgebra.Term T.Sig)) (δ : Substitution T.Sig),
-        (∀ v ∈ Term.varsArgs ts, (ρ v).sort = v.sort ∧ a.subst.image v = .var (ρ v).id (ρ v).sort ∧
-          δ.image (ρ v) = .var v) ∧
-        (∀ v ∈ Term.varsArgs ts, ∀ w ∈ Term.varsArgs ts, ρ v = ρ w → v = w) ∧
-        a.values.mapM T.denote = some vs ∧
-        Aligned (fun t u => NormalForm (ruleRoot R) (t.subst fun v => .var (ρ v)) u) q vs ∧
-        ∀ ns, Aligned (NormalForm (ruleRoot R)) q ns → Aligned (fun n u => EquivB n (δ.apply u)) ns vs := by
-  obtain ⟨R, q, rows', hR, hq, al, vr⟩ := variants_correct c h
-  obtain ⟨_, hR', _, canonical, _⟩ := certify_sound c
-  rw [hR] at hR'
-  cases hR'
-  exact ⟨R, q, hR, hq, identity_row canonical hq al vr⟩
-
 /-! ### Checking a family of variants -/
 
 /-- On a certified theory, an answer of the check denotes a complete family
@@ -1729,26 +1711,16 @@ theorem variantsCheck_malformed (T : Theory) (ts : List Term) (family : List Sub
       (T.wellFormed && (ts.mapM T.denote).isSome && ((familyTerms family).mapM T.denote).isSome) = false :=
   variantsCheck_malformed_iff T ts family fuel
 
-/-! ### The stated equations
+/-! ### The stated equations and a caller's own rules
 
 `Theory.equations` are the denotations of `Theory.builtinRules`, a table of
 data in a fixed variable numbering and argument order, followed by the user
-rules. The rules marked in that table are AC extension rules: rewriting modulo
-B rewrites under every rearrangement of an AC product, so each is redundant
-over the unmarked ones (`redundant_rule`), and the stated equations
-(`Theory.statedRules`) have the reductions and normal forms of the rules of
-the theory (`equations_stated`), and so their reduction and variant replies
-(`equations_stated_canonical`). -/
-
-/-- A rule whose every instance reduces with `E` to the same instance of its
-right side, and whose left side `E` already rewrites, changes neither the
-reductions nor the normal forms of `E`. -/
-theorem redundant_rule {s : Signature} {E : Problem s} {r : Equation s}
-    (reach : ∀ σ : Substitution s, Reduces (ruleRoot E) (σ.apply r.lhs) (σ.apply r.rhs))
-    (reducible : ∀ σ : Substitution s, ∃ u, StepModulo (ruleRoot E) (σ.apply r.lhs) u) :
-    (∀ a b, Reduces (ruleRoot (r :: E)) a b ↔ Reduces (ruleRoot E) a b) ∧
-      ∀ t, Normal (ruleRoot (r :: E)) t ↔ Normal (ruleRoot E) t :=
-  StatedRules.redundant_rule_of reach reducible
+rules. The rules marked in that table are AC extension rules, redundant over
+the unmarked ones: the stated equations (`Theory.statedRules`) and every table
+between them and the rules have the reductions and replies of the rules
+(`equations_stated_canonical`). A caller with its own list of rules, in its
+own numbering, argument order and association, checks it with
+`Theory.rulesAgree` and reads the same of its table (`rulesAgree_canonical`). -/
 
 /-- The rules of a theory are the denotations of its builtin rules, as data,
 followed by the user rules. -/
@@ -1757,16 +1729,6 @@ theorem equations_builtinRules (T : Theory) :
       guard (T.rules.all fun e => !e.1.hasName && !e.2.hasName)
       T.problem ((T.builtinRules.map fun r => (r.1, r.2.1)) ++ T.rules)) :=
   equations_builtinRules_of T
-
-/-- The stated equations of a theory with rules denote a part `E` of its
-rules, and every table between `E` and the rules has the reductions and normal
-forms of the rules. -/
-theorem equations_stated {T : Theory} {R : Problem T.Sig} (h : T.equations = some R) :
-    ∃ E, T.problem T.statedRules = some E ∧ (∀ e ∈ E, e ∈ R) ∧
-      ∀ E' : Problem T.Sig, (∀ e ∈ E, e ∈ E') → (∀ e ∈ E', e ∈ R) →
-        (∀ a b, Reduces (ruleRoot E') a b ↔ Reduces (ruleRoot R) a b) ∧
-        (∀ t, Normal (ruleRoot E') t ↔ Normal (ruleRoot R) t) :=
-  equations_stated_of h
 
 /-- What `certify_sound`, `reduce_correct` and `variants_correct` say of the
 rules of a theory holds of its stated equations, and of every table between
@@ -1782,6 +1744,142 @@ theorem equations_stated_canonical {T : Theory} {R : Problem T.Sig} (h : T.equat
         (∀ t u, ReductionReply (ruleRoot E') t u ↔ ReductionReply (ruleRoot R) t u) ∧
         (∀ q avoid rows, VariantReply (ruleRoot E') q avoid rows ↔ VariantReply (ruleRoot R) q avoid rows) :=
   equations_stated_canonical_of h
+
+/-- A list of rules that agrees with the rules of the theory modulo B
+(`Theory.rulesAgree`: each of its rules is an instance of a rule of the theory,
+and each stated equation an instance of one of its rules) denotes a table with
+the reductions, normal forms and replies of the rules: what `certify_sound`,
+`reduce_correct` and `variants_correct` say of the rules holds of it, and range
+restriction and the canonical presentation carry over. It says nothing of
+`StepModulo` (a step of the table is a step of the rules, not conversely), nor
+of `CheckedReduction.Within` and the fuel of `reduce`, which stay about the
+rules of the theory. -/
+theorem rulesAgree_canonical {T : Theory} {L : List (Term × Term)} {R : Problem T.Sig}
+    (h : T.equations = some R) (agree : T.rulesAgree L = true) :
+    ∃ P, T.problem L = some P ∧
+      (∀ a b, Reduces (ruleRoot P) a b ↔ Reduces (ruleRoot R) a b) ∧
+      (∀ t, Normal (ruleRoot P) t ↔ Normal (ruleRoot R) t) ∧
+      (ReferenceReduction.Bound R → ReferenceReduction.Bound P) ∧
+      (CanonicalPresentation (ruleRoot R) → CanonicalPresentation (ruleRoot P)) ∧
+      (FiniteVariantProperty (ruleRoot P) ↔ FiniteVariantProperty (ruleRoot R)) ∧
+      (∀ t u, ReductionReply (ruleRoot P) t u ↔ ReductionReply (ruleRoot R) t u) ∧
+      (∀ q avoid rows, VariantReply (ruleRoot P) q avoid rows ↔ VariantReply (ruleRoot R) q avoid rows) :=
+  rulesAgree_canonical_of (fun hm => matchTerms_correct hm) h agree
+
+/-! ### The signature, the names and equality modulo B
+
+What a client needs to read the terms of `Theory.Sig T` without the layout of
+that signature. Its free, commutative and AC symbols are written by the
+symbols `Theory.freeSym`, `Theory.cSym` and `Theory.acSym`; on a valid
+signature (a certified theory has one, `certify_valid`) those are exactly the
+symbols that `Theory.freeSymbols`, `Theory.cSymbols` and `Theory.acSymbols`
+list, with the arities (`sig_symbols`), and no two symbols are written alike
+(`sig_injective`). Without natural numbers every symbol and every argument has
+sort msg (`sig_sorts`). The names are the atoms (`sig_names`). The matcher
+decides equality modulo B (`matchTerms_equivB`, `Theory.equalModB`,
+`equalModB_iff`). -/
+
+/-- A certified theory has a valid signature. -/
+theorem certify_valid {T : Theory} {budget : Nat} (h : certify T budget = .accepted) :
+    T.signature.valid = true :=
+  certify_valid_of h
+
+/-- On a valid signature, the symbols that write the free, commutative and AC
+symbols of the theory are those that `Theory.freeSymbols` (with the number of
+arguments), `Theory.cSymbols` and `Theory.acSymbols` list. -/
+theorem sig_symbols {T : Theory} (valid : T.signature.valid = true) :
+    (∀ f, (T.freeSym f, T.Sig.arity f) ∈ T.freeSymbols) ∧
+    (∀ f, T.cSym f ∈ T.cSymbols) ∧ (∀ f, T.acSym f ∈ T.acSymbols) ∧
+    (∀ g n, (g, n) ∈ T.freeSymbols → ∃ f, T.freeSym f = g ∧ T.Sig.arity f = n) ∧
+    (∀ g ∈ T.cSymbols, ∃ f, T.cSym f = g) ∧ (∀ g ∈ T.acSymbols, ∃ f, T.acSym f = g) :=
+  sig_symbols_of valid
+
+/-- On a valid signature, different symbols of the theory, of one kind or of
+two, are written by different symbols. -/
+theorem sig_injective {T : Theory} (valid : T.signature.valid = true) :
+    (∀ f f', T.freeSym f = T.freeSym f' → f = f') ∧ (∀ f f', T.cSym f = T.cSym f' → f = f') ∧
+    (∀ f f', T.acSym f = T.acSym f' → f = f') ∧ (∀ f f', T.freeSym f ≠ T.cSym f') ∧
+    (∀ f f', T.freeSym f ≠ T.acSym f') ∧ (∀ f f', T.cSym f ≠ T.acSym f') :=
+  sig_injective_of valid
+
+/-- Without natural numbers, every symbol of the theory has sort msg and
+arguments of sort msg. -/
+theorem sig_sorts {T : Theory} (nat : T.signature.nat = false) :
+    (∀ f, T.Sig.outputSort f = .msg ∧ ∀ i, T.Sig.inputSort f i = .msg) ∧
+    (∀ f, T.Sig.cSort f = .msg) ∧ (∀ f, T.Sig.acSort f = .msg) :=
+  sig_sorts_of nat
+
+/-- The atoms of the theory are the names, one for each identifier and sort,
+of that sort; `.name id s` denotes the name `T.name id s`. -/
+theorem sig_names (T : Theory) :
+    (∀ a : T.Sig.Atom, T.name (T.nameOf a).1 (T.nameOf a).2 = a) ∧
+    (∀ i s, T.nameOf (T.name i s) = (i, s)) ∧
+    (∀ i s, T.Sig.atomSort (T.name i s) = s) ∧
+    (∀ i s, T.denote (.name i s) = some (.atom (T.name i s))) :=
+  sig_names_of T
+
+/-- Matching `x` on `y` with no variable bindable answers a nonempty list
+exactly when the denotations of `x` and `y` are equal modulo B. -/
+theorem matchTerms_equivB {T : Theory} {x y : Term} {a b : TamarinAlgebra.Term T.Sig} {answers : List Subst}
+    (hx : T.denote x = some a) (hy : T.denote y = some b) (h : matchTerms T [(x, y)] [] = .answer answers) :
+    answers ≠ [] ↔ EquivB a b := by
+  obtain ⟨p, σs, hp, al, c⟩ := matchTerms_correct h
+  have hp' : p = [⟨a, b⟩] := by
+    simp [Theory.problem, hx, hy] at hp
+    exact hp.symm
+  subst hp'
+  have len := al.length
+  constructor
+  · intro ne
+    cases σs with
+    | nil => cases answers with
+      | nil => exact absurd rfl ne
+      | cons => simp at len
+    | cons σ _ =>
+      obtain ⟨m, sc⟩ := c.sound σ List.mem_cons_self
+      have idσ : σ.apply a = a := by
+        have : σ.image = TamarinAlgebra.Term.var := funext fun v => sc v (fun h => by simpa using h.2)
+        simp [Substitution.apply, this]
+      simpa [idσ] using m ⟨a, b⟩ List.mem_cons_self
+  · intro e
+    obtain ⟨σ, hσ, -⟩ := c.covers Substitution.identity
+      (fun q hq => by simp at hq; subst hq; simpa using e) (fun _ _ => rfl)
+    intro hnil
+    subst hnil
+    cases σs with
+    | nil => exact List.not_mem_nil hσ
+    | cons => simp at len
+
+/-- `Theory.equalModB` is `true` exactly when the signature is valid, the rows
+of the two terms fit in words (`encodable`), and their denotations are equal
+modulo B. -/
+theorem equalModB_iff {T : Theory} {x y : Term} {a b : TamarinAlgebra.Term T.Sig}
+    (hx : T.denote x = some a) (hy : T.denote y = some b) :
+    T.equalModB x y = true ↔ T.signature.valid = true ∧ encodable T.signature [x, y] = true ∧ EquivB a b := by
+  have hp : T.problem [(x, y)] = some [⟨a, b⟩] := by simp [Theory.problem, hx, hy]
+  constructor
+  · intro h
+    cases e : matchTerms T [(x, y)] [] with
+    | answer answers =>
+      have ne : answers ≠ [] := by
+        rintro rfl
+        simp [Theory.equalModB, e] at h
+      have v : (T.signature.valid && (T.problem [(x, y)]).isSome) = true := by
+        cases c : (T.signature.valid && (T.problem [(x, y)]).isSome)
+        · have := (matchTerms_malformed T [(x, y)] []).2 c
+          rw [e] at this
+          cases this
+        · rfl
+      simp only [Bool.and_eq_true] at v
+      exact ⟨v.1, matchTerms_encodable e, (matchTerms_equivB hx hy e).1 ne⟩
+    | gaveUp | malformed => simp [Theory.equalModB, e] at h
+  · rintro ⟨valid, enc, eq⟩
+    obtain ⟨ids, hids⟩ := bindableIds_nil [(x, y)]
+    obtain ⟨answers, e⟩ := matchTerms_answers valid hp enc hids
+    have ne := (matchTerms_equivB hx hy e).2 eq
+    cases answers with
+    | nil => exact absurd rfl ne
+    | cons => simp [Theory.equalModB, e]
 
 end TamarinAlgebra.Api
 

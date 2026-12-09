@@ -23,3 +23,9 @@ name = "TamarinAlgebra.Contract"
 # Theorems outside the contract: proposer exports and library facts. Not pinned.
 [[lean_lib]]
 name = "TamarinAlgebra.Proposers"
+
+# Compiled regression test of `Api.variants` on rule-shaped queries
+# (`Tests/ApiRuleVariants.lean`): run as an executable, not by the interpreter.
+[[lean_exe]]
+name = "api-rule-variants"
+root = "Tests.ApiRuleVariants"

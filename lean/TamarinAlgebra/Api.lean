@@ -32,7 +32,8 @@ terms written as Lean values, without the machine words of the exports.
 What each answer means is stated in `TamarinAlgebra/Contract.lean`, section
 "Typed API" (`Api.unify_correct`, `Api.matchTerms_correct`,
 `Api.certify_sound`, `Api.reduce_correct`, `Api.variants_correct`,
-`Api.variantsCheck_correct`), in terms
+`Api.variantsCheck_correct`; for a caller's own list of rules,
+`Api.rulesAgree_canonical`), in terms
 of the definitions of `Spec/` applied to the denotations of the inputs and the
 outputs. `Tests/ApiExample.lean` shows them in use.
 -/
@@ -280,7 +281,7 @@ end Builtin
 of `Theory.equations`. Multisets, natural numbers and user AC symbols add
 none. `extension` marks an AC extension rule: each instance of its left side
 rewrites, and reduces to the same instance of its right side, with the
-unmarked rules alone (`Api.equations_stated`). -/
+unmarked rules alone (`Api.equations_stated_canonical`). -/
 def Theory.builtinRules (T : Theory) : List (Term × Term × Bool) :=
   (if T.signature.dh then Builtin.dh else []) ++ (if T.signature.xor then Builtin.xorRules else []) ++
     (if T.signature.bp then Builtin.bp else [])
@@ -531,6 +532,50 @@ def matchTerms (T : Theory) (eqs : List (Term × Term)) (bindable : List Variabl
         | some answers => .answer answers
         | none => .gaveUp
 
+mutual
+/-- The symbols of a term, in order, with repetitions. -/
+def Term.symbols : Term → List Symbol
+  | .var .. | .name .. => []
+  | .app f args => f :: Term.symbolsArgs args
+
+def Term.symbolsArgs : List Term → List Symbol
+  | [] => []
+  | t :: ts => t.symbols ++ Term.symbolsArgs ts
+end
+
+/-- `p` is an instance of `r` modulo the axioms: the matcher (`matchTerms`,
+patterns `r.1` and `r.2`, subjects `p.1` and `p.2`) finds one substitution of
+the variables of `r` that sends both sides of `r` to those of `p` modulo B. The
+variables of `p` stay as they are, also where one has the identifier of a
+variable of `r`. A substitution keeps sorts: a variable of `r` of sort msg may
+be sent to any term, one of sort pub only to a term of sort pub. `false` when
+the matcher finds no such substitution or gives up, or when a side does not
+denote. The matcher is called only when every symbol of each side of `r`
+occurs in that side of `p`, which holds of every instance modulo B and
+saves most calls on rules that differ. -/
+def Theory.instanceOf (T : Theory) (r p : Term × Term) : Bool :=
+  r.1.symbols.all (· ∈ p.1.symbols) && r.2.symbols.all (· ∈ p.2.symbols) &&
+    match matchTerms T [(r.1, p.1), (r.2, p.2)] (Term.varsArgs [r.1, r.2]) with
+    | .answer (_ :: _) => true
+    | _ => false
+
+/-- The rules `L` agree with the rules of the theory modulo the axioms: each
+rule of `L` is an instance (`Theory.instanceOf`) of one of the rules of
+`Theory.equations` (`Theory.builtinRules`, marked or not, then the user rules),
+and each stated equation (`Theory.statedRules`) is an instance of a rule of
+`L`. Then the table of `L` has the reductions, normal forms and replies of the
+rules of the theory (`Api.rulesAgree_canonical`), so a caller can read what
+`certify_sound`, `reduce_correct` and `variants_correct` say for its own list
+of rules: in its own variable numbering, argument order of C and AC symbols and
+association of AC products, with or without the AC extension rules, with
+duplicates and with instances of rules added. A rule of `L` that is redundant
+but not an instance of a rule of the theory (a consequence of the rules) is
+not accepted, nor is a list that states a rule only for a narrower sort or a
+more specific left side. -/
+def Theory.rulesAgree (T : Theory) (L : List (Term × Term)) : Bool :=
+  L.all (fun p => ((T.builtinRules.map fun r => (r.1, r.2.1)) ++ T.rules).any (T.instanceOf · p)) &&
+    T.statedRules.all fun e => L.any (T.instanceOf · e)
+
 /-- The certifier's verdict on the theory with the given budget
 (`tamarin_theory_certify`).
 
@@ -693,9 +738,56 @@ def values (T : Theory) (ts : List Term) (fuel : Nat) (a : Subst) : Option Varia
     | _ => none
   return ⟨a, vs⟩
 
+/-- The operators of the Maude module of the signature `S`, in the order in
+which tamarin-rs's module declares them, each as `(row, index, arity)` with the
+row and the index of its rank word (`TamarinAlgebra.MaudeVariantsExport`): the
+operators of the names of each sort (row 3, at the sort's code), `list`, `cons`
+and `nil` (row 6), the builtin operators, the user free symbols, the user AC
+symbols (here in the order of their indices; tamarin-rs orders them by name,
+which changes only the order of the listing). -/
+def maudeOperators (S : TamarinAlgebra.Theory.Signature) : List (Nat × Nat × Nat) :=
+  let F := fun (id : UInt64) => id.toNat
+  [(3, 1, 1), (3, 0, 1), (3, 2, 1), (3, 3, 1)] ++ (if S.nat then [(3, 4, 1)] else []) ++
+    [(6, 0, 1), (6, 1, 2), (6, 2, 0)] ++
+    (if S.mset then [(2, F TamarinAlgebra.Theory.AC.union, 2)] else []) ++
+    (if S.dh then [(0, F TamarinAlgebra.Theory.Free.one, 0), (0, F TamarinAlgebra.Theory.Free.dhNeutral, 0),
+      (0, F TamarinAlgebra.Theory.Free.exp, 2), (2, F TamarinAlgebra.Theory.AC.mult, 2),
+      (0, F TamarinAlgebra.Theory.Free.inv, 1)] else []) ++
+    (if S.bp then [(0, F TamarinAlgebra.Theory.Free.pmult, 2), (1, F TamarinAlgebra.Theory.C.em, 2)] else []) ++
+    (if S.xor then [(0, F TamarinAlgebra.Theory.Free.zero, 0), (2, F TamarinAlgebra.Theory.AC.xor, 2)] else []) ++
+    (if S.nat then [(0, F TamarinAlgebra.Theory.Free.tone, 0), (2, F TamarinAlgebra.Theory.AC.tplus, 2)] else []) ++
+    (List.range S.free.size).map (fun i => (0, F TamarinAlgebra.Theory.base + i, (S.free.getD i 0).toNat)) ++
+    (List.range S.ac.toNat).map (fun j => (2, F TamarinAlgebra.Theory.base + j, 2))
+
+/-- The rank rows `tamarin_theory_maude_variants` takes, for the signature `S`:
+Maude's term order on the module of `S` as tamarin-rs computes it
+(`maude_ranks.rs`). An operator's rank is its arity times `2^24` plus its
+position in `maudeOperators`; the variable symbols come after the operators, in
+the order msg, fresh, pub, node, the sort `TOP`, the kind, nat; row 5 holds
+Maude's index of each sort. Any ranks give a complete family
+(`theoryMaudeVariants_correct`), but the search folds a variant only when the
+ranks order terms totally: with equal ranks (the empty rows), the normal forms
+of AC products are not unique, the checked subsumption of the folder fails, and
+on queries such as `[x, y, x ⊕ y]` or `[exp(x, y)]` the search grows layer by
+layer until its fuel runs out (`Tests/ApiRuleVariants.lean`). -/
+def maudeRanks (S : TamarinAlgebra.Theory.Signature) : Array (Array UInt64) :=
+  let setAt := fun (rows : Array (Array UInt64)) (row i : Nat) (rank : UInt64) =>
+    rows.modify row fun r => (if r.size ≤ i then r ++ Array.replicate (i + 1 - r.size) 0 else r).set! i rank
+  let ops := maudeOperators S
+  let rows := ops.zipIdx.foldl (fun rows ((row, i, arity), n) =>
+    setAt rows row i ((arity.toUInt64 <<< 24) ||| n.toUInt64)) (Array.replicate 7 #[])
+  let created := ops.length.toUInt64
+  -- the variable symbol of the kind, then of each sort by wire code: pub, fresh, msg, node, nat
+  let rows := rows.set! 4 #[created + 5, created + 2, created + 1, created, created + 3, created + 6]
+  rows.set! 5 #[0, 4, 5, 2, 3, 6]
+
 /-- A complete family of variants of the terms `ts` under the rules of the
-theory, each with its values (`tamarin_theory_maude_variants`, whose family is
-then reduced with `reduce`), searched with fuel `fuel`. The answer is complete
+theory, each with its values (`tamarin_theory_maude_variants`, called with
+Maude's ranks `maudeRanks`, whose family is
+then reduced with `reduce`), searched with fuel `fuel`. Fuel 100 suffices for
+the protocol rules of `Tests/ApiRuleVariants.lean`, Diffie–Hellman and bilinear
+pairing included; tamarin-rs passes 1024; with fuel 12 the search gives up on
+`[exp(x, y)]`. The answer is complete
 once `certify` accepted the theory (`Api.variants_correct`). A variable a
 variant introduces has an identifier from `2^63`. `.gaveUp` when the rows do
 not fit, when the export gives up (its fuel or work runs out, the rules are not
@@ -712,7 +804,7 @@ def variants (T : Theory) (ts : List Term) (fuel : Nat) : Reply (List Variant) :
     let P := T.table.packet
     let reply := Executable.theoryMaudeVariants never T.table.flags T.table.free T.table.ac T.table.nodes
       T.table.rules e.1 e.2
-      #[] (clamp fuel) P.ns P.es
+      (maudeRanks S) (clamp fuel) P.ns P.es
     match splitFamily reply with
     | some (more, family) =>
       match readMembers T (Term.varsArgs ts).eraseDups (e.1 ++ more) e.2 family with
@@ -741,11 +833,17 @@ runs the variant check of the exports (`tamarin_theory_variant_check`) on the
 family, at depth `fuel` and without a work limit, and reduces the query under
 each member with `reduce`, as `variants` does.
 
-It is meant for a proof that evaluates in the kernel, where the generator
-behind `variants` does not (its memo tables are hash maps): compute the family
-by any untrusted means, for instance the substitutions of the answer of the
-compiled `variants`, write it into the proof as a literal, and prove
-`variantsCheck T ts family fuel = .answer rows` by `decide +kernel`. A
+It is meant for a proof that evaluates it, in the kernel, where the generator
+behind `variants` does not (its memo tables are hash maps), or in compiled code:
+compute the family by any untrusted means, for instance the substitutions of
+the answer of the compiled `variants`, write it into the proof as a literal,
+and prove `variantsCheck T ts family fuel = .answer rows`. In the kernel:
+`rw [← variantsCheckK_eq]`, which computes the same reply in less time and
+memory (`TamarinAlgebra/Api/Kernel.lean`), then `decide +kernel`; that checks a
+family of a few members (pairing, encryption, small xor rules) but runs out of
+memory on Diffie–Hellman and bilinear-pairing families of tens of members.
+Those take `native_decide`, which adds an axiom to the proof (`lean/README.md`,
+"The typed API"). A
 substitution is as in `Subst`: a variable without a binding is sent to itself,
 so the empty substitution `[]` is the identity variant. A binding of a variable
 that occurs in no term of `ts` is checked but plays no part, and the answer
@@ -777,5 +875,66 @@ def variantsCheck (T : Theory) (ts : List Term) (family : List Subst) (fuel : Na
         | none => .gaveUp
       | none => .gaveUp
     else .gaveUp
+
+/-! ## The symbols and names of a theory
+
+`Theory.Sig T` has three kinds of symbols, free (`FreeSym`), commutative
+(`CSym`) and AC (`ACSym`), and its atoms are the names. `Theory.freeSym`,
+`Theory.cSym` and `Theory.acSym` say which `Symbol` writes each symbol, and
+`Theory.freeSymbols`, `Theory.cSymbols` and `Theory.acSymbols` list the
+symbols of each kind as `Symbol`s, as data a client can iterate over in a
+Boolean check; `Theory.name` and `Theory.nameOf` go between names and their
+identifier and sort. What they mean is stated in `TamarinAlgebra/Contract.lean`
+(`Api.sig_symbols`, `Api.sig_injective`, `Api.sig_sorts`, `Api.sig_names`). -/
+
+/-- The symbol that writes a free symbol of the theory. -/
+def Theory.freeSym (T : Theory) : T.Sig.FreeSym → Symbol
+  | .inl f => Symbol.ofCode 2 f.val
+  | .inr f => nomatch f
+
+/-- The symbol that writes a commutative symbol of the theory. -/
+def Theory.cSym (T : Theory) : T.Sig.CSym → Symbol
+  | .inl f => Symbol.ofCode 3 f.val
+  | .inr f => nomatch f
+
+/-- The symbol that writes an AC symbol of the theory. -/
+def Theory.acSym (T : Theory) : T.Sig.ACSym → Symbol
+  | .inl f => Symbol.ofCode 4 f.val
+  | .inr f => nomatch f
+
+/-- The free symbols of the theory, each with its number of arguments: the
+declared symbols of kind free (`TamarinAlgebra.Theory.Signature.symbols`), in
+their order. -/
+def Theory.freeSymbols (T : Theory) : List (Symbol × Nat) :=
+  T.signature.symbols.filterMap fun d =>
+    if d.kind == 2 then some (Symbol.ofCode 2 d.id, d.inputs.length) else none
+
+/-- The commutative symbols of the theory, each binary. -/
+def Theory.cSymbols (T : Theory) : List Symbol :=
+  T.signature.symbols.filterMap fun d => if d.kind == 3 then some (Symbol.ofCode 3 d.id) else none
+
+/-- The AC symbols of the theory, each binary. -/
+def Theory.acSymbols (T : Theory) : List Symbol :=
+  T.signature.symbols.filterMap fun d => if d.kind == 4 then some (Symbol.ofCode 4 d.id) else none
+
+/-- The name with identifier `id` and sort `s`, the atom `.name id s` denotes. -/
+def Theory.name (T : Theory) (id : Nat) (s : SortId) : T.Sig.Atom := .inr (id, s)
+
+/-- The identifier and the sort of a name. -/
+def Theory.nameOf (T : Theory) : T.Sig.Atom → Nat × SortId
+  | .inl a => absurd a.property List.not_mem_nil
+  | .inr a => a
+
+/-! ## Equality modulo the axioms -/
+
+/-- Whether two terms denote terms equal modulo the axioms of the theory's
+symbols (`EquivB`): the matcher finds a match of `x` on `y` that binds no
+variable. Its rules play no part. `false` also when `matchTerms` does not
+answer: when the signature is not valid, a term does not denote or the rows of
+the two terms do not fit in words (`Api.equalModB_iff`). -/
+def Theory.equalModB (T : Theory) (x y : Term) : Bool :=
+  match matchTerms T [(x, y)] [] with
+  | .answer (_ :: _) => true
+  | _ => false
 
 end TamarinAlgebra.Api

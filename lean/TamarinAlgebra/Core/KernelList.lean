@@ -55,7 +55,9 @@ theorem mergeSort_eq {α : Type u} (xs : List α) (le : α → α → Bool) :
   | case1 => simp [mergeSort]
   | case2 a => simp [mergeSort]
   | case3 a b xs lr _ _ ih1 ih2 =>
-    rw [mergeSort, ih1, ih2, merge_eq, List.mergeSort]
+    rw [mergeSort, List.mergeSort]
+    show merge (mergeSort lr.1 le) (mergeSort lr.2 le) le = _
+    rw [ih1, ih2, merge_eq]
 
 @[csimp] theorem mergeSort_eq_mergeSortTR₂ :
     @mergeSort = @List.MergeSort.Internal.mergeSortTR₂ := by

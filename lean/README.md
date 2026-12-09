@@ -479,9 +479,15 @@ as Lean values, for a Lean user rather than for Rust: `unify` (`tamarin_theory_u
 `variants` (`tamarin_theory_maude_variants`, then `reduce` for the values) and `variantsCheck`
 (`tamarin_theory_variant_check` on a family the caller gives, then `reduce` for the values). Each encodes its
 arguments as the rows of `Spec/Wire/Theory.lean`, calls the export with a `poll` that never says
-stop and decodes the reply with the decoders of `Spec/Wire/`. Its statements, in the section "Typed
+stop and decodes the reply with the decoders of `Spec/Wire/`. `variants` passes Maude's ranks of
+the theory's module as tamarin-rs computes them (`maudeRanks`): the search folds variants only
+when the ranks order terms totally. Fuel 100 suffices for the protocol rules of
+`Tests/ApiRuleVariants.lean`, Diffie–Hellman and bilinear pairing included (Joux's rule, 160
+variants, in about 1 s compiled); tamarin-rs passes 1024; with fuel 12 the search gives up on
+`[exp(x, y)]`. Its statements, in the section "Typed
 API" of the proof root, say what an answer means about the denotations of the inputs and outputs;
-`Tests/ApiExample.lean` runs them.
+`Tests/ApiExample.lean` runs them, and `Tests/ApiRuleVariants.lean` (`lake exe api-rule-variants`) runs `variants`
+compiled on the terms of protocol rules, with a time bound for each.
 
 - **Meaning.** A term is a variable or a name (identifier and sort) or an application of an
   `Api.Symbol` (the builtins by name, `user i`, `userAC j`). It denotes a term of
@@ -505,23 +511,66 @@ API" of the proof root, say what an answer means about the denotations of the in
   one block of rows (`familyTerms`), the query first, so the check reads the query at the roots of
   its own rows (`checkInput_query`); its answer is read like that of `variants`, and
   `Api.variantsCheck_correct` has the conclusion of `Api.variants_correct`.
-- **Checking a family in the kernel.** `variantsCheck T ts family fuel` is the entry point for a
-  proof that must not run compiled code: compute the family by any untrusted means, for instance
-  with the compiled `variants` (`#eval`, then keep the `subst` of each row), write it into the
-  proof as a literal `List Subst`, and prove `variantsCheck T ts family fuel = .answer rows` by
-  `decide +kernel`. A substitution sends a variable without a binding to itself, so `[]` is the
-  identity; a binding of a variable outside `ts` is checked but plays no part, and each row of the
-  answer lists the bindings of the variables of `ts` (once each, in order of first occurrence) and
-  the values. `.gaveUp` when the check rejects the family (not complete, a member that is not a
-  variant, an image of the wrong sort) or does not decide it within `fuel`: no claim either way.
+- **Checking a family.** `variantsCheck T ts family fuel` is the entry point for a proof that
+  must not trust the generator: compute the family by any untrusted means, for instance with the
+  compiled `variants` (`#eval`, then keep the `subst` of each row), write it into the proof as a
+  literal `List Subst`, and prove `variantsCheck T ts family fuel = .answer rows`, or only
+  `(variantsCheck T ts family fuel matches .answer _) = true`. A substitution sends a variable
+  without a binding to itself, so `[]` is the identity; a binding of a variable outside `ts` is
+  checked but plays no part, and each row of the answer lists the bindings of the variables of
+  `ts` (once each, in order of first occurrence) and the values. `.gaveUp` when the check rejects
+  the family (not complete, a member that is not a variant, an image of the wrong sort) or does
+  not decide it within `fuel`: no claim either way.
+- **Discharging a family.** There are two routes; a client that imports
+  `TamarinAlgebra.Contract` only has both, `Api.variantsCheckK` and `Api.variantsCheckK_eq`
+  included (`TamarinAlgebra/Api/Kernel.lean`, outside the contract).
+
+  ```lean
+  -- In the kernel: pairing, encryption, small xor rules.
+  example : variantsCheck T ts family 100 = .answer rows := by
+    rw [← variantsCheckK_eq]
+    decide +kernel
+
+  -- Compiled: Diffie–Hellman and bilinear-pairing families.
+  example : variantsCheck T ts family 100 = .answer rows := by
+    native_decide
+  ```
+
+  When the call sits inside a definition of the client (under a `match` or a binder), `rw` does
+  not find it: unfold the definition and rewrite with `simp only [← variantsCheckK_eq]`.
+  `variantsCheckK` computes the reply of `variantsCheck` in less time and memory in the kernel;
+  the proof depends on `propext`, `Classical.choice` and `Quot.sound` only. `native_decide`
+  evaluates the call with Lean's interpreter (the library's code is not compiled into `lean`;
+  `precompileModules` on a client library that imports `TamarinAlgebra.Contract` does not build
+  on Lean 4.36 or 4.37.0-rc1: Lake reports a cycle between the shared libraries of `TamarinAlgebra` and
+  `TamarinAlgebra.Runtime`), and the proof depends in addition on an axiom it adds for that
+  theorem, `<theorem>._native.native_decide.ax_1_1`, which states the decided proposition: it
+  trusts Lean's compiler and interpreter. `Tests/ApiNativeDecide.lean` checks the family of
+  `[exp(x, y)]` that way and pins its axioms; the library itself has no `native_decide`, and its
+  audit loads the library's modules, not the tests. Measured for a whole file that imports
+  `TamarinAlgebra.Contract` and states the family, with fuel 100, on Lean 4.36 / 4.37.0-rc1 (the
+  import alone takes 1.4 s and 1.9 GB / 0.9 s and 1.6 GB):
+
+  | Query (members) | `decide +kernel` after the rewrite | `native_decide`, `matches .answer _` | `native_decide`, `= .answer rows` |
+  | --- | --- | --- | --- |
+  | `[x, y, x ⊕ y]` (7) | 12 s, 3.0 GB / 9 s, 2.8 GB; without the rewrite 19 s, 3.8 GB / 15 s, 3.6 GB | 1.5 s, 1.9 GB / 1.1 s, 1.6 GB | 1.6 s, 1.9 GB / 1.1 s, 1.6 GB |
+  | `[exp(x, ~k)]` (7) | 30 s, 5.1 GB / 23 s, 4.8 GB | 1.5 s, 1.9 GB / 1.1 s, 1.6 GB | 1.6 s, 1.9 GB / 1.2 s, 1.6 GB |
+  | `[exp(x, y)]` (48) | out of 12 GB after 97 s / 71 s | 4.3 s, 1.9 GB / 3.2 s, 1.6 GB | 4.6 s, 1.9 GB / 3.6 s, 1.7 GB |
+  | NAXOS `Init_2` (105) | not tried | 7.1 s, 1.9 GB / 5.2 s, 1.7 GB | 9.6 s, 2.0 GB / 7.3 s, 1.8 GB |
+  | Joux (160) | not tried | 22 s, 2.0 GB / 18 s, 1.7 GB | 25 s, 2.1 GB / 20 s, 1.8 GB |
+
+  The kernel route does not reach Diffie–Hellman or bilinear-pairing families of tens of
+  members; making it faster is open. The compiled `variantsCheck` takes 0.17 s, 0.27 s and 1.2 s
+  on the last three (`lake exe api-rule-variants`): the interpreter is about 15 times slower.
 - **The identity variant.** `variants` renames every variable of a family, the identity variant's
-  too (`⟨[(x, .var (2^63) .msg)], …⟩`). `Api.variants_identity` says that on a certified theory
-  some row covers the identity: its substitution sends the variables of the query to distinct
-  variables of the same sorts (`ρ`), its values denote normal forms of the query renamed by `ρ`,
-  and a substitution that undoes `ρ` turns them into the normal forms of the query, modulo B.
-  `TamarinAlgebra/Api/Identity.lean` proves it of any rows with the conclusion of
-  `variants_correct` (`identity_row`), so of the answers of `variantsCheck` too; there it is
-  simpler to put `[]` in the family, whose row then reads `(v, .var v)` for each variable `v`.
+  too (`⟨[(x, .var (2^63) .msg)], …⟩`). On a certified theory some row covers the identity: its
+  substitution sends the variables of the query to distinct variables of the same sorts (`ρ`), its
+  values denote normal forms of the query renamed by `ρ`, and a substitution that undoes `ρ` turns
+  them into the normal forms of the query, modulo B. `identity_row`
+  (`TamarinAlgebra/Api/Identity.lean`, a lemma, not a statement of the contract) proves it of any
+  rows with the conclusion of `variants_correct`, so of the answers of `variantsCheck` too; there
+  it is simpler to put `[]` in the family, whose row then reads `(v, .var v)` for each variable
+  `v`.
 - **Normal forms exist.** `MaudeOperations.CanonicalPresentation.exists_reply`: on a canonical
   presentation (`certify_sound`) every term has a reduction reply, a normal form unique modulo B,
   whether or not `reduce` computes it within its fuel.
@@ -531,8 +580,9 @@ API" of the proof root, say what an answer means about the denotations of the in
   The decoder keeps its own copy (`Spec/Wire/Theory.lean`, specification constants pinned in
   `SpecManifest.txt`); the theorem ties the two together. The variable numbering of the table (`x1`, `x2`, `x3` are
   `.var 1 .msg`, `.var 2 .msg`, `.var 3 .msg`), the argument order and the order of the rules
-  are part of the interface: a client may compare its own table with it literally, by
-  `decide +kernel` (`Tests/BuiltinRules.lean`, which prints each table). Multisets, natural
+  are part of the interface (`Tests/BuiltinRules.lean` prints each table). A client with its own
+  list of rules need not adopt them: `Theory.rulesAgree` compares the list with the table modulo
+  B (below). Multisets, natural
   numbers and user AC symbols add no rules: the rules of a user AC symbol, a unit and its
   extension included, are user rules.
 - **Extension rules.** The marked rules are Diffie–Hellman rules 6, 9 and 11 and exclusive-or rule
@@ -543,11 +593,12 @@ API" of the proof root, say what an answer means about the denotations of the in
   8 (`mult(x1, one) → x1`) or 2 (`xor(x1, zero) → x1`). `StepModulo` rewrites a subterm of any
   rearrangement modulo B, so it rewrites any part of an AC product: every instance of the left
   side of a marked rule has a rewrite by the unmarked rule and reduces to the same instance of
-  its right side in one or two steps. `Api.redundant_rule` says that such a rule changes neither
-  `Reduces` nor `Normal`, and `Api.equations_stated` that the stated equations
-  (`Theory.statedRules`: the unmarked builtin rules, then the user rules) denote a part `E` of
-  the rules `R` of the theory such that every table between `E` and `R` has the `Reduces` and
-  the `Normal` of `R`. `Api.equations_stated_canonical` draws the consequences for such a table
+  its right side in one or two steps. Such a rule changes neither `Reduces` nor `Normal`
+  (`StatedRules.redundant_rule`), so the stated equations (`Theory.statedRules`: the unmarked
+  builtin rules, then the user rules) denote a part `E` of the rules `R` of the theory such that
+  every table between `E` and `R` has the `Reduces` and the `Normal` of `R` (`Api.equations_stated`;
+  both are lemmas of `TamarinAlgebra/Api/Stated.lean`, not statements of the contract).
+  `Api.equations_stated_canonical` draws the consequences for such a table
   `E'`: `ReductionReply`, `VariantReply` and `FiniteVariantProperty` are the same for `E'` as for
   `R` (they mention the root only through `Reduces` and `Normal`), and range restriction and
   `CanonicalPresentation` carry over from `R` to `E'` (the steps of `E'` are steps of `R`), so
@@ -555,6 +606,26 @@ API" of the proof root, say what an answer means about the denotations of the in
   equations. Convertibility (the equivalence closure of `Reduces`) is the same too. `StepModulo`
   is not (an extension rule is one step where the stated equations may take two), so `Within`
   and the fuel of `reduce` are about `R`.
+- **Your own list of rules.** `T.rulesAgree L` checks a list `L : List (Term × Term)` against the
+  rules of `T` modulo B, with the matcher: every rule of `L` is an instance of a rule of
+  `Theory.equations` (one substitution for both sides, `Theory.instanceOf`; marked rules
+  included), and every stated equation is an instance of a rule of `L`. `Api.rulesAgree_canonical`
+  then gives the table `P` of `L` (`T.problem L = some P`, rule by rule the list) with the
+  `Reduces`, `Normal`, `ReductionReply`, `VariantReply` and `FiniteVariantProperty` of the rules
+  `R` of the theory, and carries range restriction and `CanonicalPresentation` from `R` to `P`; with
+  `certify_sound` that is what a client reads of its own rules, in its own variable numbering,
+  argument order of C and AC symbols and association of AC products, with or without the extension
+  rules, with duplicates or with instances of rules added. Use it instead of writing the rules in
+  the library's numbering. A rule of `L` that is a consequence of the rules but not an instance of
+  one (`exp(exp(x0, x1), inv(x1)) → x0`) is rejected, and so is a list that states a rule only for
+  a narrower sort or a more specific left side, or that misses a stated equation (the empty list
+  for a theory with rules). The check speaks of `Reduces` and `Normal`, not of `StepModulo`: a step
+  of `P` is a step of `R`, not conversely, so `Within` and the fuel of `reduce` stay about `R`. It
+  evaluates in the kernel: `decide +kernel` proves `rulesAgree` in under a second for exclusive or,
+  in about 3 s for Diffie–Hellman's stated equations, 7–8 s for its 13 rules in a numbering from
+  `x0`, and 9–10 s for those with the bilinear-pairing rules (`Tests/BuiltinRules.lean`; one
+  matcher call costs 0.1–0.4 s in the kernel, and `instanceOf` calls it only when every symbol of
+  each side of `r` occurs in that side of `p`).
 - **Restrictions.** A rule may not contain a name (write a constant as a nullary user symbol). The
   matcher receives the identifiers of the bindable variables, so two pattern variables with one
   identifier, one bindable and one not, make `matchTerms` give up.
@@ -606,7 +677,7 @@ API" of the proof root, say what an answer means about the denotations of the in
   `TamarinAlgebra/Api/Report.lean`, not in the proof root: pinning them would record the
   certifier's checks, and with them about 400 constants of implementation code that may change in
   place, in `SpecManifest.txt`.
-- **Audit.** The operations are no exports. The twenty-three statements of "Typed API" mention none,
+- **Audit.** The operations are no exports. The twenty-eight statements of "Typed API" mention none,
   so `ExportManifest.txt` lists them under `other`; everything they depend on, down to the exports
   they call (followed by type only), is recorded in `SpecManifest.txt` by value, the operations
   included. Changing a definition of `TamarinAlgebra/Api.lean` that a statement reaches fails the
@@ -615,6 +686,13 @@ API" of the proof root, say what an answer means about the denotations of the in
   leaves out the typed API, which imports the compiled runtime; it checks instead that the
   definitions of the typed API are recorded, that the code behind the exports they call is not,
   and that an edited statement or definition of the typed API is rejected.
+- **Lean versions.** The package pins Lean 4.36.0 (`lean-toolchain`). On Lean 4.37.0-rc1 it
+  builds and every step of the CI job passes but the export audit (`Tests/ExportAudit.lean` and
+  `Tests/check_audit.py`), which is defined on Lean 4.36 only: under 4.37.0-rc1 the modules add
+  entries to three environment extensions outside its allowlist
+  (`Lean.Meta.structuralRecArgPosExt`, `Lean.Meta.instanceExtension.moduleSummary`,
+  `Lean.Meta.simpExtension.moduleSummary`), and 32 fingerprints recorded in `SpecManifest.txt`
+  (2) and `BehaviourManifest.txt` (30) differ.
 - **Not part of the runtime.** The modules of the typed API are imported by the proof root and the
   catalogue, not by `TamarinAlgebra.Runtime`, so the library Rust links does not contain them.
 - **In the kernel.** `unify`, `matchTerms`, `reduce` and `certify` evaluate in the kernel: an
@@ -629,8 +707,9 @@ API" of the proof root, say what an answer means about the denotations of the in
   `ColumnQuotient.representatives_eq_representativesFast`, `KernelList.merge_eq_mergeTR`,
   `KernelList.mergeSort_eq_mergeSortTR₂`). The variant check of the exports
   (`Executable.theoryVariantCheck`) evaluates too, on a family written as data, and so does
-  `variantsCheck`, which calls it; the generator behind `variants` does not (its memo tables are
-  hash maps, and it sorts with `Array.qsort`).
+  `variantsCheck`, which calls it, within the limits of "Discharging a family" above (seven
+  members in 12 to 30 s; not a family of 48); the generator behind `variants` does not (its memo
+  tables are hash maps, and it sorts with `Array.qsort`).
   `decide +kernel` is the supported route; `cbv` stops at dependent matches on proof-carrying data.
   The kernel's time grows with the number of unifiers: the examples of `Tests/KernelEval.lean`
   take 0.1 to 6 s each under the default `maxHeartbeats`, the largest being `x + y + z = u + v`
@@ -641,6 +720,52 @@ API" of the proof root, say what an answer means about the denotations of the in
   `DecidableEq Variable` casts its answer along the equality of the identifiers, the kernel checks
   that equality on the identifiers as they are written, and on the answers of
   `x + y + z = u + v` as the unifier writes them that check had not finished after 50 minutes.
+
+
+#### What a client may rely on
+
+A client that imports `TamarinAlgebra.Contract` should need nothing else. These are its interface:
+
+- **The operations and their statements**, in the section "Typed API" of the proof root, pinned in
+  `ExportManifest.txt`, with every definition they mention pinned in `SpecManifest.txt`.
+- **The signature of a theory, its names, and equality modulo B.** A term of `Theory.Sig T` is read
+  without the layout of that signature. Its free, commutative and AC symbols are written by the
+  symbols `T.freeSym f`, `T.cSym f` and `T.acSym f`; `T.freeSymbols : List (Symbol × Nat)` (with
+  the number of arguments), `T.cSymbols` and `T.acSymbols` list them as data, which evaluates in
+  the kernel, so a client can iterate over them in a Boolean check. On a valid signature
+  (`Api.certify_valid`: a certified theory has one) those lists are exactly the symbols of the
+  three kinds (`Api.sig_symbols`), and no two symbols of `Theory.Sig T`, of one kind or two, are
+  written alike (`Api.sig_injective`). Without natural numbers every symbol and argument has sort
+  msg (`Api.sig_sorts`). The atoms are the names: `T.name id s` and `T.nameOf` are inverse,
+  `T.name id s` has sort `s`, and the term `.name id s` denotes it (`Api.sig_names`).
+  `T.equalModB x y` asks the matcher, with no variable bindable, whether `x` and `y` denote terms
+  equal modulo B: `Api.matchTerms_equivB` says what a match answer means, and `Api.equalModB_iff`
+  that, for denoting terms, `equalModB` is `true` exactly when the signature is valid, the rows of
+  the two terms fit in words (`encodable`) and the denotations are `EquivB`; so it is never `false`
+  on equal terms of a valid signature that fit. It evaluates in the kernel (`Tests/KernelEval.lean`).
+- **The specification.** `Rewriting.ruleRoot`, `Step`, `StepModulo`, `Reduces`, `Normal`,
+  `NormalForm`, `EquivB`, `Rewriting.Aligned`, `MaudeOperations.CanonicalPresentation` and its
+  fields (`terminating`, `confluent`, `sortPreserving`), `ReductionReply`, `VariantReply`,
+  `CompleteVariants` and `ReferenceReduction.Bound` (a definition of the specification despite its
+  namespace) are definitions of `Spec/`, pinned in `SpecManifest.txt`. With them come lemmas of
+  `Spec/`, proved and stated over those definitions only: `Term.mem_variables`; for `Aligned`
+  (`Spec/Rewriting.lean`) `Aligned.length`, `mem_left`, `mem_right`, `mono`, `imp`, `of_forall`,
+  `flip`, `comp`, `zip3`, `map_iff`, `append`, `split`, `mapM_iff` and `of_mapM`; for normal
+  forms `Rewriting.normal_equiv` (normality is invariant modulo B), `normal_free_child`,
+  `normal_comm_children`, `normal_ac_children`, `normal_reduces_equiv` (a reduction from a normal
+  term is an equality modulo B), `normal_join_equiv` (two normal terms with a common reduct are
+  equal modulo B) and `MaudeOperations.CanonicalPresentation.normal_equivB` (on a canonical
+  presentation, two normal terms a term reduces to are equal modulo B). A lemma is not pinned by a
+  manifest; it is kept with its name and statement, and a change to one is a change of the
+  interface.
+
+Everything else under `TamarinAlgebra` is implementation and may change in any release: the wire
+layout behind `Theory.Sig` (`TotalUnifyWire.Symbol`, `decl`, `info`, `sortOf`, `Whole.Decl`, the
+`Sum` of `TableAmbient.sig`, names as `Sum.inr (id, s)`), the reference procedures (for instance
+`ReferenceMatching.equal`, whose statements are not pinned) and the lemmas of
+`TamarinAlgebra/Api/` and the other implementation modules. The v0.3 names `Api.aligned_length`,
+`Api.aligned_mem_left`, `Api.aligned_mem_right`, `Api.aligned_zip3`, `Api.mapM_aligned` and
+`Api.aligned_mapM` remain as aliases of the lemmas above.
 
 ### Optimising a pinned export
 

@@ -1,9 +1,11 @@
 import TamarinAlgebra.Api
+import TamarinAlgebra.Api.Kernel
 import Lean
 
 /-! # The typed API in the kernel
 
-`Api.unify`, `Api.matchTerms`, `Api.reduce` and `Api.certify` are evaluated by
+`Api.unify`, `Api.matchTerms`, `Api.reduce`, `Api.certify`, `Api.Theory.equalModB`
+and the symbol lists of a theory (`Api.Theory.freeSymbols`, …) are evaluated by
 the kernel: each example below is closed by `decide +kernel`, which asks the
 kernel to reduce the decision of the equation to `true`, with no compiled code
 and no `native_decide` axiom. Run with `lake env lean Tests/KernelEval.lean`
@@ -188,6 +190,34 @@ example : matchTerms acPlus [(plus x y, plus a (plus b a))] [⟨0, .msg⟩, ⟨1
      [(⟨0, .msg⟩, b), (⟨1, .msg⟩, plus a a)]] := by
   decide +kernel
 
+/-! ## Equality modulo B
+
+`Theory.equalModB` asks the matcher with no variable bindable
+(`Api.equalModB_iff`); the rules of the theory play no part, so `x ⊕ x` is not
+equal to `zero` modulo B. The symbol lists are data. -/
+
+example : xorT.equalModB (xr a (xr b x)) (xr (xr x a) b) = true := by
+  decide +kernel
+
+example : dhT.equalModB (mult a (mult x (exp b y))) (mult (mult (exp b y) a) x) = true := by
+  decide +kernel
+
+example : acPlus.equalModB (plus a x) (plus x b) = false := by
+  decide +kernel
+
+example : xorT.equalModB (xr x x) (.app .zero []) = false := by
+  decide +kernel
+
+example : dhT.equalModB (exp a x) (exp x a) = false := by
+  decide +kernel
+
+example : dhT.freeSymbols = [(.exp, 2), (.inv, 1), (.one, 0), (.dhNeutral, 0), (.user 0, 2)] ∧
+    dhT.cSymbols = [] ∧ dhT.acSymbols = [.mult] := by
+  decide +kernel
+
+example : bilinear.cSymbols = [.em] ∧ acPlus.acSymbols = [.userAC 0] := by
+  decide +kernel
+
 /-! ## Reduction -/
 
 example : reduce pairSenc (sdec (senc (fst (pair x y)) w) w) 100 = .answer x := by
@@ -282,6 +312,19 @@ def ruleFamily : List Subst :=
 
 example : (variantsCheck pairSenc rule ruleFamily 1000 matches .answer _) = true := by decide +kernel
 
+/-- The same checks through `variantsCheckK`, which computes the reply of
+`variantsCheck` (`variantsCheckK_eq`) in less time and memory in the kernel:
+the goal is stated with `variantsCheckK`, closed by `decide +kernel` and
+rewritten. -/
+example : variantsCheck dhT [exp a x] [[(⟨0, .msg⟩, r 0)], [(⟨0, .msg⟩, .app .one [])]] 1000 = .answer
+    [⟨[(⟨0, .msg⟩, r 0)], [exp a (r 0)]⟩, ⟨[(⟨0, .msg⟩, .app .one [])], [a]⟩] := by
+  rw [← variantsCheckK_eq]
+  decide +kernel
+
+example : (variantsCheckK pairSenc rule ruleFamily 1000 matches .answer _) = true := by decide +kernel
+
+example : variantsCheckK pairSenc [fst y] [[(⟨1, .msg⟩, r 0)]] 1000 = .gaveUp := by decide +kernel
+
 /-- An image that does not denote: `user 7` is not a symbol of `pairSenc`. -/
 example : variantsCheck pairSenc [fst y] [[(⟨1, .msg⟩, .app (.user 7) [])]] 1000 = .malformed := by
   decide +kernel
@@ -338,7 +381,8 @@ example : variantsCheck pairSenc [pair (fst y) x] [[], [(⟨1, .msg⟩, pair w z
 /-! ## What the kernel cannot unfold
 
 Every definition reachable from the values of `Api.unify`, `Api.matchTerms`,
-`Api.reduce`, `Api.certify`, the variant check and `Api.variantsCheck`, followed through the values
+`Api.reduce`, `Api.certify`, the variant check, `Api.variantsCheck`, `Api.variantsCheckK`,
+`Api.Theory.equalModB` and the symbol lists, followed through the values
 of definitions, is something the kernel can unfold: no opaque constant (a
 `partial` definition, `mixHash`, `System.Platform.getNumBits` behind the hash
 maps and sets of `Std`) and no well-founded recursion through `WellFounded.fix`,
@@ -353,7 +397,8 @@ open Lean in
 run_cmd do
   let env ← getEnv
   let roots := [``Api.unify, ``Api.matchTerms, ``Api.reduce, ``Api.certify,
-    ``Executable.theoryVariantCheck, ``Api.variantsCheck]
+    ``Executable.theoryVariantCheck, ``Api.variantsCheck, ``Api.variantsCheckK, ``Api.Theory.equalModB,
+    ``Api.Theory.freeSymbols, ``Api.Theory.cSymbols, ``Api.Theory.acSymbols]
   let unread := [``panicWithPosWithDecl, ``panicWithPos, ``mkPanicMessage,
     ``mkPanicMessageWithDecl, ``VariantCertificate.codes]
   let mut seen : NameSet := {}
