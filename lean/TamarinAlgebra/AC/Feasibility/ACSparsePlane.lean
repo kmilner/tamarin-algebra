@@ -110,7 +110,7 @@ theorem filtered (r : Row n) (cap : Nat) :
   classical
   have merge : r.sparseGenerators cap =
       (r.sparseActive cap).merge (r.sparseUnits cap) (fun a b => decide (List.ofFn a ≤ List.ofFn b)) := by
-    unfold Row.sparseGenerators; cases r.sparseUnits cap <;> simp
+    unfold Row.sparseGenerators; cases r.sparseUnits cap <;> simp [KernelList.merge_eq]
   rw [merge]
   have act : (r.sparseActive cap).Pairwise Before := plane_sorted r _
   have units := units_sorted r cap

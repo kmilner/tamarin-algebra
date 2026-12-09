@@ -1724,12 +1724,13 @@ def runFast [Interrupt] (decls : Array UInt64) (nodes : Array (Array UInt64)) (r
   funext i decls nodes roots
   unfold runFast
   split
-  · rfl
+  · rw [run_eq]
+    rfl
   · next eqs found =>
     obtain ⟨d, p, hin, rfl⟩ := decode_sound decls nodes roots eqs found
     have slow : runSlow decls nodes roots = (pack p (family p)).getD #[#[0]] := by
       simp [runSlow, hin]
     rw [replyF_eq p _ slow]
-    simp [run, hin]
+    simp [run_eq, hin]
 
 end TamarinAlgebra.TotalUnifyFast

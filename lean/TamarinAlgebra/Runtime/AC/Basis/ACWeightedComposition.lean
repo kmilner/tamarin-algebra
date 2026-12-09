@@ -1,4 +1,5 @@
 import TamarinAlgebra.Runtime.AC.Basis.ACBasis
+import TamarinAlgebra.Core.KernelList
 
 namespace TamarinAlgebra.ACBasis.WeightedComposition
 
@@ -49,7 +50,7 @@ def enumerate {n} (r : Row n) (a b : Nat) : List (Vec n) :=
   let mixed := suffix.draw (active a b)
   match suffix.draw singleton with
   | [] => mixed
-  | x :: xs => mixed.merge (x :: xs) (fun l r => decide (List.ofFn l ≤ List.ofFn r))
+  | x :: xs => KernelList.merge mixed (x :: xs) (fun l r => decide (List.ofFn l ≤ List.ofFn r))
 
 def slots {n} (tag : Fin n → Side) (s : Side) := (List.ofFn tag).count s
 

@@ -141,6 +141,7 @@ theorem normPicks_perm (so : Nat → Option SortId) (f : s.ACSym) (picks : List 
     (h : ∀ p ∈ picks, ∃ v, p.1 = .var v) :
     (normPicks r so f picks).Perm (picks.flatMap fun p => List.replicate p.2 p.1) := by
   unfold normPicks
+  simp only [KernelList.mergeSort_eq]
   rw [ite_eq_left (List.all_eq_true.mpr fun p hp => by obtain ⟨v, e⟩ := h p hp; rw [e])]
   refine ((List.mergeSort_perm _ _).flatMap_right _).trans ?_
   rw [List.flatMap_map]
@@ -150,6 +151,7 @@ theorem eval_normPicks (so : Nat → Option SortId) (f : s.ACSym) (ρ : Nat → 
     EquivB (Dag.eval ρ (.ac f (normPicks r so f picks)))
       (Dag.eval ρ (.ac f (picks.flatMap fun p => List.replicate p.2 p.1))) := by
   unfold normPicks
+  simp only [KernelList.mergeSort_eq]
   split
   · rw [Dag.eval_ac, Dag.eval_ac]
     refine Dag.product_perm f ((((List.mergeSort_perm _ _).flatMap_right _).trans ?_).map _)

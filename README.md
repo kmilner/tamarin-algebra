@@ -90,7 +90,7 @@ The crate exposes numbers only. The conversion between Tamarin's terms and those
 
 The file [`lean/TamarinAlgebra/Contract.lean`](lean/TamarinAlgebra/Contract.lean) is the contract. It lists every statement that a caller may rely on, by operation, in terms of the definitions of [`lean/TamarinAlgebra/Spec/`](lean/TamarinAlgebra/Spec/), and three manifest files beside it record its exact shape. The exported functions are in two classes:
 
-- **Contract exports** (fifteen). The prover uses their replies as answers. Every one has theorems in the contract that say what a reply means.
+- **Contract exports** (sixteen). The prover uses their replies as answers. Every one has theorems in the contract that say what a reply means.
 - **Proposer exports** (two). Their output is only a suggestion, which a contract export checks before the prover uses it. Nothing is promised about them, so their algorithms can change freely.
 
 The C bridge, the Rust declarations and the Lean compiler and runtime are trusted, not proved. [`lean/README.md`](lean/README.md) gives the full account of what is and is not covered.
@@ -151,7 +151,7 @@ cargo --config 'patch."https://github.com/kmilner/tamarin-algebra.git".tamarin-a
 
 ## Using it from Lean
 
-[`lean/TamarinAlgebra/Api.lean`](lean/TamarinAlgebra/Api.lean) calls the same exports on terms written as Lean values instead of machine words: `unify`, `matchTerms`, `certify`, `reduce` and `variants`. Each has a theorem in the contract that says what its answer means, with the definitions of the specification, about the denotations of its inputs and outputs (`Theory.denote`). A reply is `.answer`, `.gaveUp`, which claims nothing, or `.malformed`, the reply to an input that does not denote; `certify` replies `.accepted`, `.rejected` or `.outOfBudget` (`CertifyVerdict`).
+[`lean/TamarinAlgebra/Api.lean`](lean/TamarinAlgebra/Api.lean) calls the same exports on terms written as Lean values instead of machine words: `unify`, `matchTerms`, `certify`, `reduce`, `variants` and `variantsCheck`. Each has a theorem in the contract that says what its answer means, with the definitions of the specification, about the denotations of its inputs and outputs (`Theory.denote`). A reply is `.answer`, `.gaveUp`, which claims nothing, or `.malformed`, the reply to an input that does not denote; `certify` replies `.accepted`, `.rejected` or `.outOfBudget` (`CertifyVerdict`).
 
 Require the `lean/` directory of this repository from a Lake package on the same Lean toolchain (`lean/lean-toolchain`):
 
@@ -239,13 +239,34 @@ theorem variants_correct {T : Theory} {budget : Nat} {ts : List Term} {fuel : Na
       VariantReply (ruleRoot R) q [] rows' :=
 ```
 
+Some row of that answer covers the identity, its substitution a renaming of the query's variables (`variants_identity`), and on a certified theory every term has a normal form (`CanonicalPresentation.exists_reply`). `variantsCheck T ts family fuel` checks a family given as data with the variant check of the exports and answers it with its values; unlike `variants`, it evaluates in the kernel, so a proof can compute the family outside (with the compiled `variants`), paste it and close `variantsCheck T ts family fuel = .answer rows` by `decide +kernel`. Its answer means what that of `variants` means ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
+
+```lean
+theorem variantsCheck_correct {T : Theory} {budget : Nat} {ts : List Term} {family : List Subst} {fuel : Nat}
+    {rows : List Variant} (c : certify T budget = .accepted) (h : variantsCheck T ts family fuel = .answer rows) :
+    ∃ R q rows', T.equations = some R ∧ ts.mapM T.denote = some q ∧ Aligned T.DenotesVariant rows rows' ∧
+      VariantReply (ruleRoot R) q [] rows' :=
+```
+
+`T.equations` are the builtin rules of `Theory.builtinRules`, a table of terms in a fixed variable numbering and argument order that a client may compare with its own, followed by the user rules (`equations_builtinRules`). The rules marked in that table are AC extension rules, which rewriting modulo the axioms makes redundant: the stated equations, `Theory.statedRules`, have the reductions and normal forms of the rules ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
+
+```lean
+theorem equations_stated {T : Theory} {R : Problem T.Sig} (h : T.equations = some R) :
+    ∃ E, T.problem T.statedRules = some E ∧ (∀ e ∈ E, e ∈ R) ∧
+      ∀ E' : Problem T.Sig, (∀ e ∈ E, e ∈ E') → (∀ e ∈ E', e ∈ R) →
+        (∀ a b, Reduces (ruleRoot E') a b ↔ Reduces (ruleRoot R) a b) ∧
+        (∀ t, Normal (ruleRoot E') t ↔ Normal (ruleRoot R) t) :=
+```
+
+So the reduction and variant replies of the rules are those of the stated equations, and a canonical presentation of the rules is one of the stated equations (`equations_stated_canonical`).
+
 [`lean/README.md`](lean/README.md#the-typed-api) says when each operation gives up and how the audit pins the interface.
 
 ## Continuous integration
 
 The `lean-spec` job of [`ci.yml`](.github/workflows/ci.yml):
 
-- checks the fifteen contract exports against their contracts;
+- checks the sixteen contract exports against their contracts;
 - requires every other export to be a listed proposer that no contract statement mentions;
 - replays the whole environment in Lean's kernel;
 - audits the compiled modules from outside, and runs mutation tests of that audit;

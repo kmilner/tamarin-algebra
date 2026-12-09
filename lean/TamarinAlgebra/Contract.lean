@@ -26,6 +26,7 @@ import TamarinAlgebra.Maude.TheoryVariants.TheoryMaudeVariantsContract
 import TamarinAlgebra.Maude.Unify.MaudeUnifyReference
 import TamarinAlgebra.Maude.TheoryVariants.TheoryMaudeVariantsReference
 import TamarinAlgebra.Api.Facts
+import TamarinAlgebra.Api.Identity
 import Lean
 
 /-!
@@ -99,12 +100,15 @@ reply has.
   `Api.unify_correct`, `Api.unify_empty`, `Api.unify_unsatisfiable`;
   `Api.matchTerms_correct`, `Api.matchTerms_answers`; `Api.certify_sound`,
   `Api.certify_mono`, `Api.certify_rejected`, `Api.certify_rejected_mono`;
-  `Api.reduce_correct`, `Api.reduce_complete`; `Api.variants_correct`; and
-  `_malformed` of `unify`, `matchTerms`, `reduce` and `variants`.
+  `Api.reduce_correct`, `Api.reduce_complete`; `Api.variants_correct`,
+  `Api.variants_identity`; `Api.variantsCheck_correct`; and `_malformed` of
+  `unify`, `matchTerms`, `reduce`, `variants` and `variantsCheck`.
 
 The public theorems that do not take the theory of a file
 (`exportedUnpackConjunction_correct`, `exportedNameUnifiers_correct`,
-`variantDemand_bounded`) come first, among the private lemmas they use; the
+`variantDemand_bounded`, and `MaudeOperations.CanonicalPresentation.exists_reply`,
+a property of the specification: a reduction reply exists on a canonical
+presentation) come first, among the private lemmas they use; the
 statements over the theory of a file follow in the order above.
 
 ## How the statements are proved
@@ -589,6 +593,12 @@ theorem variantDemand_bounded {s : Signature} [DecidableEq s.FreeSym] [Decidable
       CheckedReduction.Within rules k t :=
   ⟨_,VariantCertificate.demand_within canonical ((CheckedReduction.rangeBound_iff rules).mpr bound)
     (VariantCertificate.nonvar_canonical canonical) q family⟩
+
+/-- On a canonical presentation every term has a normal form, unique modulo B:
+a reduction reply exists for every term, whether or not a reducer computes it. -/
+theorem MaudeOperations.CanonicalPresentation.exists_reply {sig : Signature} {R : Rewriting.Root sig}
+    (canonical : CanonicalPresentation R) (t : Term sig) : ∃ u, ReductionReply R t u :=
+  Rewriting.NormalAlgebra.canonical_reply canonical t
 
 /-- The packet dictionary may contain only the query's symbols. Every reply
 other than the decline word still covers caller solutions involving other
@@ -1676,6 +1686,102 @@ theorem variants_correct {T : Theory} {budget : Nat} {ts : List Term} {fuel : Na
 theorem variants_malformed (T : Theory) (ts : List Term) (fuel : Nat) :
     variants T ts fuel = .malformed ↔ (T.wellFormed && (ts.mapM T.denote).isSome) = false :=
   variants_malformed_iff T ts fuel
+
+/-- On a certified theory, the answer has a member that covers the identity:
+its substitution renames the variables of the terms, by a renaming `ρ` that
+keeps sorts and is injective on them, and its values denote normal forms of
+the terms renamed by `ρ`; a substitution `δ` that undoes `ρ` on the variables
+of the terms turns them into every choice of normal forms of the terms, modulo
+B. -/
+theorem variants_identity {T : Theory} {budget : Nat} {ts : List Term} {fuel : Nat} {rows : List Variant}
+    (c : certify T budget = .accepted) (h : variants T ts fuel = .answer rows) :
+    ∃ R q, T.equations = some R ∧ ts.mapM T.denote = some q ∧
+      ∃ a ∈ rows, ∃ (ρ : Variable → Variable) (vs : List (TamarinAlgebra.Term T.Sig)) (δ : Substitution T.Sig),
+        (∀ v ∈ Term.varsArgs ts, (ρ v).sort = v.sort ∧ a.subst.image v = .var (ρ v).id (ρ v).sort ∧
+          δ.image (ρ v) = .var v) ∧
+        (∀ v ∈ Term.varsArgs ts, ∀ w ∈ Term.varsArgs ts, ρ v = ρ w → v = w) ∧
+        a.values.mapM T.denote = some vs ∧
+        Aligned (fun t u => NormalForm (ruleRoot R) (t.subst fun v => .var (ρ v)) u) q vs ∧
+        ∀ ns, Aligned (NormalForm (ruleRoot R)) q ns → Aligned (fun n u => EquivB n (δ.apply u)) ns vs := by
+  obtain ⟨R, q, rows', hR, hq, al, vr⟩ := variants_correct c h
+  obtain ⟨_, hR', _, canonical, _⟩ := certify_sound c
+  rw [hR] at hR'
+  cases hR'
+  exact ⟨R, q, hR, hq, identity_row canonical hq al vr⟩
+
+/-! ### Checking a family of variants -/
+
+/-- On a certified theory, an answer of the check denotes a complete family
+of variants of the terms, each with values that are normal forms of its
+instance: the conclusion of `variants_correct`. -/
+theorem variantsCheck_correct {T : Theory} {budget : Nat} {ts : List Term} {family : List Subst} {fuel : Nat}
+    {rows : List Variant} (c : certify T budget = .accepted) (h : variantsCheck T ts family fuel = .answer rows) :
+    ∃ R q rows', T.equations = some R ∧ ts.mapM T.denote = some q ∧ Aligned T.DenotesVariant rows rows' ∧
+      VariantReply (ruleRoot R) q [] rows' :=
+  variantsCheck_correct_of (fun hit => theoryCertify_sound hit)
+    (fun decoded hit => theoryReduce_certified rfl decoded hit)
+    (fun malformed n => theoryReduce_malformed rfl malformed n)
+    (fun decoded hit accepted => theoryVariantCheck_certified rfl decoded hit accepted)
+    c h
+
+theorem variantsCheck_malformed (T : Theory) (ts : List Term) (family : List Subst) (fuel : Nat) :
+    variantsCheck T ts family fuel = .malformed ↔
+      (T.wellFormed && (ts.mapM T.denote).isSome && ((familyTerms family).mapM T.denote).isSome) = false :=
+  variantsCheck_malformed_iff T ts family fuel
+
+/-! ### The stated equations
+
+`Theory.equations` are the denotations of `Theory.builtinRules`, a table of
+data in a fixed variable numbering and argument order, followed by the user
+rules. The rules marked in that table are AC extension rules: rewriting modulo
+B rewrites under every rearrangement of an AC product, so each is redundant
+over the unmarked ones (`redundant_rule`), and the stated equations
+(`Theory.statedRules`) have the reductions and normal forms of the rules of
+the theory (`equations_stated`), and so their reduction and variant replies
+(`equations_stated_canonical`). -/
+
+/-- A rule whose every instance reduces with `E` to the same instance of its
+right side, and whose left side `E` already rewrites, changes neither the
+reductions nor the normal forms of `E`. -/
+theorem redundant_rule {s : Signature} {E : Problem s} {r : Equation s}
+    (reach : ∀ σ : Substitution s, Reduces (ruleRoot E) (σ.apply r.lhs) (σ.apply r.rhs))
+    (reducible : ∀ σ : Substitution s, ∃ u, StepModulo (ruleRoot E) (σ.apply r.lhs) u) :
+    (∀ a b, Reduces (ruleRoot (r :: E)) a b ↔ Reduces (ruleRoot E) a b) ∧
+      ∀ t, Normal (ruleRoot (r :: E)) t ↔ Normal (ruleRoot E) t :=
+  StatedRules.redundant_rule_of reach reducible
+
+/-- The rules of a theory are the denotations of its builtin rules, as data,
+followed by the user rules. -/
+theorem equations_builtinRules (T : Theory) :
+    T.equations = (do
+      guard (T.rules.all fun e => !e.1.hasName && !e.2.hasName)
+      T.problem ((T.builtinRules.map fun r => (r.1, r.2.1)) ++ T.rules)) :=
+  equations_builtinRules_of T
+
+/-- The stated equations of a theory with rules denote a part `E` of its
+rules, and every table between `E` and the rules has the reductions and normal
+forms of the rules. -/
+theorem equations_stated {T : Theory} {R : Problem T.Sig} (h : T.equations = some R) :
+    ∃ E, T.problem T.statedRules = some E ∧ (∀ e ∈ E, e ∈ R) ∧
+      ∀ E' : Problem T.Sig, (∀ e ∈ E, e ∈ E') → (∀ e ∈ E', e ∈ R) →
+        (∀ a b, Reduces (ruleRoot E') a b ↔ Reduces (ruleRoot R) a b) ∧
+        (∀ t, Normal (ruleRoot E') t ↔ Normal (ruleRoot R) t) :=
+  equations_stated_of h
+
+/-- What `certify_sound`, `reduce_correct` and `variants_correct` say of the
+rules of a theory holds of its stated equations, and of every table between
+them and the rules: range restriction and the canonical presentation carry
+over, and the finite variant property, reduction replies and variant replies
+are the same. -/
+theorem equations_stated_canonical {T : Theory} {R : Problem T.Sig} (h : T.equations = some R) :
+    ∃ E, T.problem T.statedRules = some E ∧ (∀ e ∈ E, e ∈ R) ∧
+      ∀ E' : Problem T.Sig, (∀ e ∈ E, e ∈ E') → (∀ e ∈ E', e ∈ R) →
+        (ReferenceReduction.Bound R → ReferenceReduction.Bound E') ∧
+        (CanonicalPresentation (ruleRoot R) → CanonicalPresentation (ruleRoot E')) ∧
+        (FiniteVariantProperty (ruleRoot E') ↔ FiniteVariantProperty (ruleRoot R)) ∧
+        (∀ t u, ReductionReply (ruleRoot E') t u ↔ ReductionReply (ruleRoot R) t u) ∧
+        (∀ q avoid rows, VariantReply (ruleRoot E') q avoid rows ↔ VariantReply (ruleRoot R) q avoid rows) :=
+  equations_stated_canonical_of h
 
 end TamarinAlgebra.Api
 

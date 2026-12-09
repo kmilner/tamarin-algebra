@@ -93,6 +93,9 @@ jobs:
           lake env lean --run Tests/SortClash.lean
           lake env lean Tests/IdentityTable.lean
           lake env lean Tests/ApiExample.lean
+          lake env lean Tests/KernelEval.lean
+          lake env lean Tests/ReferenceTermination.lean
+          lake env lean Tests/BuiltinRules.lean
           python3 Tests/check_audit.py
           python3 Tests/check_readme_spec.py
       - run: rustup update stable --no-self-update && rustup default stable

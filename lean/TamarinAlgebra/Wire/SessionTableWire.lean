@@ -2,6 +2,7 @@ import TamarinAlgebra.Wire.CertifiedReductionWire
 import TamarinAlgebra.Wire.VariantCheckWire
 import TamarinAlgebra.Unify.Total.TotalInputBounds
 import TamarinAlgebra.Spec.Wire.Tables
+import TamarinAlgebra.Wire.KernelDecode
 
 /-! Table commands that reuse one certificate for many calls. The table
 packet of a call is exactly the packet `certifyTable` accepted: declarations,
@@ -432,14 +433,26 @@ theorem input_proper {ds ns es extra root d rs t}
 
 variable [Interrupt]
 
+/-- The reduction of a call (`run_eq`). It reads the call with `inputR`, which
+the kernel evaluates faster; the compiled code reads it with `input`. -/
 def run (ds : Array UInt64) (ns : Array (Array UInt64)) (es : Array UInt64)
     (extra : Array (Array UInt64)) (root fuel : UInt64) : Array (Array UInt64) :=
-  match input ds ns es extra root with
+  match inputR ds ns es extra root with
   | some ⟨_,rs,t⟩ =>
     match CertifiedReductionWire.path (liftRules rs) fuel.toNat t with
     | some u => SessionWire.emit u
     | none => #[#[3]]
   | none => #[#[0]]
+
+theorem run_eq (ds : Array UInt64) (ns : Array (Array UInt64)) (es : Array UInt64)
+    (extra : Array (Array UInt64)) (root fuel : UInt64) :
+    run ds ns es extra root fuel = match input ds ns es extra root with
+      | some ⟨_,rs,t⟩ =>
+        match CertifiedReductionWire.path (liftRules rs) fuel.toNat t with
+        | some u => SessionWire.emit u
+        | none => #[#[3]]
+      | none => #[#[0]] := by
+  rw [run, inputR_eq]
 
 abbrev Kernel := Array UInt64 → Array (Array UInt64) → Array UInt64 → Array (Array UInt64) →
   UInt64 → UInt64 → Array (Array UInt64)
@@ -472,19 +485,19 @@ private theorem answer {ds ns es extra root} {d : Dictionary} {rs : Problem d.si
   · simp [SessionWire.emit,written] at none_
 
 theorem correct : Correct run where
-  malformed := fun _ _ _ _ _ _ h => by simp [run,h]
+  malformed := fun _ _ _ _ _ _ h => by simp [run_eq,h]
   valid := by
     intro ds ns es extra root n d rs t decoded ⟨bound,can,_⟩
     cases found : CertifiedReductionWire.path (liftRules rs) n.toNat t with
-    | none => exact .inr (by simp [run,decoded,found])
+    | none => exact .inr (by simp [run_eq,decoded,found])
     | some u =>
-      have out : run ds ns es extra root n = SessionWire.emit u := by simp [run,decoded,found]
+      have out : run ds ns es extra root n = SessionWire.emit u := by simp [run_eq,decoded,found]
       exact .inl (out ▸ answer decoded bound can found)
   completes := by
     intro ds ns es extra root d rs t decoded ⟨bound,can,_⟩ n tree
     obtain ⟨_,chosen⟩ := CheckedReduction.choose_of_within bound _ _ tree
     obtain ⟨u,found⟩ := CertifiedReductionWire.path_some chosen
-    have out : run ds ns es extra root n = SessionWire.emit u := by simp [run,decoded,found]
+    have out : run ds ns es extra root n = SessionWire.emit u := by simp [run_eq,decoded,found]
     exact out ▸ answer decoded bound can found
 
 end TamarinAlgebra.SessionReductionWire
@@ -525,13 +538,24 @@ theorem input_table {ds ns es extra roots family d rs q members}
 
 variable [Interrupt]
 
+/-- The variant check of a call (`run_eq`). It reads the call with `inputR`,
+which the kernel evaluates faster; the compiled code reads it with `input`. -/
 def run (ds : Array UInt64) (ns : Array (Array UInt64)) (es : Array UInt64)
     (extra : Array (Array UInt64)) (roots : Array UInt64) (family : Array (Array UInt64))
     (fuel work : UInt64) : Array (Array UInt64) :=
-  match input ds ns es extra roots family with
+  match inputR ds ns es extra roots family with
   | none => #[#[0]]
   | some ⟨_,rs,q,members⟩ =>
     VariantCheckWire.reply (VariantCertificate.check (liftRules rs) q members fuel.toNat work.toNat)
+
+theorem run_eq (ds : Array UInt64) (ns : Array (Array UInt64)) (es : Array UInt64)
+    (extra : Array (Array UInt64)) (roots : Array UInt64) (family : Array (Array UInt64))
+    (fuel work : UInt64) :
+    run ds ns es extra roots family fuel work = match input ds ns es extra roots family with
+      | none => #[#[0]]
+      | some ⟨_,rs,q,members⟩ =>
+        VariantCheckWire.reply (VariantCertificate.check (liftRules rs) q members fuel.toNat work.toNat) := by
+  rw [run, inputR_eq]
 
 abbrev Kernel := Array UInt64 → Array (Array UInt64) → Array UInt64 → Array (Array UInt64) →
   Array UInt64 → Array (Array UInt64) → UInt64 → UInt64 → Array (Array UInt64)
@@ -555,17 +579,17 @@ structure Correct (kernel : Kernel) : Prop where
       ∀ pair ∈ members.zip rows, ∀ v, Observed q v → pair.2.subst.image v = pair.1.image v
 
 theorem correct : Correct run where
-  malformed := fun ds ns es extra roots family fuel work h => by simp [run,h]
+  malformed := fun ds ns es extra roots family fuel work h => by simp [run_eq,h]
   status := by
     intro ds ns es extra roots family fuel work d rs q members decoded
-    simp only [run,decoded]
+    simp only [run_eq,decoded]
     cases VariantCertificate.check (liftRules rs) q members fuel.toNat work.toNat with
     | accepted => exact .inl rfl
     | rejected reason index => exact .inr (.inl ⟨_,_,rfl⟩)
     | exhausted => exact .inr (.inr rfl)
   accepted := by
     intro ds ns es extra roots family fuel work d rs q members decoded ok canonical
-    simp only [run,decoded] at ok
+    simp only [run_eq,decoded] at ok
     exact VariantCertificate.accepted_reply canonical (VariantCheckWire.reply_accepted ok)
 
 end TamarinAlgebra.SessionVariantCheckWire

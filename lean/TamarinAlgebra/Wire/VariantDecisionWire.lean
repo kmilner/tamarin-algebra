@@ -75,7 +75,7 @@ theorem decides : Decides run := by
   have same : (fun fuel work => run ds ns es extra roots family fuel work) = fun fuel work =>
       VariantCheckWire.reply (check (liftRules rs) q members fuel.toNat work.toNat) := by
     funext fuel work
-    simp only [run,decoded]
+    simp only [run_eq,decoded]
   rw [same]
   exact VariantCheckWire.decision _ _ _
 

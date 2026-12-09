@@ -9,7 +9,7 @@ variable {n k : Nat}
 /-- Every input signature occurs among the representatives, including signatures
 whose hashes collide. Equality of the complete profile controls membership. -/
 private theorem collected (key : Fin n → Profile) (xs : List (Fin n))
-    (seen : Std.HashSet Profile) (stored : List (Fin n))
+    (seen : List Profile) (stored : List (Fin n))
     (inv : ∀ i, key i ∈ seen ↔ ∃ s ∈ stored, key s = key i) (i : Fin n)
     (present : i ∈ xs ∨ key i ∈ seen) : ∃ s ∈ collect key xs seen stored, key s = key i := by
   induction xs generalizing seen stored with
@@ -19,7 +19,7 @@ private theorem collected (key : Fin n → Profile) (xs : List (Fin n))
   | cons x xs ih =>
     by_cases inSet : seen.contains (key x) = true <;> simp only [collect,inSet,ite_true]
     · apply ih seen stored inv
-      have prior := Std.HashSet.contains_iff_mem.mp inSet
+      have prior := List.contains_iff_mem.mp inSet
       rcases present with inp | old
       · rcases List.mem_cons.mp inp with rfl | m
         · exact .inr prior
@@ -27,9 +27,9 @@ private theorem collected (key : Fin n → Profile) (xs : List (Fin n))
       · exact .inr old
     · apply ih
       · intro j
-        simp only [Std.HashSet.mem_insert,beq_iff_eq,inv,List.mem_cons]
+        simp only [inv,List.mem_cons]
         grind
-      · simp only [Std.HashSet.mem_insert,beq_iff_eq]
+      · simp only [List.mem_cons]
         rcases present with inp | old
         · rcases List.mem_cons.mp inp with rfl | m
           · exact .inr (.inl rfl)
@@ -38,7 +38,7 @@ private theorem collected (key : Fin n → Profile) (xs : List (Fin n))
 
 theorem covers (rs : List (Row n)) (i : Fin n) :
     ∃ j : Fin (representatives rs).length, profile rs ((representatives rs).get j) = profile rs i := by
-  obtain ⟨s,mem,eq⟩ := collected (profile rs) (List.finRange n) ∅ [] (by simp)
+  obtain ⟨s,mem,eq⟩ := collected (profile rs) (List.finRange n) [] [] (by simp)
     i (.inl (List.mem_finRange i))
   obtain ⟨j,rfl⟩ := List.get_of_mem mem
   exact ⟨j,eq⟩
@@ -60,7 +60,7 @@ def reference {n} (rs : List (Row n)) : List (Fin n) :=
 
 theorem representatives_eq (rs : List (Row n)) : representatives rs = reference rs := by
   let key := profile rs
-  have loop (xs : List (Fin n)) (seen : Std.HashSet Profile) (stored : List (Fin n))
+  have loop (xs : List (Fin n)) (seen : List Profile) (stored : List (Fin n))
       (inv : ∀ i, key i ∈ seen ↔ ∃ s ∈ stored, key s = key i) :
       collect key xs seen stored = List.eraseDupsBy.loop (fun i j => key i == key j) xs stored := by
     induction xs generalizing seen stored with
@@ -68,7 +68,7 @@ theorem representatives_eq (rs : List (Row n)) : representatives rs = reference 
     | cons x xs ih =>
       have agree : seen.contains (key x) = stored.any (fun j => key x == key j) := by
         apply Bool.eq_iff_iff.mpr
-        simp only [Std.HashSet.contains_iff_mem,inv,List.any_eq_true,beq_iff_eq]
+        simp only [List.contains_iff_mem,inv,List.any_eq_true,beq_iff_eq]
         exact exists_congr (fun s => and_congr_right (fun _ => eq_comm))
       cases e : seen.contains (key x) with
       | true => simp only [collect,List.eraseDupsBy.loop,←agree,e,ite_true]; exact ih _ _ inv
@@ -76,9 +76,9 @@ theorem representatives_eq (rs : List (Row n)) : representatives rs = reference 
         simp only [collect,List.eraseDupsBy.loop,←agree,e,Bool.false_eq_true,ite_false]
         apply ih
         intro j
-        simp only [Std.HashSet.mem_insert,beq_iff_eq,inv,List.mem_cons]
+        simp only [inv,List.mem_cons]
         grind
-  exact loop _ ∅ [] (by simp)
+  exact loop _ [] [] (by simp)
 
 /-- Move every source coordinate to a target coordinate having its
 coefficient profile. Contributions with the same destination add. -/

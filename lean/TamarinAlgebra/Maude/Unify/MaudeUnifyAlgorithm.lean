@@ -509,7 +509,7 @@ Variables are sorted once each and then repeated, which is the order that
 `normAC` gives their repetitions; other dags are normalized by `normAC`. -/
 def normPicks (sortOf : Nat → Option SortId) (f : s.ACSym) (picks : List (Dag s × Nat)) : List (Dag s) :=
   if picks.all (fun p => match p.1 with | .var _ => true | _ => false) then
-    ((picks.map fun p => (Dag.keyed r sortOf p.1, p.2)).mergeSort
+    (KernelList.mergeSort (picks.map fun p => (Dag.keyed r sortOf p.1, p.2))
       fun a b => Dag.cmpKeyed r sortOf a.1 b.1 != .gt).flatMap fun p => List.replicate p.2 p.1.1
   else Dag.normAC r sortOf f (picks.flatMap fun p => List.replicate p.2 p.1)
 
@@ -549,9 +549,9 @@ def normPicksFast (sortOf : Nat → Option SortId) (f : s.ACSym) (picks : List (
 theorem normPicks_eq_normPicksFast : @normPicks = @normPicksFast := by
   funext s i1 i2 i3 i4 r sortOf f picks
   match picks with
-  | [] => simp [normPicks, normPicksFast, expandKeyed]
-  | [(w, m)] => cases w <;> simp [normPicks, normPicksFast, isVarD, Dag.keyed]
-  | p :: q :: rest => simp only [normPicks, normPicksFast]; rw [expandKeyed_eq]
+  | [] => simp [normPicks, normPicksFast, expandKeyed, KernelList.mergeSort_eq]
+  | [(w, m)] => cases w <;> simp [normPicks, normPicksFast, isVarD, Dag.keyed, KernelList.mergeSort_eq]
+  | p :: q :: rest => simp only [normPicks, normPicksFast, KernelList.mergeSort_eq]; rw [expandKeyed_eq]
 
 /-- `normPicksFast` sorting short lists directly. -/
 def normPicksSmall (sortOf : Nat → Option SortId) (f : s.ACSym) (picks : List (Dag s × Nat)) : List (Dag s) :=
@@ -824,6 +824,7 @@ def renameOut (names : Array Nat) : Dag s → Dag s
   | .free f args => .free f (args.attach.map fun ⟨d, _⟩ => renameOut names d)
   | .comm f a b => .comm f (renameOut names a) (renameOut names b)
   | .ac f args => .ac f (args.attach.map fun ⟨d, _⟩ => renameOut names d)
+termination_by d => sizeOf d
 
 /-- The solved form of a final state: the cycle check, the instantiation, the
 assignment of maximal sorts to the free slots, and the names of the free

@@ -463,7 +463,7 @@ theorem mem_vars_normAC {r : Ranks s} {so : Nat → Option SortId} {f : s.ACSym}
     {x : Nat} (h : x ∈ (Dag.ac f (normAC r so f args)).vars) : ∃ a ∈ args, x ∈ a.vars := by
   rw [vars_ac, List.mem_flatMap] at h
   obtain ⟨e, he, hx⟩ := h
-  rw [normAC, (List.mergeSort_perm _ _).mem_iff] at he
+  rw [normAC, KernelList.mergeSort_eq, (List.mergeSort_perm _ _).mem_iff] at he
   rcases mem_flat he with he | ⟨inner, hi, he⟩
   · exact ⟨e, he, hx⟩
   · refine ⟨_, hi, ?_⟩
@@ -472,7 +472,7 @@ theorem mem_vars_normAC {r : Ranks s} {so : Nat → Option SortId} {f : s.ACSym}
 
 theorem wf_normAC (r : Ranks s) (so : Nat → Option SortId) (f : s.ACSym) {args : List (Dag s)}
     (hl : 2 ≤ args.length) (hw : ∀ a ∈ args, a.Wf) : (Dag.ac f (normAC r so f args)).Wf := by
-  rw [Wf, normAC, List.length_mergeSort]
+  rw [Wf, normAC, KernelList.mergeSort_eq, List.length_mergeSort]
   refine ⟨Nat.le_trans hl (length_flat f args), fun e he => ?_⟩
   rw [(List.mergeSort_perm _ _).mem_iff] at he
   rcases mem_flat he with he | ⟨inner, hi, he⟩
@@ -490,7 +490,7 @@ theorem mem_instArgs (r : Ranks s) (so : Nat → Option SortId) (σ : Nat → Op
   rcases List.mem_append.mp ((instArgs_perm r so σ f args).subset he) with h | h
   · obtain ⟨h1, h2⟩ := List.mem_filter.mp h
     exact .inl ⟨h1, by simpa using h2⟩
-  · rw [normAC, (List.mergeSort_perm _ _).mem_iff] at h
+  · rw [normAC, KernelList.mergeSort_eq, (List.mergeSort_perm _ _).mem_iff] at h
     rcases mem_flat h with h | ⟨inner, hi, h⟩
     · obtain ⟨d, hd, rfl⟩ := List.mem_map.mp h
       exact .inr ⟨d, (List.mem_filter.mp hd).1, .inl rfl⟩
@@ -500,7 +500,7 @@ theorem mem_instArgs (r : Ranks s) (so : Nat → Option SortId) (σ : Nat → Op
 theorem length_instArgs (r : Ranks s) (so : Nat → Option SortId) (σ : Nat → Option (Dag s)) (f : s.ACSym)
     (args : List (Dag s)) :
     args.length ≤ (instArgs r so f (args.attach.map fun ⟨d, _⟩ => (touched σ d, inst r so σ d))).length := by
-  rw [(instArgs_perm r so σ f args).length_eq, List.length_append, normAC, List.length_mergeSort]
+  rw [(instArgs_perm r so σ f args).length_eq, List.length_append, normAC, KernelList.mergeSort_eq, List.length_mergeSort]
   have := length_flat f ((args.filter (touched σ)).map (inst r so σ))
   rw [List.length_map] at this
   have p := List.filter_append_perm (touched σ) args

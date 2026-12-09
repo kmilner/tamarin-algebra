@@ -21,7 +21,8 @@ terms written as Lean values, without the machine words of the exports.
   `Theory.problem`, `Theory.equations` and `Theory.Denotes` lift that to
   equations, to the rules of the theory (its builtin rules first) and to
   substitutions.
-* `unify`, `matchTerms`, `certify`, `reduce`, `variants`: the operations.
+* `unify`, `matchTerms`, `certify`, `reduce`, `variants`, `variantsCheck`:
+  the operations.
   Each encodes its arguments as the packets of an export of
   `TamarinAlgebra/Runtime.lean`, calls it with a `poll` that never says stop
   when it takes one, and decodes the reply. A reply is `.answer`, `.gaveUp`
@@ -30,7 +31,8 @@ terms written as Lean values, without the machine words of the exports.
 
 What each answer means is stated in `TamarinAlgebra/Contract.lean`, section
 "Typed API" (`Api.unify_correct`, `Api.matchTerms_correct`,
-`Api.certify_sound`, `Api.reduce_correct`, `Api.variants_correct`), in terms
+`Api.certify_sound`, `Api.reduce_correct`, `Api.variants_correct`,
+`Api.variantsCheck_correct`), in terms
 of the definitions of `Spec/` applied to the denotations of the inputs and the
 outputs. `Tests/ApiExample.lean` shows them in use.
 -/
@@ -64,9 +66,48 @@ inductive Term where
   | var (id : Nat) (sort : SortId)
   | name (id : Nat) (sort : SortId)
   | app (symbol : Symbol) (args : List Term)
-  deriving Repr, BEq
+  deriving Repr
 
 instance : Inhabited Term := ⟨.var 0 .msg⟩
+
+mutual
+/-- Syntactic equality of terms, by structural recursion, so that the kernel
+evaluates it (`==` and `=` on replies under `decide +kernel`). -/
+def Term.beq : Term → Term → Bool
+  | .var i s, .var j t => decide (i = j) && decide (s = t)
+  | .name i s, .name j t => decide (i = j) && decide (s = t)
+  | .app f xs, .app g ys => decide (f = g) && Term.beqArgs xs ys
+  | _, _ => false
+
+def Term.beqArgs : List Term → List Term → Bool
+  | [], [] => true
+  | x :: xs, y :: ys => Term.beq x y && Term.beqArgs xs ys
+  | _, _ => false
+end
+
+mutual
+theorem Term.beq_iff : ∀ (x y : Term), Term.beq x y = true ↔ x = y
+  | .var i s, .var j t => by simp [Term.beq]
+  | .name i s, .name j t => by simp [Term.beq]
+  | .app f xs, .app g ys => by
+    simp only [Term.beq, Bool.and_eq_true, decide_eq_true_eq, Term.beqArgs_iff xs ys, app.injEq]
+  | .var _ _, .name _ _ | .var _ _, .app _ _ | .name _ _, .var _ _ | .name _ _, .app _ _
+  | .app _ _, .var _ _ | .app _ _, .name _ _ => by simp [Term.beq]
+
+theorem Term.beqArgs_iff : ∀ (xs ys : List Term), Term.beqArgs xs ys = true ↔ xs = ys
+  | [], [] => by simp [Term.beqArgs]
+  | x :: xs, y :: ys => by
+    simp only [Term.beqArgs, Bool.and_eq_true, Term.beq_iff x y, Term.beqArgs_iff xs ys, List.cons.injEq]
+  | [], _ :: _ | _ :: _, [] => by simp [Term.beqArgs]
+end
+
+instance : BEq Term := ⟨Term.beq⟩
+
+instance : LawfulBEq Term where
+  eq_of_beq h := (Term.beq_iff _ _).mp h
+  rfl := (Term.beq_iff _ _).mpr rfl
+
+instance : DecidableEq Term := fun x y => decidable_of_iff _ (Term.beq_iff x y)
 
 /-- A theory: its signature and its user rules, each oriented left to right.
 The builtin rules of the enabled builtins are added to the user rules. A rule
@@ -83,7 +124,7 @@ abbrev Subst := List (Variable × Term)
 structure Variant where
   subst : Subst
   values : List Term
-  deriving Repr, BEq
+  deriving Repr, BEq, ReflBEq, LawfulBEq, DecidableEq
 
 /-- The reply of an operation. `gaveUp` claims nothing; `malformed` is the
 reply to an input that does not denote (see each operation). -/
@@ -91,7 +132,7 @@ inductive Reply (α : Type) where
   | answer (a : α)
   | gaveUp
   | malformed
-  deriving Repr, BEq
+  deriving Repr, BEq, ReflBEq, LawfulBEq, DecidableEq
 
 /-! ## What a term means -/
 
@@ -167,6 +208,87 @@ def Theory.equations (T : Theory) : Option (Problem T.Sig) := do
   let bs ← T.signature.builtinEquations (dictionary T.signature)
   let us ← T.problem T.rules
   return TableAmbient.liftRules bs ++ us
+
+/-! ## The builtin rules as data
+
+The rules `Theory.equations` puts before the user's, written as terms a user
+writes, in the order, variable numbering and argument order of the library
+(`Spec/Wire/Theory.lean`): `x1`, `x2`, `x3` are the variables `1`, `2`, `3` of
+sort msg. The numbering and order are part of the interface
+(`Api.equations_builtinRules`). -/
+
+namespace Builtin
+
+def x1 : Term := .var 1 .msg
+
+def x2 : Term := .var 2 .msg
+
+def x3 : Term := .var 3 .msg
+
+def exp (a b : Term) : Term := .app .exp [a, b]
+
+def inv (a : Term) : Term := .app .inv [a]
+
+def one : Term := .app .one []
+
+def dhNeutral : Term := .app .dhNeutral []
+
+def mult (a b : Term) : Term := .app .mult [a, b]
+
+def xor (a b : Term) : Term := .app .xor [a, b]
+
+def zero : Term := .app .zero []
+
+def pmult (a b : Term) : Term := .app .pmult [a, b]
+
+def em (a b : Term) : Term := .app .em [a, b]
+
+/-- Diffie–Hellman. Rules 6, 9 and 11 are marked: each is the AC extension
+`mult(l, mult(y, z)) → mult(r, z)` of rule `mult(l, y) → r` (rules 7, 10 and
+12), followed for rule 6 by `mult(z, one) → z`. -/
+def dh : List (Term × Term × Bool) := [
+  (exp x1 one, x1, false),
+  (exp dhNeutral x1, dhNeutral, false),
+  (exp (exp x1 x2) x3, exp x1 (mult x2 x3), false),
+  (inv (inv x1), x1, false),
+  (inv one, one, false),
+  (inv (mult (inv x1) x2), mult x1 (inv x2), false),
+  (mult x1 (mult (inv x1) x2), x2, true),
+  (mult x1 (inv x1), one, false),
+  (mult x1 one, x1, false),
+  (mult (inv (mult x1 x2)) (mult x2 x3), mult (inv x1) x3, true),
+  (mult (inv (mult x1 x2)) x2, inv x1, false),
+  (mult (inv x1) (mult (inv x2) x3), mult (inv (mult x1 x2)) x3, true),
+  (mult (inv x1) (inv x2), inv (mult x1 x2), false)]
+
+/-- Exclusive or. Rule 1 is marked: the AC extension of rule 0, followed by
+rule 2. -/
+def xorRules : List (Term × Term × Bool) := [
+  (xor x1 x1, zero, false),
+  (xor x1 (xor x1 x2), x2, true),
+  (xor x1 zero, x1, false)]
+
+/-- Bilinear pairing. No rule is marked (`pmult` is free, `em` commutative). -/
+def bp : List (Term × Term × Bool) := [
+  (pmult x3 (pmult x2 x1), pmult (mult x3 x2) x1, false),
+  (pmult one x1, x1, false),
+  (em x1 (pmult x2 x3), exp (em x1 x3) x2, false)]
+
+end Builtin
+
+/-- The rules of the enabled builtins, `(lhs, rhs, extension)`, in the order
+of `Theory.equations`. Multisets, natural numbers and user AC symbols add
+none. `extension` marks an AC extension rule: each instance of its left side
+rewrites, and reduces to the same instance of its right side, with the
+unmarked rules alone (`Api.equations_stated`). -/
+def Theory.builtinRules (T : Theory) : List (Term × Term × Bool) :=
+  (if T.signature.dh then Builtin.dh else []) ++ (if T.signature.xor then Builtin.xorRules else []) ++
+    (if T.signature.bp then Builtin.bp else [])
+
+/-- The stated equations of the theory: its unmarked builtin rules, then the
+user's rules. -/
+def Theory.statedRules (T : Theory) : List (Term × Term) :=
+  ((T.builtinRules.filter fun r => !r.2.2).map fun r => (r.1, r.2.1)) ++ T.rules
 
 /-- The term a variable is sent to. -/
 def Subst.image (a : Subst) (v : Variable) : Term :=
@@ -600,5 +722,60 @@ def variants (T : Theory) (ts : List Term) (fuel : Nat) : Reply (List Variant) :
         | none => .gaveUp
       | none => .gaveUp
     | none => .gaveUp
+
+/-- The terms of a family of substitutions, in order: for each binding of
+each member, the variable, then its image. -/
+def familyTerms (family : List Subst) : List Term :=
+  family.flatMap fun a => a.flatMap fun b => [.var b.1.id b.1.sort, b.2]
+
+/-- The family rows of the variant check: given the roots of `familyTerms
+family`, for each member the (variable row, image row) pairs of its bindings. -/
+def familyRows (roots : List UInt64) : List Subst → List (Array UInt64)
+  | [] => []
+  | a :: rest => (roots.take (2 * a.length)).toArray :: familyRows (roots.drop (2 * a.length)) rest
+
+/-- Checks that `family` is a complete family of variants of the terms `ts`
+under the rules of the theory, and answers it with the values of each member
+(`Api.variantsCheck_correct`, the conclusion of `Api.variants_correct`). It
+runs the variant check of the exports (`tamarin_theory_variant_check`) on the
+family, at depth `fuel` and without a work limit, and reduces the query under
+each member with `reduce`, as `variants` does.
+
+It is meant for a proof that evaluates in the kernel, where the generator
+behind `variants` does not (its memo tables are hash maps): compute the family
+by any untrusted means, for instance the substitutions of the answer of the
+compiled `variants`, write it into the proof as a literal, and prove
+`variantsCheck T ts family fuel = .answer rows` by `decide +kernel`. A
+substitution is as in `Subst`: a variable without a binding is sent to itself,
+so the empty substitution `[]` is the identity variant. A binding of a variable
+that occurs in no term of `ts` is checked but plays no part, and the answer
+lists, for each member in order, its bindings of the variables of `ts` (each
+variable once, in order of first occurrence) and their values.
+
+`.gaveUp` when the rows of the query and the family do not fit in words, when
+the check rejects the family (it is not complete, a member is not a variant, an
+image does not have the sort of its variable) or does not reach a verdict
+within `fuel`, or when `reduce` gives up on a value; it claims nothing.
+`.malformed` exactly when the theory is not well formed or a term of `ts` or
+of the family does not denote (`Api.variantsCheck_malformed`). -/
+def variantsCheck (T : Theory) (ts : List Term) (family : List Subst) (fuel : Nat) : Reply (List Variant) :=
+  let S := T.signature
+  if !(T.wellFormed && (ts.mapM T.denote).isSome && ((familyTerms family).mapM T.denote).isSome) then
+    .malformed
+  else if !T.callFits (ts ++ familyTerms family) then .gaveUp
+  else
+    let e := encode S (ts ++ familyTerms family)
+    let roots := (encode S ts).2
+    let rows := (familyRows (e.2.toList.drop ts.length) family).toArray
+    let reply := Executable.theoryVariantCheck never T.table.flags T.table.free T.table.ac T.table.nodes
+      T.table.rules e.1 roots rows (clamp fuel) 0
+    if reply == #[#[1]] then
+      match readMembers T (Term.varsArgs ts).eraseDups e.1 roots rows with
+      | some members =>
+        match members.mapM (values T ts fuel) with
+        | some rows => .answer rows
+        | none => .gaveUp
+      | none => .gaveUp
+    else .gaveUp
 
 end TamarinAlgebra.Api

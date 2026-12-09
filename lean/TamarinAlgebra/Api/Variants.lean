@@ -240,6 +240,79 @@ theorem splitFamily_reply {more family : Array (Array UInt64)} {x : Array (Array
 theorem splitFamily_gaveUp (r : UInt64) : splitFamily #[#[3, r]] = none := by
   simp [splitFamily]
 
+/-! ## The calls of `variantsCheck` -/
+
+theorem argRows_append (S : TamarinAlgebra.Theory.Signature) :
+    ∀ (ts us : List Term) (R : Array (Array UInt64)) (roots : Array UInt64),
+      Term.argRows S (ts ++ us) R roots =
+        Term.argRows S us (Term.argRows S ts R roots).1 (Term.argRows S ts R roots).2
+  | [], _, _, _ => rfl
+  | t :: ts, us, R, roots => by
+    simp only [List.cons_append, Term.argRows]
+    exact argRows_append S ts us _ _
+
+theorem argRows_roots_size (S : TamarinAlgebra.Theory.Signature) :
+    ∀ (ts : List Term) (R : Array (Array UInt64)) (roots : Array UInt64),
+      (Term.argRows S ts R roots).2.size = roots.size + ts.length
+  | [], _, _ => by simp [Term.argRows]
+  | t :: ts, R, roots => by
+    simp only [Term.argRows, argRows_roots_size S ts, Array.size_push, List.length_cons]
+    omega
+
+/-- The roots of `ts ++ us` begin with those of `ts`, one for each term. -/
+theorem encode_append_roots (S : TamarinAlgebra.Theory.Signature) (ts us : List Term) :
+    ∃ cs, (encode S (ts ++ us)).2 = (encode S ts).2 ++ cs ∧ (encode S ts).2.size = ts.length := by
+  obtain ⟨_, cs, h⟩ := argRows_prefix S us (encode S ts).1 (encode S ts).2
+  refine ⟨cs, ?_, by simp [encode, argRows_roots_size]⟩
+  simp only [encode]
+  rw [argRows_append]
+  exact congrArg Prod.snd h
+
+theorem denoteArgs_append {S : TamarinAlgebra.Theory.Signature} {ts us : List Term}
+    {ys zs : List (TamarinAlgebra.Term (Sig S))} (hys : denoteArgs S ts = some ys)
+    (hzs : denoteArgs S us = some zs) : denoteArgs S (ts ++ us) = some (ys ++ zs) := by
+  rw [denoteArgs_eq] at hys hzs ⊢
+  simp [List.mapM_append, hys, hzs]
+
+/-- The terms the variant check reads at the roots of the query, from rows
+that encode the query followed by further terms, are the denotations of the
+query. -/
+theorem checkInput_query {S : TamarinAlgebra.Theory.Signature} {T : TamarinAlgebra.Theory.Table}
+    {ts us : List Term} {ys zs : List (TamarinAlgebra.Term (Sig S))} (hys : denoteArgs S ts = some ys)
+    (hzs : denoteArgs S us = some zs) (enc : encodable S (ts ++ us) = true)
+    (small : T.packet.ns.size + (encode S (ts ++ us)).1.size < UInt64.size)
+    {family : Array (Array UInt64)} {rs : Problem (dictionary S).sig} {q : List (TamarinAlgebra.Term (Sig S))}
+    {members : List (Substitution (Sig S))}
+    (h : T.checkInput (encode S (ts ++ us)).1 (encode S ts).2 family = some ⟨dictionary S, rs, q, members⟩) :
+    q = ys := by
+  obtain ⟨base, more, hg, hext, hq, _⟩ := checkInput_some h
+  have size := graph_size hg
+  obtain ⟨more', hext', moreSize, hroots⟩ := extend_decode base (denoteArgs_append hys hzs) enc
+    (by rw [size]; exact small)
+  have hfurther : T.further (encode S (ts ++ us)).1 =
+      TamarinAlgebra.Theory.moveRows base.size (encode S (ts ++ us)).1 := by
+    rw [size]
+    rfl
+  rw [hfurther, hext'] at hext
+  cases hext
+  rw [Array.toList_map, List.mapM_map] at hq
+  have fe : ((fun id : UInt64 => SessionWire.fetch base more id.toNat) ∘ T.term (encode S (ts ++ us)).1) =
+      fun i => more[i.toNat]? := by
+    funext i
+    simp only [Function.comp, TamarinAlgebra.Theory.Table.term]
+    rw [← size]
+    exact fetch_place rfl moreSize (by rw [size]; exact small) i
+  rw [fe] at hq
+  obtain ⟨cs, hcs, len⟩ := encode_append_roots S ts us
+  rw [hcs, Array.toList_append, List.mapM_append, hq] at hroots
+  simp only [Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.bind_eq_some_iff,
+    Option.some.injEq] at hroots
+  obtain ⟨b, _, hb⟩ := hroots
+  have lq : q.length = ys.length := by
+    rw [← aligned_length (mapM_aligned hq), Array.length_toList, len, ← aligned_length (mapM_aligned
+      ((denoteArgs_eq S ts).symm.trans hys))]
+  exact (List.append_inj hb lq).1
+
 theorem splitFamily_malformed : splitFamily #[#[0]] = none := by
   simp [splitFamily]
 
@@ -432,6 +505,65 @@ theorem variants_correct_of
       obtain ⟨rows', den, al⟩ := members_values sound certified malformed c heq hys' members rows0 rowsT len
         agree (fun r hr v ov => (vr.safe r hr).domain v ov) hrows
       exact ⟨_, _, rows', heq, hys, den, variantReply_values vr al⟩
+
+
+/-- `variantsCheck`, from what the contract says of the exports it calls:
+`theoryVariantCheck_certified` for the family, those of `certify` and `reduce`
+for the table and the values. -/
+theorem variantsCheck_correct_of
+    (check : ∀ {T : TamarinAlgebra.Theory.Table} {extra roots family fuel work d rs q members budget},
+      T.checkInput extra roots family = some ⟨d, rs, q, members⟩ →
+      Executable.theoryCertify T.flags T.free T.ac T.nodes T.rules budget = .accepted →
+      Executable.theoryVariantCheck never T.flags T.free T.ac T.nodes T.rules extra roots family fuel work =
+        #[#[1]] →
+      ∃ rows, VariantReply (ruleRoot (TableAmbient.liftRules rs)) q [] rows ∧
+        rows.length = members.length ∧
+        ∀ pair ∈ members.zip rows, ∀ v, Observed q v → pair.2.subst.image v = pair.1.image v)
+    {T : Theory} {budget : Nat} {ts : List Term} {family : List Subst} {fuel : Nat} {rows : List Variant}
+    (c : certify T budget = .accepted) (h : variantsCheck T ts family fuel = .answer rows) :
+    ∃ R q rows', T.equations = some R ∧ ts.mapM T.denote = some q ∧ Aligned T.DenotesVariant rows rows' ∧
+      VariantReply (ruleRoot R) q [] rows' := by
+  obtain ⟨_, _, hit, rs, hin, heq, cert⟩ := table_certified sound c
+  simp only [variantsCheck] at h
+  split at h
+  · cases h
+  rename_i c1
+  split at h
+  · cases h
+  rename_i c2
+  simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, Option.isSome_iff_exists] at c1 c2
+  obtain ⟨⟨_, ys, hys⟩, zs, hzs⟩ := c1
+  have hys' : denoteArgs T.signature ts = some ys := by rw [denoteArgs_eq]; exact hys
+  have hzs' : denoteArgs T.signature (familyTerms family) = some zs := by rw [denoteArgs_eq]; exact hzs
+  simp only [Theory.callFits, Bool.and_eq_true, decide_eq_true_eq] at c2
+  obtain ⟨⟨_, enc⟩, small⟩ := c2
+  split at h
+  case isFalse => cases h
+  rename_i accepted
+  have accepted := eq_of_beq accepted
+  split at h
+  case h_2 => cases h
+  rename_i membersT hrm
+  unfold readMembers at hrm
+  split at hrm
+  case h_2 => cases hrm
+  rename_i d' rs' q members hci
+  simp only [Option.some.injEq] at hrm
+  subst hrm
+  have hin' := TamarinAlgebra.Theory.checkInput_table hci
+  rw [hin] at hin'
+  simp only [Option.some.injEq] at hin'
+  cases hin'
+  obtain rfl := checkInput_query hys' hzs' enc small hci
+  split at h
+  case h_2 => cases h
+  rename_i rowsT hrows
+  simp only [Reply.answer.injEq] at h
+  subst h
+  obtain ⟨rows0, vr, len, agree⟩ := check hci hit accepted
+  obtain ⟨rows', den, al⟩ := members_values sound certified malformed c heq hys' members rows0 rowsT len
+    agree (fun r hr v ov => (vr.safe r hr).domain v ov) hrows
+  exact ⟨_, _, rows', heq, hys, den, variantReply_values vr al⟩
 
 end
 
