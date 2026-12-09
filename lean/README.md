@@ -609,7 +609,7 @@ compiled on the terms of protocol rules, with a time bound for each.
   `TamarinAlgebra/Api/Report.lean`, not in the proof root: pinning them would record the
   certifier's checks, and with them about 400 constants of implementation code that may change in
   place, in `SpecManifest.txt`.
-- **Audit.** The operations are no exports. The twenty-three statements of "Typed API" mention none,
+- **Audit.** The operations are no exports. The thirty statements of "Typed API" mention none,
   so `ExportManifest.txt` lists them under `other`; everything they depend on, down to the exports
   they call (followed by type only), is recorded in `SpecManifest.txt` by value, the operations
   included. Changing a definition of `TamarinAlgebra/Api.lean` that a statement reaches fails the
@@ -644,6 +644,52 @@ compiled on the terms of protocol rules, with a time bound for each.
   `DecidableEq Variable` casts its answer along the equality of the identifiers, the kernel checks
   that equality on the identifiers as they are written, and on the answers of
   `x + y + z = u + v` as the unifier writes them that check had not finished after 50 minutes.
+
+
+#### What a client may rely on
+
+A client that imports `TamarinAlgebra.Contract` should need nothing else. These are its interface:
+
+- **The operations and their statements**, in the section "Typed API" of the proof root, pinned in
+  `ExportManifest.txt`, with every definition they mention pinned in `SpecManifest.txt`.
+- **The signature of a theory, its names, and equality modulo B.** A term of `Theory.Sig T` is read
+  without the layout of that signature. Its free, commutative and AC symbols are written by the
+  symbols `T.freeSym f`, `T.cSym f` and `T.acSym f`; `T.freeSymbols : List (Symbol × Nat)` (with
+  the number of arguments), `T.cSymbols` and `T.acSymbols` list them as data, which evaluates in
+  the kernel, so a client can iterate over them in a Boolean check. On a valid signature
+  (`Api.certify_valid`: a certified theory has one) those lists are exactly the symbols of the
+  three kinds (`Api.sig_symbols`), and no two symbols of `Theory.Sig T`, of one kind or two, are
+  written alike (`Api.sig_injective`). Without natural numbers every symbol and argument has sort
+  msg (`Api.sig_sorts`). The atoms are the names: `T.name id s` and `T.nameOf` are inverse,
+  `T.name id s` has sort `s`, and the term `.name id s` denotes it (`Api.sig_names`).
+  `T.equalModB x y` asks the matcher, with no variable bindable, whether `x` and `y` denote terms
+  equal modulo B: `Api.matchTerms_equivB` says what a match answer means, and `Api.equalModB_iff`
+  that, for denoting terms, `equalModB` is `true` exactly when the signature is valid, the rows of
+  the two terms fit in words (`encodable`) and the denotations are `EquivB`; so it is never `false`
+  on equal terms of a valid signature that fit. It evaluates in the kernel (`Tests/KernelEval.lean`).
+- **The specification.** `Rewriting.ruleRoot`, `Step`, `StepModulo`, `Reduces`, `Normal`,
+  `NormalForm`, `EquivB`, `Rewriting.Aligned`, `MaudeOperations.CanonicalPresentation` and its
+  fields (`terminating`, `confluent`, `sortPreserving`), `ReductionReply`, `VariantReply`,
+  `CompleteVariants` and `ReferenceReduction.Bound` (a definition of the specification despite its
+  namespace) are definitions of `Spec/`, pinned in `SpecManifest.txt`. With them come lemmas of
+  `Spec/`, proved and stated over those definitions only: `Term.mem_variables`; for `Aligned`
+  (`Spec/Rewriting.lean`) `Aligned.length`, `mem_left`, `mem_right`, `mono`, `imp`, `of_forall`,
+  `flip`, `comp`, `zip3`, `map_iff`, `append`, `split`, `mapM_iff` and `of_mapM`; for normal
+  forms `Rewriting.normal_equiv` (normality is invariant modulo B), `normal_free_child`,
+  `normal_comm_children`, `normal_ac_children`, `normal_reduces_equiv` (a reduction from a normal
+  term is an equality modulo B), `normal_join_equiv` (two normal terms with a common reduct are
+  equal modulo B) and `MaudeOperations.CanonicalPresentation.normal_equivB` (on a canonical
+  presentation, two normal terms a term reduces to are equal modulo B). A lemma is not pinned by a
+  manifest; it is kept with its name and statement, and a change to one is a change of the
+  interface.
+
+Everything else under `TamarinAlgebra` is implementation and may change in any release: the wire
+layout behind `Theory.Sig` (`TotalUnifyWire.Symbol`, `decl`, `info`, `sortOf`, `Whole.Decl`, the
+`Sum` of `TableAmbient.sig`, names as `Sum.inr (id, s)`), the reference procedures (for instance
+`ReferenceMatching.equal`, whose statements are not pinned) and the lemmas of
+`TamarinAlgebra/Api/` and the other implementation modules. The v0.3 names `Api.aligned_length`,
+`Api.aligned_mem_left`, `Api.aligned_mem_right`, `Api.aligned_zip3`, `Api.mapM_aligned` and
+`Api.aligned_mapM` remain as aliases of the lemmas above.
 
 ### Optimising a pinned export
 

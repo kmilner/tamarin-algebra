@@ -260,6 +260,8 @@ theorem equations_stated {T : Theory} {R : Problem T.Sig} (h : T.equations = som
 
 So the reduction and variant replies of the rules are those of the stated equations, and a canonical presentation of the rules is one of the stated equations (`equations_stated_canonical`).
 
+A client reads the terms of `Theory.Sig T` without the layout of that signature: the lists `Theory.freeSymbols`, `Theory.cSymbols` and `Theory.acSymbols` and the names `Theory.name` say what its symbols and atoms are (`sig_symbols`, `sig_injective`, `sig_sorts`, `sig_names`), and `Theory.equalModB` decides equality modulo the axioms in the kernel (`equalModB_iff`). [`lean/README.md`](lean/README.md#what-a-client-may-rely-on) lists what a client may rely on; the rest of `TamarinAlgebra` is implementation.
+
 [`lean/README.md`](lean/README.md#the-typed-api) says when each operation gives up and how the audit pins the interface.
 
 ## Continuous integration
