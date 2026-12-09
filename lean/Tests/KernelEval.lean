@@ -1,4 +1,5 @@
 import TamarinAlgebra.Api
+import TamarinAlgebra.Api.Kernel
 import Lean
 
 /-! # The typed API in the kernel
@@ -282,6 +283,19 @@ def ruleFamily : List Subst :=
 
 example : (variantsCheck pairSenc rule ruleFamily 1000 matches .answer _) = true := by decide +kernel
 
+/-- The same checks through `variantsCheckK`, which computes the reply of
+`variantsCheck` (`variantsCheckK_eq`) in less time and memory in the kernel:
+the goal is stated with `variantsCheckK`, closed by `decide +kernel` and
+rewritten. -/
+example : variantsCheck dhT [exp a x] [[(⟨0, .msg⟩, r 0)], [(⟨0, .msg⟩, .app .one [])]] 1000 = .answer
+    [⟨[(⟨0, .msg⟩, r 0)], [exp a (r 0)]⟩, ⟨[(⟨0, .msg⟩, .app .one [])], [a]⟩] := by
+  rw [← variantsCheckK_eq]
+  decide +kernel
+
+example : (variantsCheckK pairSenc rule ruleFamily 1000 matches .answer _) = true := by decide +kernel
+
+example : variantsCheckK pairSenc [fst y] [[(⟨1, .msg⟩, r 0)]] 1000 = .gaveUp := by decide +kernel
+
 /-- An image that does not denote: `user 7` is not a symbol of `pairSenc`. -/
 example : variantsCheck pairSenc [fst y] [[(⟨1, .msg⟩, .app (.user 7) [])]] 1000 = .malformed := by
   decide +kernel
@@ -338,7 +352,7 @@ example : variantsCheck pairSenc [pair (fst y) x] [[], [(⟨1, .msg⟩, pair w z
 /-! ## What the kernel cannot unfold
 
 Every definition reachable from the values of `Api.unify`, `Api.matchTerms`,
-`Api.reduce`, `Api.certify`, the variant check and `Api.variantsCheck`, followed through the values
+`Api.reduce`, `Api.certify`, the variant check, `Api.variantsCheck` and `Api.variantsCheckK`, followed through the values
 of definitions, is something the kernel can unfold: no opaque constant (a
 `partial` definition, `mixHash`, `System.Platform.getNumBits` behind the hash
 maps and sets of `Std`) and no well-founded recursion through `WellFounded.fix`,
@@ -353,7 +367,7 @@ open Lean in
 run_cmd do
   let env ← getEnv
   let roots := [``Api.unify, ``Api.matchTerms, ``Api.reduce, ``Api.certify,
-    ``Executable.theoryVariantCheck, ``Api.variantsCheck]
+    ``Executable.theoryVariantCheck, ``Api.variantsCheck, ``Api.variantsCheckK]
   let unread := [``panicWithPosWithDecl, ``panicWithPos, ``mkPanicMessage,
     ``mkPanicMessageWithDecl, ``VariantCertificate.codes]
   let mut seen : NameSet := {}
