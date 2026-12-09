@@ -1729,6 +1729,60 @@ theorem variantsCheck_malformed (T : Theory) (ts : List Term) (family : List Sub
       (T.wellFormed && (ts.mapM T.denote).isSome && ((familyTerms family).mapM T.denote).isSome) = false :=
   variantsCheck_malformed_iff T ts family fuel
 
+/-! ### The stated equations
+
+`Theory.equations` are the denotations of `Theory.builtinRules`, a table of
+data in a fixed variable numbering and argument order, followed by the user
+rules. The rules marked in that table are AC extension rules: rewriting modulo
+B rewrites under every rearrangement of an AC product, so each is redundant
+over the unmarked ones (`redundant_rule`), and the stated equations
+(`Theory.statedRules`) have the reductions and normal forms of the rules of
+the theory (`equations_stated`), and so their reduction and variant replies
+(`equations_stated_canonical`). -/
+
+/-- A rule whose every instance reduces with `E` to the same instance of its
+right side, and whose left side `E` already rewrites, changes neither the
+reductions nor the normal forms of `E`. -/
+theorem redundant_rule {s : Signature} {E : Problem s} {r : Equation s}
+    (reach : ∀ σ : Substitution s, Reduces (ruleRoot E) (σ.apply r.lhs) (σ.apply r.rhs))
+    (reducible : ∀ σ : Substitution s, ∃ u, StepModulo (ruleRoot E) (σ.apply r.lhs) u) :
+    (∀ a b, Reduces (ruleRoot (r :: E)) a b ↔ Reduces (ruleRoot E) a b) ∧
+      ∀ t, Normal (ruleRoot (r :: E)) t ↔ Normal (ruleRoot E) t :=
+  StatedRules.redundant_rule_of reach reducible
+
+/-- The rules of a theory are the denotations of its builtin rules, as data,
+followed by the user rules. -/
+theorem equations_builtinRules (T : Theory) :
+    T.equations = (do
+      guard (T.rules.all fun e => !e.1.hasName && !e.2.hasName)
+      T.problem ((T.builtinRules.map fun r => (r.1, r.2.1)) ++ T.rules)) :=
+  equations_builtinRules_of T
+
+/-- The stated equations of a theory with rules denote a part `E` of its
+rules, and every table between `E` and the rules has the reductions and normal
+forms of the rules. -/
+theorem equations_stated {T : Theory} {R : Problem T.Sig} (h : T.equations = some R) :
+    ∃ E, T.problem T.statedRules = some E ∧ (∀ e ∈ E, e ∈ R) ∧
+      ∀ E' : Problem T.Sig, (∀ e ∈ E, e ∈ E') → (∀ e ∈ E', e ∈ R) →
+        (∀ a b, Reduces (ruleRoot E') a b ↔ Reduces (ruleRoot R) a b) ∧
+        (∀ t, Normal (ruleRoot E') t ↔ Normal (ruleRoot R) t) :=
+  equations_stated_of h
+
+/-- What `certify_sound`, `reduce_correct` and `variants_correct` say of the
+rules of a theory holds of its stated equations, and of every table between
+them and the rules: range restriction and the canonical presentation carry
+over, and the finite variant property, reduction replies and variant replies
+are the same. -/
+theorem equations_stated_canonical {T : Theory} {R : Problem T.Sig} (h : T.equations = some R) :
+    ∃ E, T.problem T.statedRules = some E ∧ (∀ e ∈ E, e ∈ R) ∧
+      ∀ E' : Problem T.Sig, (∀ e ∈ E, e ∈ E') → (∀ e ∈ E', e ∈ R) →
+        (ReferenceReduction.Bound R → ReferenceReduction.Bound E') ∧
+        (CanonicalPresentation (ruleRoot R) → CanonicalPresentation (ruleRoot E')) ∧
+        (FiniteVariantProperty (ruleRoot E') ↔ FiniteVariantProperty (ruleRoot R)) ∧
+        (∀ t u, ReductionReply (ruleRoot E') t u ↔ ReductionReply (ruleRoot R) t u) ∧
+        (∀ q avoid rows, VariantReply (ruleRoot E') q avoid rows ↔ VariantReply (ruleRoot R) q avoid rows) :=
+  equations_stated_canonical_of h
+
 end TamarinAlgebra.Api
 
 open Lean Meta in

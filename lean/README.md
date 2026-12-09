@@ -489,7 +489,8 @@ API" of the proof root, say what an answer means about the denotations of the in
   the declared symbols and every name as an ambient name. An application is built by
   `SessionWire.app` from the symbol's wire code (`Symbol.code`), so `.exp` means the symbol `exp` of
   `Spec/Wire/Theory.lean`. `Theory.equations` are the builtin rules (`builtinEquations`), lifted,
-  followed by the user rules. A substitution is a list of bindings (`Api.Subst`) and denotes every
+  followed by the user rules: the denotations of the table `Theory.builtinRules`, then the user
+  rules (`Api.equations_builtinRules`, below). A substitution is a list of bindings (`Api.Subst`) and denotes every
   substitution with those images (`Theory.Denotes`); a variant adds its values
   (`Theory.DenotesVariant`).
 - **Proofs.** Each statement is proved from the statements of the exports it calls, which its
@@ -524,6 +525,36 @@ API" of the proof root, say what an answer means about the denotations of the in
 - **Normal forms exist.** `MaudeOperations.CanonicalPresentation.exists_reply`: on a canonical
   presentation (`certify_sound`) every term has a reduction reply, a normal form unique modulo B,
   whether or not `reduce` computes it within its fuel.
+- **The builtin rules as data.** `Theory.builtinRules T` lists the rules of the enabled builtins
+  as triples `(lhs, rhs, extension)` of `Api.Term`, and `Api.equations_builtinRules` says that
+  `T.equations` is the denotation of that table without the marks, followed by the user rules.
+  The decoder keeps its own copy (`Spec/Wire/Theory.lean`, reference code that must not change);
+  the theorem ties the two together. The variable numbering of the table (`x1`, `x2`, `x3` are
+  `.var 1 .msg`, `.var 2 .msg`, `.var 3 .msg`), the argument order and the order of the rules
+  are part of the interface: a client may compare its own table with it literally, by
+  `decide +kernel` (`Tests/BuiltinRules.lean`, which prints each table). Multisets, natural
+  numbers and user AC symbols add no rules: the rules of a user AC symbol, a unit and its
+  extension included, are user rules.
+- **Extension rules.** The marked rules are Diffie–Hellman rules 6, 9 and 11 and exclusive-or rule
+  1; the bilinear-pairing rules are not marked (`pmult` is free; `em` is commutative, so
+  `em(pmult(x2, x3), x1)` is the same rule modulo B). Each marked rule is the AC extension
+  `f(a, f(b, c)) → f(r, c)` of an unmarked rule `f(a, b) → r`: Diffie–Hellman 6 of 7, 9 of 10,
+  11 of 12, exclusive or 1 of 0; Diffie–Hellman 6 and exclusive or 1 then drop the unit with rule
+  8 (`mult(x1, one) → x1`) or 2 (`xor(x1, zero) → x1`). `StepModulo` rewrites a subterm of any
+  rearrangement modulo B, so it rewrites any part of an AC product: every instance of the left
+  side of a marked rule has a rewrite by the unmarked rule and reduces to the same instance of
+  its right side in one or two steps. `Api.redundant_rule` says that such a rule changes neither
+  `Reduces` nor `Normal`, and `Api.equations_stated` that the stated equations
+  (`Theory.statedRules`: the unmarked builtin rules, then the user rules) denote a part `E` of
+  the rules `R` of the theory such that every table between `E` and `R` has the `Reduces` and
+  the `Normal` of `R`. `Api.equations_stated_canonical` draws the consequences for such a table
+  `E'`: `ReductionReply`, `VariantReply` and `FiniteVariantProperty` are the same for `E'` as for
+  `R` (they mention the root only through `Reduces` and `Normal`), and range restriction and
+  `CanonicalPresentation` carry over from `R` to `E'` (the steps of `E'` are steps of `R`), so
+  the conclusions of `certify_sound`, `reduce_correct` and `variants_correct` hold of the stated
+  equations. Convertibility (the equivalence closure of `Reduces`) is the same too. `StepModulo`
+  is not (an extension rule is one step where the stated equations may take two), so `Within`
+  and the fuel of `reduce` are about `R`.
 - **Restrictions.** A rule may not contain a name (write a constant as a nullary user symbol). The
   matcher receives the identifiers of the bindable variables, so two pattern variables with one
   identifier, one bindable and one not, make `matchTerms` give up.
@@ -575,7 +606,7 @@ API" of the proof root, say what an answer means about the denotations of the in
   `TamarinAlgebra/Api/Report.lean`, not in the proof root: pinning them would record the
   certifier's checks, and with them about 400 constants of implementation code that may change in
   place, in `SpecManifest.txt`.
-- **Audit.** The operations are no exports. The nineteen statements of "Typed API" mention none,
+- **Audit.** The operations are no exports. The twenty-three statements of "Typed API" mention none,
   so `ExportManifest.txt` lists them under `other`; everything they depend on, down to the exports
   they call (followed by type only), is recorded in `SpecManifest.txt` by value, the operations
   included. Changing a definition of `TamarinAlgebra/Api.lean` that a statement reaches fails the
