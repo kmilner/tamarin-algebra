@@ -14,9 +14,9 @@ The last block runs the variant check of the exports
 generator proposed: the generator itself (`Api.variants`) does not reduce in
 the kernel, so its reply is written out as data.
 
-The examples are small: the kernel evaluates the same functions the compiled
-code does, but AC unification on more than a few variables takes it seconds to
-minutes (see "The typed API" in `README.md`). -/
+The kernel evaluates the same functions the compiled code does, in time that
+grows with the number of unifiers: the twenty-five of `x + y + z = u + v` take it
+about 6 s (see "The typed API" in `README.md`). -/
 
 open TamarinAlgebra Api
 
@@ -88,6 +88,60 @@ example : unify acPlus [(plus x y, plus z w)] = .answer
      [(⟨0, .msg⟩, v 4), (⟨1, .msg⟩, plus (v 5) (v 6)), (⟨2, .msg⟩, v 6), (⟨3, .msg⟩, plus (v 5) (v 4))],
      [(⟨0, .msg⟩, plus (v 4) (v 5)), (⟨1, .msg⟩, plus (v 6) (v 7)), (⟨2, .msg⟩, plus (v 7) (v 5)),
       (⟨3, .msg⟩, plus (v 6) (v 4))]] := by
+  decide +kernel
+
+/-- `x + y + z = u + v`: twenty-five unifiers. -/
+example : unify acPlus [(plus x (plus y z), plus w (v 4))] = .answer
+    [[(⟨0, .msg⟩, v 5), (⟨1, .msg⟩, v 6), (⟨2, .msg⟩, v 7), (⟨3, .msg⟩, plus (v 7) (v 6)),
+      (⟨4, .msg⟩, v 5)],
+     [(⟨0, .msg⟩, plus (v 5) (v 6)), (⟨1, .msg⟩, v 7), (⟨2, .msg⟩, v 8),
+      (⟨3, .msg⟩, plus (v 8) (plus (v 7) (v 6))), (⟨4, .msg⟩, v 5)],
+     [(⟨0, .msg⟩, v 5), (⟨1, .msg⟩, v 6), (⟨2, .msg⟩, v 7), (⟨3, .msg⟩, plus (v 7) (v 5)),
+      (⟨4, .msg⟩, v 6)],
+     [(⟨0, .msg⟩, v 5), (⟨1, .msg⟩, v 6), (⟨2, .msg⟩, v 7), (⟨3, .msg⟩, v 7),
+      (⟨4, .msg⟩, plus (v 6) (v 5))],
+     [(⟨0, .msg⟩, plus (v 5) (v 6)), (⟨1, .msg⟩, v 7), (⟨2, .msg⟩, v 8),
+      (⟨3, .msg⟩, plus (v 8) (v 6)), (⟨4, .msg⟩, plus (v 7) (v 5))],
+     [(⟨0, .msg⟩, v 5), (⟨1, .msg⟩, plus (v 6) (v 7)), (⟨2, .msg⟩, v 8),
+      (⟨3, .msg⟩, plus (v 8) (plus (v 7) (v 5))), (⟨4, .msg⟩, v 6)],
+     [(⟨0, .msg⟩, v 5), (⟨1, .msg⟩, plus (v 6) (v 7)), (⟨2, .msg⟩, v 8),
+      (⟨3, .msg⟩, plus (v 8) (v 7)), (⟨4, .msg⟩, plus (v 6) (v 5))],
+     [(⟨0, .msg⟩, plus (v 5) (v 6)), (⟨1, .msg⟩, plus (v 7) (v 8)), (⟨2, .msg⟩, v 9),
+      (⟨3, .msg⟩, plus (v 9) (plus (v 8) (v 6))), (⟨4, .msg⟩, plus (v 7) (v 5))],
+     [(⟨0, .msg⟩, v 5), (⟨1, .msg⟩, v 6), (⟨2, .msg⟩, v 7), (⟨3, .msg⟩, plus (v 6) (v 5)),
+      (⟨4, .msg⟩, v 7)],
+     [(⟨0, .msg⟩, v 5), (⟨1, .msg⟩, v 6), (⟨2, .msg⟩, v 7), (⟨3, .msg⟩, v 6),
+      (⟨4, .msg⟩, plus (v 7) (v 5))],
+     [(⟨0, .msg⟩, plus (v 5) (v 6)), (⟨1, .msg⟩, v 7), (⟨2, .msg⟩, v 8),
+      (⟨3, .msg⟩, plus (v 7) (v 6)), (⟨4, .msg⟩, plus (v 8) (v 5))],
+     [(⟨0, .msg⟩, v 5), (⟨1, .msg⟩, v 6), (⟨2, .msg⟩, v 7), (⟨3, .msg⟩, v 5),
+      (⟨4, .msg⟩, plus (v 7) (v 6))],
+     [(⟨0, .msg⟩, plus (v 5) (v 6)), (⟨1, .msg⟩, v 7), (⟨2, .msg⟩, v 8), (⟨3, .msg⟩, v 6),
+      (⟨4, .msg⟩, plus (v 8) (plus (v 7) (v 5)))],
+     [(⟨0, .msg⟩, v 5), (⟨1, .msg⟩, plus (v 6) (v 7)), (⟨2, .msg⟩, v 8),
+      (⟨3, .msg⟩, plus (v 7) (v 5)), (⟨4, .msg⟩, plus (v 8) (v 6))],
+     [(⟨0, .msg⟩, v 5), (⟨1, .msg⟩, plus (v 6) (v 7)), (⟨2, .msg⟩, v 8), (⟨3, .msg⟩, v 7),
+      (⟨4, .msg⟩, plus (v 8) (plus (v 6) (v 5)))],
+     [(⟨0, .msg⟩, plus (v 5) (v 6)), (⟨1, .msg⟩, plus (v 7) (v 8)), (⟨2, .msg⟩, v 9),
+      (⟨3, .msg⟩, plus (v 8) (v 6)), (⟨4, .msg⟩, plus (v 9) (plus (v 7) (v 5)))],
+     [(⟨0, .msg⟩, v 5), (⟨1, .msg⟩, v 6), (⟨2, .msg⟩, plus (v 7) (v 8)),
+      (⟨3, .msg⟩, plus (v 8) (plus (v 6) (v 5))), (⟨4, .msg⟩, v 7)],
+     [(⟨0, .msg⟩, v 5), (⟨1, .msg⟩, v 6), (⟨2, .msg⟩, plus (v 7) (v 8)),
+      (⟨3, .msg⟩, plus (v 8) (v 6)), (⟨4, .msg⟩, plus (v 7) (v 5))],
+     [(⟨0, .msg⟩, plus (v 5) (v 6)), (⟨1, .msg⟩, v 7), (⟨2, .msg⟩, plus (v 8) (v 9)),
+      (⟨3, .msg⟩, plus (v 9) (plus (v 7) (v 6))), (⟨4, .msg⟩, plus (v 8) (v 5))],
+     [(⟨0, .msg⟩, v 5), (⟨1, .msg⟩, v 6), (⟨2, .msg⟩, plus (v 7) (v 8)),
+      (⟨3, .msg⟩, plus (v 8) (v 5)), (⟨4, .msg⟩, plus (v 7) (v 6))],
+     [(⟨0, .msg⟩, v 5), (⟨1, .msg⟩, v 6), (⟨2, .msg⟩, plus (v 7) (v 8)), (⟨3, .msg⟩, v 8),
+      (⟨4, .msg⟩, plus (v 7) (plus (v 6) (v 5)))],
+     [(⟨0, .msg⟩, plus (v 5) (v 6)), (⟨1, .msg⟩, v 7), (⟨2, .msg⟩, plus (v 8) (v 9)),
+      (⟨3, .msg⟩, plus (v 9) (v 6)), (⟨4, .msg⟩, plus (v 8) (plus (v 7) (v 5)))],
+     [(⟨0, .msg⟩, v 5), (⟨1, .msg⟩, plus (v 6) (v 7)), (⟨2, .msg⟩, plus (v 8) (v 9)),
+      (⟨3, .msg⟩, plus (v 9) (plus (v 7) (v 5))), (⟨4, .msg⟩, plus (v 8) (v 6))],
+     [(⟨0, .msg⟩, v 5), (⟨1, .msg⟩, plus (v 6) (v 7)), (⟨2, .msg⟩, plus (v 8) (v 9)),
+      (⟨3, .msg⟩, plus (v 9) (v 7)), (⟨4, .msg⟩, plus (v 8) (plus (v 6) (v 5)))],
+     [(⟨0, .msg⟩, plus (v 5) (v 6)), (⟨1, .msg⟩, plus (v 7) (v 8)), (⟨2, .msg⟩, plus (v 9) (v 10)),
+      (⟨3, .msg⟩, plus (v 10) (plus (v 8) (v 6))), (⟨4, .msg⟩, plus (v 9) (plus (v 7) (v 5)))]] := by
   decide +kernel
 
 /-- `x + x + y = z + z + a`, with repeated variables: the columns of equal

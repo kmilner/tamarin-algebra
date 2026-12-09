@@ -574,10 +574,15 @@ API" of the proof root, say what an answer means about the denotations of the in
   (`Executable.theoryVariantCheck`) evaluates too, on a family written as data; the generator
   behind `variants` does not (its memo tables are hash maps, and it sorts with `Array.qsort`).
   `decide +kernel` is the supported route; `cbv` stops at dependent matches on proof-carrying data.
-  The kernel is slow on larger AC problems: the examples of `Tests/KernelEval.lean` take 0.1 to 3 s
-  each and `x + y + z = u + a` (6 unifiers) about 2 s, but `x + y + z = u + v` (25 unifiers) runs
-  out of the default `maxHeartbeats` after about 200 s and had not finished after 50 minutes
-  without a limit.
+  The kernel's time grows with the number of unifiers: the examples of `Tests/KernelEval.lean`
+  take 0.1 to 6 s each under the default `maxHeartbeats`, the largest being `x + y + z = u + v`
+  (25 unifiers); `x + y + z = u + a + b` (30) takes about 9 s, `x + y + z + w = u + v` (79) about
+  24 s and `x + y + z = u + v + w` (265) about 100 s and 12 GB. For the kernel, `unify` lists
+  `TotalUnifyWire.familySettled`, which is `family` with every variable of an answer rewritten
+  from its evaluated identifier and sort before repeated answers are removed: the derived
+  `DecidableEq Variable` casts its answer along the equality of the identifiers, the kernel checks
+  that equality on the identifiers as they are written, and on the answers of
+  `x + y + z = u + v` as the unifier writes them that check had not finished after 50 minutes.
 
 ### Optimising a pinned export
 
