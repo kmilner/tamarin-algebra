@@ -96,6 +96,8 @@ jobs:
           # Compiled, not interpreted: `variants` on the terms of protocol rules, each call
           # within a time bound.
           lake exe api-rule-variants
+          # `native_decide` on a family `decide +kernel` cannot check: what a client does.
+          lake env lean Tests/ApiNativeDecide.lean
           lake env lean Tests/KernelEval.lean
           lake env lean Tests/ReferenceTermination.lean
           lake env lean Tests/BuiltinRules.lean

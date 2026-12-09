@@ -739,7 +739,10 @@ def maudeRanks (S : TamarinAlgebra.Theory.Signature) : Array (Array UInt64) :=
 /-- A complete family of variants of the terms `ts` under the rules of the
 theory, each with its values (`tamarin_theory_maude_variants`, called with
 Maude's ranks `maudeRanks`, whose family is
-then reduced with `reduce`), searched with fuel `fuel`. The answer is complete
+then reduced with `reduce`), searched with fuel `fuel`. Fuel 100 suffices for
+the protocol rules of `Tests/ApiRuleVariants.lean`, Diffie–Hellman and bilinear
+pairing included; tamarin-rs passes 1024; with fuel 12 the search gives up on
+`[exp(x, y)]`. The answer is complete
 once `certify` accepted the theory (`Api.variants_correct`). A variable a
 variant introduces has an identifier from `2^63`. `.gaveUp` when the rows do
 not fit, when the export gives up (its fuel or work runs out, the rules are not
@@ -785,11 +788,17 @@ runs the variant check of the exports (`tamarin_theory_variant_check`) on the
 family, at depth `fuel` and without a work limit, and reduces the query under
 each member with `reduce`, as `variants` does.
 
-It is meant for a proof that evaluates in the kernel, where the generator
-behind `variants` does not (its memo tables are hash maps): compute the family
-by any untrusted means, for instance the substitutions of the answer of the
-compiled `variants`, write it into the proof as a literal, and prove
-`variantsCheck T ts family fuel = .answer rows` by `decide +kernel`. A
+It is meant for a proof that evaluates it, in the kernel, where the generator
+behind `variants` does not (its memo tables are hash maps), or in compiled code:
+compute the family by any untrusted means, for instance the substitutions of
+the answer of the compiled `variants`, write it into the proof as a literal,
+and prove `variantsCheck T ts family fuel = .answer rows`. In the kernel:
+`rw [← variantsCheckK_eq]`, which computes the same reply in less time and
+memory (`TamarinAlgebra/Api/Kernel.lean`), then `decide +kernel`; that checks a
+family of a few members (pairing, encryption, small xor rules) but runs out of
+memory on Diffie–Hellman and bilinear-pairing families of tens of members.
+Those take `native_decide`, which adds an axiom to the proof (`lean/README.md`,
+"The typed API"). A
 substitution is as in `Subst`: a variable without a binding is sent to itself,
 so the empty substitution `[]` is the identity variant. A binding of a variable
 that occurs in no term of `ts` is checked but plays no part, and the answer
