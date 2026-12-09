@@ -94,6 +94,7 @@ jobs:
           lake env lean Tests/IdentityTable.lean
           lake env lean Tests/ApiExample.lean
           lake env lean Tests/KernelEval.lean
+          lake env lean Tests/ReferenceTermination.lean
           lake env lean Tests/BuiltinRules.lean
           python3 Tests/check_audit.py
           python3 Tests/check_readme_spec.py
