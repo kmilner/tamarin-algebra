@@ -112,3 +112,35 @@ jobs:
           sudo chmod +x /opt/maude/maude
       - name: Check the algebra specification examples against Maude
         run: python3 lean/Tests/check_maude_operations.py /opt/maude/maude
+
+  # The next Lean release, which is not an audited target: the manifests and
+  # audits above are generated and checked on the toolchain that
+  # lean/lean-toolchain pins. This job only builds what a client imports and
+  # runs the two examples a client relies on, so a proof that breaks on the
+  # next release is seen before a client reports it. Update the version when a
+  # newer release candidate is out, and drop the job once lean-toolchain pins it.
+  lean-next:
+    runs-on: ubuntu-latest
+    env:
+      LEAN_NEXT: leanprover/lean4:v4.37.0-rc1
+    steps:
+      - uses: actions/checkout@v7
+      - name: Use the next Lean release
+        run: echo "$LEAN_NEXT" > lean/lean-toolchain
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          leanchecker: "false"
+      - name: Build the client surface and run the client examples
+        working-directory: lean
+        run: |
+          # Tests/ApiExample.lean imports the report theorems, which are
+          # outside the contract.
+          lake build TamarinAlgebra.Contract TamarinAlgebra.Runtime TamarinAlgebra.Api.Report
+          lake env lean Tests/KernelEval.lean
+          lake env lean Tests/ApiExample.lean
