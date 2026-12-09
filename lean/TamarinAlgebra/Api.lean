@@ -693,8 +693,52 @@ def values (T : Theory) (ts : List Term) (fuel : Nat) (a : Subst) : Option Varia
     | _ => none
   return ⟨a, vs⟩
 
+/-- The operators of the Maude module of the signature `S`, in the order in
+which tamarin-rs's module declares them, each as `(row, index, arity)` with the
+row and the index of its rank word (`TamarinAlgebra.MaudeVariantsExport`): the
+operators of the names of each sort (row 3, at the sort's code), `list`, `cons`
+and `nil` (row 6), the builtin operators, the user free symbols, the user AC
+symbols (here in the order of their indices; tamarin-rs orders them by name,
+which changes only the order of the listing). -/
+def maudeOperators (S : TamarinAlgebra.Theory.Signature) : List (Nat × Nat × Nat) :=
+  let F := fun (id : UInt64) => id.toNat
+  [(3, 1, 1), (3, 0, 1), (3, 2, 1), (3, 3, 1)] ++ (if S.nat then [(3, 4, 1)] else []) ++
+    [(6, 0, 1), (6, 1, 2), (6, 2, 0)] ++
+    (if S.mset then [(2, F TamarinAlgebra.Theory.AC.union, 2)] else []) ++
+    (if S.dh then [(0, F TamarinAlgebra.Theory.Free.one, 0), (0, F TamarinAlgebra.Theory.Free.dhNeutral, 0),
+      (0, F TamarinAlgebra.Theory.Free.exp, 2), (2, F TamarinAlgebra.Theory.AC.mult, 2),
+      (0, F TamarinAlgebra.Theory.Free.inv, 1)] else []) ++
+    (if S.bp then [(0, F TamarinAlgebra.Theory.Free.pmult, 2), (1, F TamarinAlgebra.Theory.C.em, 2)] else []) ++
+    (if S.xor then [(0, F TamarinAlgebra.Theory.Free.zero, 0), (2, F TamarinAlgebra.Theory.AC.xor, 2)] else []) ++
+    (if S.nat then [(0, F TamarinAlgebra.Theory.Free.tone, 0), (2, F TamarinAlgebra.Theory.AC.tplus, 2)] else []) ++
+    (List.range S.free.size).map (fun i => (0, F TamarinAlgebra.Theory.base + i, (S.free.getD i 0).toNat)) ++
+    (List.range S.ac.toNat).map (fun j => (2, F TamarinAlgebra.Theory.base + j, 2))
+
+/-- The rank rows `tamarin_theory_maude_variants` takes, for the signature `S`:
+Maude's term order on the module of `S` as tamarin-rs computes it
+(`maude_ranks.rs`). An operator's rank is its arity times `2^24` plus its
+position in `maudeOperators`; the variable symbols come after the operators, in
+the order msg, fresh, pub, node, the sort `TOP`, the kind, nat; row 5 holds
+Maude's index of each sort. Any ranks give a complete family
+(`theoryMaudeVariants_correct`), but the search folds a variant only when the
+ranks order terms totally: with equal ranks (the empty rows), the normal forms
+of AC products are not unique, the checked subsumption of the folder fails, and
+on queries such as `[x, y, x ⊕ y]` or `[exp(x, y)]` the search grows layer by
+layer until its fuel runs out (`Tests/ApiRuleVariants.lean`). -/
+def maudeRanks (S : TamarinAlgebra.Theory.Signature) : Array (Array UInt64) :=
+  let setAt := fun (rows : Array (Array UInt64)) (row i : Nat) (rank : UInt64) =>
+    rows.modify row fun r => (if r.size ≤ i then r ++ Array.replicate (i + 1 - r.size) 0 else r).set! i rank
+  let ops := maudeOperators S
+  let rows := ops.zipIdx.foldl (fun rows ((row, i, arity), n) =>
+    setAt rows row i ((arity.toUInt64 <<< 24) ||| n.toUInt64)) (Array.replicate 7 #[])
+  let created := ops.length.toUInt64
+  -- the variable symbol of the kind, then of each sort by wire code: pub, fresh, msg, node, nat
+  let rows := rows.set! 4 #[created + 5, created + 2, created + 1, created, created + 3, created + 6]
+  rows.set! 5 #[0, 4, 5, 2, 3, 6]
+
 /-- A complete family of variants of the terms `ts` under the rules of the
-theory, each with its values (`tamarin_theory_maude_variants`, whose family is
+theory, each with its values (`tamarin_theory_maude_variants`, called with
+Maude's ranks `maudeRanks`, whose family is
 then reduced with `reduce`), searched with fuel `fuel`. The answer is complete
 once `certify` accepted the theory (`Api.variants_correct`). A variable a
 variant introduces has an identifier from `2^63`. `.gaveUp` when the rows do
@@ -712,7 +756,7 @@ def variants (T : Theory) (ts : List Term) (fuel : Nat) : Reply (List Variant) :
     let P := T.table.packet
     let reply := Executable.theoryMaudeVariants never T.table.flags T.table.free T.table.ac T.table.nodes
       T.table.rules e.1 e.2
-      #[] (clamp fuel) P.ns P.es
+      (maudeRanks S) (clamp fuel) P.ns P.es
     match splitFamily reply with
     | some (more, family) =>
       match readMembers T (Term.varsArgs ts).eraseDups (e.1 ++ more) e.2 family with

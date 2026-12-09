@@ -484,7 +484,7 @@ theorem variants_correct_of
     simp only [Option.some.injEq] at hin'
     cases hin'
     obtain ⟨rfl, rfl⟩ := checkInput_terms hys' enc small hci
-    rcases maude hci #[] (clamp fuel) T.table.packet.ns T.table.packet.es with
+    rcases maude hci (maudeRanks T.signature) (clamp fuel) T.table.packet.ns T.table.packet.es with
       ⟨r, gave⟩ | ⟨more, family, members, hrep, hci', fam⟩
     · rw [gave, splitFamily_gaveUp] at h
       cases h

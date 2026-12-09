@@ -93,6 +93,9 @@ jobs:
           lake env lean --run Tests/SortClash.lean
           lake env lean Tests/IdentityTable.lean
           lake env lean Tests/ApiExample.lean
+          # Compiled, not interpreted: `variants` on the terms of protocol rules, each call
+          # within a time bound.
+          lake exe api-rule-variants
           lake env lean Tests/KernelEval.lean
           lake env lean Tests/ReferenceTermination.lean
           lake env lean Tests/BuiltinRules.lean

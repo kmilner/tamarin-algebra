@@ -479,9 +479,12 @@ as Lean values, for a Lean user rather than for Rust: `unify` (`tamarin_theory_u
 `variants` (`tamarin_theory_maude_variants`, then `reduce` for the values) and `variantsCheck`
 (`tamarin_theory_variant_check` on a family the caller gives, then `reduce` for the values). Each encodes its
 arguments as the rows of `Spec/Wire/Theory.lean`, calls the export with a `poll` that never says
-stop and decodes the reply with the decoders of `Spec/Wire/`. Its statements, in the section "Typed
+stop and decodes the reply with the decoders of `Spec/Wire/`. `variants` passes Maude's ranks of
+the theory's module as tamarin-rs computes them (`maudeRanks`): the search folds variants only
+when the ranks order terms totally. Its statements, in the section "Typed
 API" of the proof root, say what an answer means about the denotations of the inputs and outputs;
-`Tests/ApiExample.lean` runs them.
+`Tests/ApiExample.lean` runs them, and `Tests/ApiRuleVariants.lean` (`lake exe api-rule-variants`) runs `variants`
+compiled on the terms of protocol rules, with a time bound for each.
 
 - **Meaning.** A term is a variable or a name (identifier and sort) or an application of an
   `Api.Symbol` (the builtins by name, `user i`, `userAC j`). It denotes a term of
