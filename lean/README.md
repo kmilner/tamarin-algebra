@@ -69,7 +69,7 @@ lists the modules it imports under the first that applies:
   `SpecManifest.txt` but the exports, defined in `TamarinAlgebra/Runtime.lean`, and the
   declaration reader `Whole.declarations` with its `Whole.Decl`, which is runtime code of
   `TamarinAlgebra/Runtime/Wire/Whole.lean`;
-- **reference code**: defines a constant of `BehaviourManifest.txt` (103 modules: the port of
+- **reference code**: defines a constant of `BehaviourManifest.txt` (104 modules: the port of
   Maude's unifier `MaudeUnify*`, the generator of Maude's listings `MaudeVariants*` and
   `TheoryMaudeVariants`, and the library code they run, the total unifier and the variant
   checker among it; four of them are under `Spec/` and listed as specification);
@@ -457,8 +457,8 @@ in order. No other constant may occur, so the statement cannot narrow the inputs
 route them through a helper. The export must already have a correctness statement. The statement
 itself is pinned in `ExportManifest.txt` like every other. Its reference closure, the
 definitions the reference depends on that are not specification constants (for the unifier the
-port of Maude's algorithm, 309 constants; for the variants the generator of Maude's listings on top
-of it, 1,425; 1,441 together), is not added to `SpecManifest.txt`, which stays what a
+port of Maude's algorithm, 313 constants; for the variants the generator of Maude's listings on top
+of it, 1,428; 1,444 together), is not added to `SpecManifest.txt`, which stays what a
 human reads as the specification. It is recorded in `BehaviourManifest.txt`, each constant with
 the fingerprint `SpecManifest.txt` would give it, and each behaviour statement with its reference
 and the size of its closure. A reference may not depend on an export or a type-only constant,
@@ -528,8 +528,8 @@ API" of the proof root, say what an answer means about the denotations of the in
 - **The builtin rules as data.** `Theory.builtinRules T` lists the rules of the enabled builtins
   as triples `(lhs, rhs, extension)` of `Api.Term`, and `Api.equations_builtinRules` says that
   `T.equations` is the denotation of that table without the marks, followed by the user rules.
-  The decoder keeps its own copy (`Spec/Wire/Theory.lean`, reference code that must not change);
-  the theorem ties the two together. The variable numbering of the table (`x1`, `x2`, `x3` are
+  The decoder keeps its own copy (`Spec/Wire/Theory.lean`, specification constants pinned in
+  `SpecManifest.txt`); the theorem ties the two together. The variable numbering of the table (`x1`, `x2`, `x3` are
   `.var 1 .msg`, `.var 2 .msg`, `.var 3 .msg`), the argument order and the order of the rules
   are part of the interface: a client may compare its own table with it literally, by
   `decide +kernel` (`Tests/BuiltinRules.lean`, which prints each table). Multisets, natural
@@ -619,8 +619,9 @@ API" of the proof root, say what an answer means about the denotations of the in
   catalogue, not by `TamarinAlgebra.Runtime`, so the library Rust links does not contain them.
 - **In the kernel.** `unify`, `matchTerms`, `reduce` and `certify` evaluate in the kernel: an
   equation such as `unify T eqs = .answer [...]` or `certify T 100 = .accepted` is proved by
-  `decide +kernel`, without compiled code or `native_decide` (`Tests/KernelEval.lean`, which also
-  checks that nothing reachable from them is opaque to the kernel). `Term`, `Variant` and `Reply`
+  `decide +kernel`, without compiled code or `native_decide` (`Tests/KernelEval.lean`; it also
+  scans what they reach for opaque constants and `WellFounded.fix`, a regression guard: the
+  examples are the evidence). `Term`, `Variant` and `Reply`
   have a structural, lawful `BEq` and `DecidableEq` for that. The code they reach uses no hash map
   or set, `List.merge`/`List.mergeSort` or well-founded recursion on a measure other than one
   natural number in its logic; where the compiled code does, it is a `@[csimp]` replacement proved

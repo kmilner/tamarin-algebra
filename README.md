@@ -90,7 +90,7 @@ The crate exposes numbers only. The conversion between Tamarin's terms and those
 
 The file [`lean/TamarinAlgebra/Contract.lean`](lean/TamarinAlgebra/Contract.lean) is the contract. It lists every statement that a caller may rely on, by operation, in terms of the definitions of [`lean/TamarinAlgebra/Spec/`](lean/TamarinAlgebra/Spec/), and three manifest files beside it record its exact shape. The exported functions are in two classes:
 
-- **Contract exports** (fifteen). The prover uses their replies as answers. Every one has theorems in the contract that say what a reply means.
+- **Contract exports** (sixteen). The prover uses their replies as answers. Every one has theorems in the contract that say what a reply means.
 - **Proposer exports** (two). Their output is only a suggestion, which a contract export checks before the prover uses it. Nothing is promised about them, so their algorithms can change freely.
 
 The C bridge, the Rust declarations and the Lean compiler and runtime are trusted, not proved. [`lean/README.md`](lean/README.md) gives the full account of what is and is not covered.
@@ -266,7 +266,7 @@ So the reduction and variant replies of the rules are those of the stated equati
 
 The `lean-spec` job of [`ci.yml`](.github/workflows/ci.yml):
 
-- checks the fifteen contract exports against their contracts;
+- checks the sixteen contract exports against their contracts;
 - requires every other export to be a listed proposer that no contract statement mentions;
 - replays the whole environment in Lean's kernel;
 - audits the compiled modules from outside, and runs mutation tests of that audit;
