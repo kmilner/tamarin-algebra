@@ -212,6 +212,8 @@ def family {d : Dictionary} (p : Problem d.sig) : List (Substitution d.sig) :=
 (`MixedUnification.verified_solve`) and the answers settled before repeated
 ones are removed: what the kernel evaluates for `run`. Compiled code runs
 `family` (`familySettled_eq_family`). -/
+-- Nothing in it needs `noncomputable`: it is there so that no code is generated for it and a
+-- compiled caller fails to compile unless the `@[csimp]` `familySettled_eq_family` makes it run `family`.
 noncomputable def familySettled {d : Dictionary} (p : Problem d.sig) : List (Substitution d.sig) :=
   if (p.all fun e => sumLike e.lhs && sumLike e.rhs) &&
       (p.any fun e => wideProduct ≤ spine wideProduct e.lhs || wideProduct ≤ spine wideProduct e.rhs) &&
