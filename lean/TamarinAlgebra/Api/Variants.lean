@@ -13,46 +13,27 @@ are determined modulo the axioms, `Variant.Reconstructible`). -/
 namespace TamarinAlgebra.Api
 open TotalUnifyWire Rewriting MaudeOperations
 
-/-! ## Lists in correspondence -/
+/-! ## Lists in correspondence
 
-theorem aligned_length {α β : Type} {P : α → β → Prop} :
-    ∀ {xs : List α} {ys : List β}, Aligned P xs ys → xs.length = ys.length
-  | [], [], _ => rfl
-  | _ :: _, _ :: _, ⟨_, h⟩ => by simp [aligned_length h]
-  | [], _ :: _, h => h.elim
-  | _ :: _, [], h => h.elim
+The names of v0.3 for lemmas of `Spec/Rewriting.lean` (`Rewriting.Aligned.length`,
+`Aligned.mem_left`, `Aligned.mem_right`, `Aligned.zip3`). -/
 
-theorem aligned_mem_left {α β : Type} {P : α → β → Prop} :
-    ∀ {xs : List α} {ys : List β}, Aligned P xs ys → ∀ y ∈ ys, ∃ x ∈ xs, P x y
-  | [], [], _, _, hy => (List.not_mem_nil hy).elim
-  | x :: xs, y :: ys, ⟨hxy, h⟩, z, hz => by
-    rcases List.mem_cons.mp hz with rfl | hz
-    · exact ⟨x, List.mem_cons_self, hxy⟩
-    · obtain ⟨w, hw, p⟩ := aligned_mem_left h z hz
-      exact ⟨w, List.mem_cons_of_mem _ hw, p⟩
-  | [], _ :: _, h, _, _ => h.elim
-  | _ :: _, [], h, _, _ => h.elim
+theorem aligned_length {α β : Type} {P : α → β → Prop} {xs : List α} {ys : List β}
+    (h : Aligned P xs ys) : xs.length = ys.length :=
+  h.length
 
-theorem aligned_mem_right {α β : Type} {P : α → β → Prop} :
-    ∀ {xs : List α} {ys : List β}, Aligned P xs ys → ∀ x ∈ xs, ∃ y ∈ ys, P x y
-  | [], [], _, _, hx => (List.not_mem_nil hx).elim
-  | x :: xs, y :: ys, ⟨hxy, h⟩, z, hz => by
-    rcases List.mem_cons.mp hz with rfl | hz
-    · exact ⟨y, List.mem_cons_self, hxy⟩
-    · obtain ⟨w, hw, p⟩ := aligned_mem_right h z hz
-      exact ⟨w, List.mem_cons_of_mem _ hw, p⟩
-  | [], _ :: _, h, _, _ => h.elim
-  | _ :: _, [], h, _, _ => h.elim
+theorem aligned_mem_left {α β : Type} {P : α → β → Prop} {xs : List α} {ys : List β}
+    (h : Aligned P xs ys) : ∀ y ∈ ys, ∃ x ∈ xs, P x y :=
+  h.mem_left
+
+theorem aligned_mem_right {α β : Type} {P : α → β → Prop} {xs : List α} {ys : List β}
+    (h : Aligned P xs ys) : ∀ x ∈ xs, ∃ y ∈ ys, P x y :=
+  h.mem_right
 
 theorem aligned_zip3 {α β γ : Type} {P : α → β → Prop} {Q : γ → β → Prop} {W : α → γ → Prop}
-    (hW : ∀ x y z, P x y → Q z y → W x z) :
-    ∀ {xs : List α} {ys : List β} {zs : List γ}, Aligned P xs ys → Aligned Q zs ys → Aligned W xs zs
-  | [], [], [], _, _ => trivial
-  | _ :: _, _ :: _, _ :: _, ⟨p, hp⟩, ⟨q, hq⟩ => ⟨hW _ _ _ p q, aligned_zip3 hW hp hq⟩
-  | [], _ :: _, _, h, _ => h.elim
-  | _ :: _, [], _, h, _ => h.elim
-  | _, [], _ :: _, _, h => h.elim
-  | _, _ :: _, [], _, h => h.elim
+    (hW : ∀ x y z, P x y → Q z y → W x z) {xs : List α} {ys : List β} {zs : List γ}
+    (t : Aligned P xs ys) (u : Aligned Q zs ys) : Aligned W xs zs :=
+  Aligned.zip3 hW t u
 
 /-! ## Values of variants -/
 

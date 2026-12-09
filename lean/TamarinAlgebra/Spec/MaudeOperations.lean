@@ -22,6 +22,9 @@ modulo B on every arity-correct input (`VerifiedUnifier`,
 `Matching.VerifiedMatcher`), and a reducer and a variant generator for the
 table (`VerifiedReducer`, `VerifiedVariantGenerator`). No export is stated
 through it; it says in one place what replacing Maude means.
+
+One lemma: `CanonicalPresentation.normal_equivB`, two normal terms a term
+reduces to are equal modulo B.
 -/
 
 namespace TamarinAlgebra.MaudeOperations
@@ -77,5 +80,13 @@ structure Reference (sig : Signature) (rules : List (Equation sig)) where
   matchTerms : Matching.VerifiedMatcher sig (fun _ => True)
   reduce : VerifiedReducer (ruleRoot rules)
   variants : VerifiedVariantGenerator (ruleRoot rules)
+
+/-- A lemma, not a definition: on a canonical presentation, two normal terms
+that a term reduces to are equal modulo B. -/
+theorem CanonicalPresentation.normal_equivB {R : Root sig} (c : CanonicalPresentation R)
+    {t a b : Term sig} (h₁ : Reduces R t a) (h₂ : Reduces R t b) (ha : Normal R a) (hb : Normal R b) :
+    EquivB a b :=
+  let ⟨_, wa, wb⟩ := c.confluent h₁ h₂
+  normal_join_equiv ha hb wa wb
 
 end TamarinAlgebra.MaudeOperations

@@ -6,7 +6,8 @@ import TamarinAlgebra.Spec.Variants
 # Facts about rewriting and variants
 
 The definitions are in `Spec/Rewriting.lean` and `Spec/Variants.lean`. Here:
-lemmas about `Aligned`, normal forms modulo B, the result type of a
+lemmas about `Aligned` and normal forms modulo B (those a client may cite are
+in `Spec/Rewriting.lean`), the result type of a
 normalizer that can stop early (`NormalizeResult`), and when a sound variant is
 reconstructible.
 -/
@@ -44,14 +45,6 @@ theorem aligned_values {α β γ η} {r : β → γ → Prop} {p : γ → η →
   | cons a _ ih => cases ys with
     | nil => exact False.elim h
     | cons y ys => exact ⟨k a (by simp) y h.1, ih ys h.2 (fun b hb => k b (List.mem_cons_of_mem _ hb))⟩
-
-theorem normal_equiv (root : Root sig) {a b : Term sig} (h : EquivB a b) :
-    Normal root a ↔ Normal root b := by
-  constructor
-  · intro hn u ⟨a', b', ha, hs, hb⟩
-    exact hn u ⟨a', b', h.trans ha, hs, hb⟩
-  · intro hn u ⟨a', b', ha, hs, hb⟩
-    exact hn u ⟨a', b', h.symm.trans ha, hs, hb⟩
 
 /-- Normalizer candidates cannot report a partial reduction as complete. -/
 inductive NormalizeResult (sig : Signature) where

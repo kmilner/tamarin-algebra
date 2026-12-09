@@ -161,28 +161,13 @@ theorem equations_eq {s : Signature} (ts : Array (TamarinAlgebra.Term s)) :
             Option.pure_def, pairUp]
           cases pairUp xs' <;> rfl
 
-theorem mapM_aligned {α β : Type} {f : α → Option β} :
-    ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys → Aligned (fun x y => f x = some y) xs ys
-  | [], ys, h => by simp at h; subst h; trivial
-  | x :: xs, ys, h => by
-    cases hx : f x with
-    | none => simp [hx] at h
-    | some y =>
-      cases hr : xs.mapM f with
-      | none => simp [hx, hr] at h
-      | some ys' =>
-        simp only [List.mapM_cons, hx, hr, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
-          Option.some.injEq] at h
-        subst h
-        exact ⟨hx, mapM_aligned hr⟩
+theorem mapM_aligned {α β : Type} {f : α → Option β} {xs : List α} {ys : List β}
+    (h : xs.mapM f = some ys) : Aligned (fun x y => f x = some y) xs ys :=
+  Aligned.of_mapM h
 
-theorem aligned_mapM {α β : Type} {f : α → Option β} :
-    ∀ {xs : List α} {ys : List β}, Aligned (fun x y => f x = some y) xs ys → xs.mapM f = some ys
-  | [], [], _ => rfl
-  | x :: xs, y :: ys, ⟨hx, hr⟩ => by
-    simp only [List.mapM_cons, hx, aligned_mapM hr, Option.bind_eq_bind, Option.bind_some, Option.pure_def]
-  | [], _ :: _, h => h.elim
-  | _ :: _, [], h => h.elim
+theorem aligned_mapM {α β : Type} {f : α → Option β} {xs : List α} {ys : List β}
+    (h : Aligned (fun x y => f x = some y) xs ys) : xs.mapM f = some ys :=
+  Aligned.mapM_iff.2 h
 
 theorem equation_some {T : Theory} {e : Term × Term} {E : Equation T.Sig}
     (h : (do return ⟨← T.denote e.1, ← T.denote e.2⟩ : Option (Equation T.Sig)) = some E) :

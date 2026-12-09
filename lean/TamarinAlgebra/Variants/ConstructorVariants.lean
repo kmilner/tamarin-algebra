@@ -8,45 +8,6 @@ including terms containing defined symbols. -/
 namespace TamarinAlgebra.Rewriting
 variable {sig : Signature} {R : Root sig}
 
-theorem normal_free_child (f : sig.FreeSym) (xs : Fin (sig.arity f) → Term sig)
-    (hn : Normal R (.free f xs)) (i : Fin (sig.arity f)) : Normal R (xs i) := by
-  intro u ⟨a, b, ha, hs, _⟩
-  let ys := fun j => if j = i then a else xs j
-  have he : EquivB (.free f xs) (.free f ys) := .free _ _ _ (by
-    intro j; by_cases h : j = i
-    · subst j; simpa [ys] using ha
-    · simpa [ys, h] using (EquivB.refl (xs j)))
-  have step : Step R (ys i) b := by simpa [ys] using hs
-  exact hn _ ⟨_, _, he, .free f ys i step, .refl _⟩
-
-theorem normal_ac_children (f : sig.ACSym) {a b : Term sig}
-    (h : Normal R (.ac f a b)) : Normal R a ∧ Normal R b :=
-  ⟨fun _ ⟨_, _, he, hs, _⟩ => h _ ⟨_, _, .ac_congr f he (.refl b), .ac_left f b hs, .refl _⟩,
-   fun _ ⟨_, _, he, hs, _⟩ => h _ ⟨_, _, .ac_congr f (.refl a) he, .ac_right f a hs, .refl _⟩⟩
-
-theorem normal_comm_children (f : sig.CSym) {a b : Term sig}
-    (h : Normal R (.comm f a b)) : Normal R a ∧ Normal R b :=
-  ⟨fun _ ⟨_, _, he, hs, _⟩ => h _ ⟨_, _, .comm_congr f he (.refl b), .comm_left f b hs, .refl _⟩,
-   fun _ ⟨_, _, he, hs, _⟩ => h _ ⟨_, _, .comm_congr f (.refl a) he, .comm_right f a hs, .refl _⟩⟩
-
-/-- Any reduction starting at an irreducible term consists solely of B-equivalences.
-This does not require confluence or termination of the rule table. -/
-theorem normal_reduces_equiv {t u : Term sig} (h : Reduces R t u) :
-    Normal R t → EquivB t u := by
-  induction h with
-  | basis h => exact fun _ => h
-  | step h => exact fun hn => False.elim (hn _ h)
-  | trans h k ih ik =>
-    intro hn; have he := ih hn
-    exact he.trans (ik ((normal_equiv _ he).mp hn))
-  | free f a b _ ih => exact fun hn => .free f a b (fun i => ih i (normal_free_child _ _ hn i))
-  | comm f _ _ ih ik =>
-    exact fun hn => .comm_congr f
-      (ih (normal_comm_children f hn).1) (ik (normal_comm_children f hn).2)
-  | ac f _ _ ih ik =>
-    exact fun hn => .ac_congr f
-      (ih (normal_ac_children f hn).1) (ik (normal_ac_children f hn).2)
-
 namespace ConstructorVariants
 
 /-- Normal leaves surrounded by constructors. The B laws can rearrange these
