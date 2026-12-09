@@ -2,22 +2,27 @@ import TamarinAlgebra.Api.Rows
 
 /-! # The stated equations of a theory
 
-* `redundant_rules_of`: rules whose instances reduce with a smaller table, and
-  whose left sides that table already rewrites, change neither `Reduces` nor
-  `Normal`. Rewriting modulo B (`StepModulo`) rewrites under any
-  rearrangement of an AC product, so an AC extension rule is such a rule
-  (`plain_extension`; `unit_extension` when a unit rule follows).
+* `redundant_rules_of`, `redundant_rule`: rules whose instances reduce with a
+  smaller table, and whose left sides that table already rewrites, change
+  neither `Reduces` nor `Normal`. Rewriting modulo B (`StepModulo`) rewrites
+  under any rearrangement of an AC product, so an AC extension rule is such a
+  rule (`plain_extension`; `unit_extension` when a unit rule follows).
 * `marked_redundant`: each marked rule of `Theory.builtinRules` is redundant
   over the denotations of the unmarked ones.
 * `equations_builtinRules_of`: `Theory.equations` is the denotation of
   `Theory.builtinRules` followed by the user rules.
-* `equations_stated_of`: the rules of the theory and its stated equations
+* `equations_stated`: the rules of the theory and its stated equations
   (`Theory.statedRules`, the builtin rules without the marked extension rules)
   have the same `Reduces` and `Normal`, and so has every table between them.
 * `equations_stated_canonical_of`: so they share range restriction and the
   canonical presentation (from the rules to the stated equations), and the
   finite variant property, reduction replies and variant replies
   (`replies_congr`, `canonical_of_sub`).
+* `rulesAgree_canonical_of`: the same of a list of rules whose rules are
+  instances modulo B of the rules of the theory and of one of whose rules each
+  stated equation is an instance (`Theory.rulesAgree`, checked with the
+  matcher: `instanceOf_sound_of`), through `ruleRoot_of_instances`,
+  `agree_of_roots`, `canonical_of_stepModulo` and `bound_of_instances`.
 -/
 
 namespace TamarinAlgebra.StatedRules

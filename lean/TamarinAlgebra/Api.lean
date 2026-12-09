@@ -32,7 +32,8 @@ terms written as Lean values, without the machine words of the exports.
 What each answer means is stated in `TamarinAlgebra/Contract.lean`, section
 "Typed API" (`Api.unify_correct`, `Api.matchTerms_correct`,
 `Api.certify_sound`, `Api.reduce_correct`, `Api.variants_correct`,
-`Api.variantsCheck_correct`), in terms
+`Api.variantsCheck_correct`; for a caller's own list of rules,
+`Api.rulesAgree_canonical`), in terms
 of the definitions of `Spec/` applied to the denotations of the inputs and the
 outputs. `Tests/ApiExample.lean` shows them in use.
 -/
@@ -280,7 +281,7 @@ end Builtin
 of `Theory.equations`. Multisets, natural numbers and user AC symbols add
 none. `extension` marks an AC extension rule: each instance of its left side
 rewrites, and reduces to the same instance of its right side, with the
-unmarked rules alone (`Api.equations_stated`). -/
+unmarked rules alone (`Api.equations_stated_canonical`). -/
 def Theory.builtinRules (T : Theory) : List (Term × Term × Bool) :=
   (if T.signature.dh then Builtin.dh else []) ++ (if T.signature.xor then Builtin.xorRules else []) ++
     (if T.signature.bp then Builtin.bp else [])
