@@ -1,4 +1,5 @@
 import TamarinAlgebra.Match.ReferenceMatching
+import TamarinAlgebra.Core.KernelList
 
 /-!
 # Dags for the port of Maude's unification algorithm
@@ -100,6 +101,7 @@ def vars : Dag s → List Nat
   | .free _ args => args.attach.flatMap fun ⟨d, _⟩ => vars d
   | .comm _ l r => vars l ++ vars r
   | .ac _ args => args.attach.flatMap fun ⟨d, _⟩ => vars d
+termination_by d => sizeOf d
 
 /-- A dag without slots. -/
 def ground (d : Dag s) : Bool := d.vars.isEmpty
@@ -120,6 +122,7 @@ def eval (ρ : Nat → Term s) : Dag s → Term s
     match args.attach.map fun ⟨d, _⟩ => eval ρ d with
     | [] => dflt
     | t :: ts => ACRepresentation.fold f t ts
+termination_by d => sizeOf d
 
 /-- The denotation of an AC node from the denotations of its arguments. -/
 def product (f : s.ACSym) : List (Term s) → Term s
@@ -418,7 +421,7 @@ def flat (f : s.ACSym) : List (Dag s) → List (Dag s)
 by the term order (`dumbNormalizeAtTop`, `sortAndUniquize`). -/
 def normAC (r : Ranks s) (sortOf : Nat → Option SortId) (f : s.ACSym) (args : List (Dag s)) :
     List (Dag s) :=
-  (flat f args).mergeSort fun a b => cmp r sortOf a b != .gt
+  KernelList.mergeSort (flat f args) fun a b => cmp r sortOf a b != .gt
 
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
 theorem size_pos (d : Dag s) : 0 < size d := by
@@ -473,7 +476,7 @@ def normACKeyed (r : Ranks s) (sortOf : Nat → Option SortId) (f : s.ACSym) (ar
 theorem normAC_eq_normACKeyed : @normAC = @normACKeyed := by
   funext s i1 i2 i3 i4 r sortOf f args
   unfold normAC normACKeyed
-  rw [← List.map_mergeSort (fun a _ b _ => by rw [cmpKeyed_keyed]), List.map_map]
+  rw [KernelList.mergeSort_eq, ← List.map_mergeSort (fun a _ b _ => by rw [cmpKeyed_keyed]), List.map_map]
   have : (Prod.fst ∘ keyed r sortOf) = id := by funext d; rfl
   rw [this, List.map_id]
 
@@ -542,7 +545,7 @@ theorem eval_flat (ρ : Nat → Term s) (f : s.ACSym) (args : List (Dag s)) :
 theorem eval_normAC (r : Ranks s) (sortOf : Nat → Option SortId) (ρ : Nat → Term s) (f : s.ACSym)
     (args : List (Dag s)) :
     EquivB (eval ρ (.ac f (normAC r sortOf f args))) (eval ρ (.ac f args)) := by
-  rw [eval_ac, eval_ac, normAC]
+  rw [eval_ac, eval_ac, normAC, KernelList.mergeSort_eq]
   exact .trans (product_perm f ((List.mergeSort_perm _ _).map _)) (eval_flat ρ f args)
 
 theorem eval_mkComm (r : Ranks s) (sortOf : Nat → Option SortId) (ρ : Nat → Term s) (f : s.CSym)
@@ -573,7 +576,7 @@ theorem same_iff {d e : Dag s} (hd : d.ground = true) (he : e.ground = true) (ρ
 their order, and the normalized instances of the others are merged in. -/
 def instArgs (r : Ranks s) (sortOf : Nat → Option SortId) (f : s.ACSym) (parts : List (Bool × Dag s)) :
     List (Dag s) :=
-  List.merge ((parts.filter fun p => !p.1).map (·.2)) (normAC r sortOf f ((parts.filter (·.1)).map (·.2)))
+  KernelList.merge ((parts.filter fun p => !p.1).map (·.2)) (normAC r sortOf f ((parts.filter (·.1)).map (·.2)))
     fun a b => cmp r sortOf a b != .gt
 
 /-- Whether every slot of the dag passes a test, without building the list. -/
@@ -610,6 +613,7 @@ def touched (σ : Nat → Option (Dag s)) : Dag s → Bool
   | .free _ args => args.attach.any fun ⟨d, _⟩ => touched σ d
   | .comm _ a b => touched σ a || touched σ b
   | .ac _ args => args.attach.any fun ⟨d, _⟩ => touched σ d
+termination_by d => sizeOf d
 
 /-- The dag with the slots that `σ` binds replaced by their values, and every
 rebuilt AC and C node normalized again (`DagNode::instantiate`). A node that
@@ -627,6 +631,7 @@ def inst (r : Ranks s) (sortOf : Nat → Option SortId) (σ : Nat → Option (Da
     if touched σ (.ac f args) then
       .ac f (instArgs r sortOf f (args.attach.map fun ⟨d, _⟩ => (touched σ d, inst r sortOf σ d)))
     else .ac f args
+termination_by d => sizeOf d
 
 omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] in
 /-- A dag that `σ` does not touch mentions only slots that `σ` leaves free. -/
@@ -690,6 +695,7 @@ theorem instArgs_perm (r : Ranks s) (sortOf : Nat → Option SortId) (σ : Nat �
       (args.filter (fun d => !touched σ d) ++
         normAC r sortOf f ((args.filter (touched σ)).map (inst r sortOf σ))) := by
   unfold instArgs
+  rw [KernelList.merge_eq]
   refine List.Perm.trans (List.merge_perm_append _) ?_
   have hm : (args.attach.map fun (x : {d // d ∈ args}) => (touched σ x.val, inst r sortOf σ x.val)) =
       args.map fun d => (touched σ d, inst r sortOf σ d) := by simp
@@ -742,6 +748,7 @@ theorem eval_instArgs (r : Ranks s) (sortOf : Nat → Option SortId) (σ : Nat �
   have ne : normAC r sortOf f C ≠ [] := by
     intro e
     unfold normAC at e
+    rw [KernelList.mergeSort_eq] at e
     have hl := (List.mergeSort_perm (flat f C) fun a b => cmp r sortOf a b != .gt).length_eq
     rw [e] at hl
     exact cne (flat_eq_nil.mp (List.eq_nil_of_length_eq_zero hl.symm))

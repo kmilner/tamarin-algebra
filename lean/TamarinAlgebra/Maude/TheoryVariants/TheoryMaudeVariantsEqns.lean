@@ -48,7 +48,7 @@ private theorem mem_vars_norm (r : Ranks (Sig y)) (so : Nat → Option SortId) (
     · simp only [Dag.vars, List.mem_append, ia, ib]
   | ac f args ih =>
     intro x
-    simp only [norm, Dag.vars_ac, Dag.normAC]
+    simp only [norm, Dag.vars_ac, Dag.normAC, KernelList.mergeSort_eq]
     constructor
     · intro h
       obtain ⟨d', hd', hx⟩ := List.mem_flatMap.mp h
