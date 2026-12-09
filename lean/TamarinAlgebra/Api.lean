@@ -64,9 +64,48 @@ inductive Term where
   | var (id : Nat) (sort : SortId)
   | name (id : Nat) (sort : SortId)
   | app (symbol : Symbol) (args : List Term)
-  deriving Repr, BEq
+  deriving Repr
 
 instance : Inhabited Term := ⟨.var 0 .msg⟩
+
+mutual
+/-- Syntactic equality of terms, by structural recursion, so that the kernel
+evaluates it (`==` and `=` on replies under `decide +kernel`). -/
+def Term.beq : Term → Term → Bool
+  | .var i s, .var j t => decide (i = j) && decide (s = t)
+  | .name i s, .name j t => decide (i = j) && decide (s = t)
+  | .app f xs, .app g ys => decide (f = g) && Term.beqArgs xs ys
+  | _, _ => false
+
+def Term.beqArgs : List Term → List Term → Bool
+  | [], [] => true
+  | x :: xs, y :: ys => Term.beq x y && Term.beqArgs xs ys
+  | _, _ => false
+end
+
+mutual
+theorem Term.beq_iff : ∀ (x y : Term), Term.beq x y = true ↔ x = y
+  | .var i s, .var j t => by simp [Term.beq]
+  | .name i s, .name j t => by simp [Term.beq]
+  | .app f xs, .app g ys => by
+    simp only [Term.beq, Bool.and_eq_true, decide_eq_true_eq, Term.beqArgs_iff xs ys, app.injEq]
+  | .var _ _, .name _ _ | .var _ _, .app _ _ | .name _ _, .var _ _ | .name _ _, .app _ _
+  | .app _ _, .var _ _ | .app _ _, .name _ _ => by simp [Term.beq]
+
+theorem Term.beqArgs_iff : ∀ (xs ys : List Term), Term.beqArgs xs ys = true ↔ xs = ys
+  | [], [] => by simp [Term.beqArgs]
+  | x :: xs, y :: ys => by
+    simp only [Term.beqArgs, Bool.and_eq_true, Term.beq_iff x y, Term.beqArgs_iff xs ys, List.cons.injEq]
+  | [], _ :: _ | _ :: _, [] => by simp [Term.beqArgs]
+end
+
+instance : BEq Term := ⟨Term.beq⟩
+
+instance : LawfulBEq Term where
+  eq_of_beq h := (Term.beq_iff _ _).mp h
+  rfl := (Term.beq_iff _ _).mpr rfl
+
+instance : DecidableEq Term := fun x y => decidable_of_iff _ (Term.beq_iff x y)
 
 /-- A theory: its signature and its user rules, each oriented left to right.
 The builtin rules of the enabled builtins are added to the user rules. A rule
@@ -83,7 +122,7 @@ abbrev Subst := List (Variable × Term)
 structure Variant where
   subst : Subst
   values : List Term
-  deriving Repr, BEq
+  deriving Repr, BEq, ReflBEq, LawfulBEq, DecidableEq
 
 /-- The reply of an operation. `gaveUp` claims nothing; `malformed` is the
 reply to an input that does not denote (see each operation). -/
@@ -91,7 +130,7 @@ inductive Reply (α : Type) where
   | answer (a : α)
   | gaveUp
   | malformed
-  deriving Repr, BEq
+  deriving Repr, BEq, ReflBEq, LawfulBEq, DecidableEq
 
 /-! ## What a term means -/
 
