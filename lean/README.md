@@ -663,8 +663,11 @@ compiled on the terms of protocol rules, with a time bound for each.
   and that an edited statement or definition of the typed API is rejected.
 - **Lean versions.** The package pins Lean 4.36.0 (`lean-toolchain`). On Lean 4.37.0-rc1 it
   builds and every step of the CI job passes but the export audit (`Tests/ExportAudit.lean` and
-  `Tests/check_audit.py`): the manifests are generated on, and define the audit for, Lean 4.36
-  only.
+  `Tests/check_audit.py`), which is defined on Lean 4.36 only: under 4.37.0-rc1 the modules add
+  entries to three environment extensions outside its allowlist
+  (`Lean.Meta.structuralRecArgPosExt`, `Lean.Meta.instanceExtension.moduleSummary`,
+  `Lean.Meta.simpExtension.moduleSummary`), and 32 fingerprints recorded in `SpecManifest.txt`
+  (2) and `BehaviourManifest.txt` (30) differ.
 - **Not part of the runtime.** The modules of the typed API are imported by the proof root and the
   catalogue, not by `TamarinAlgebra.Runtime`, so the library Rust links does not contain them.
 - **In the kernel.** `unify`, `matchTerms`, `reduce` and `certify` evaluate in the kernel: an

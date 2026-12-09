@@ -153,7 +153,7 @@ cargo --config 'patch."https://github.com/kmilner/tamarin-algebra.git".tamarin-a
 
 [`lean/TamarinAlgebra/Api.lean`](lean/TamarinAlgebra/Api.lean) calls the same exports on terms written as Lean values instead of machine words: `unify`, `matchTerms`, `certify`, `reduce`, `variants` and `variantsCheck`. Each has a theorem in the contract that says what its answer means, with the definitions of the specification, about the denotations of its inputs and outputs (`Theory.denote`). A reply is `.answer`, `.gaveUp`, which claims nothing, or `.malformed`, the reply to an input that does not denote; `certify` replies `.accepted`, `.rejected` or `.outOfBudget` (`CertifyVerdict`).
 
-Require the `lean/` directory of this repository from a Lake package on the same Lean toolchain (`lean/lean-toolchain`, Lean 4.36.0; on 4.37.0-rc1 the package builds and its tests pass, but for the export audit, whose manifests are defined on 4.36):
+Require the `lean/` directory of this repository from a Lake package on the same Lean toolchain (`lean/lean-toolchain`, Lean 4.36.0; on 4.37.0-rc1 the package builds and its tests pass, but for the export audit, which is defined on 4.36 only):
 
 ```toml
 [[require]]
