@@ -185,7 +185,7 @@ private theorem labels_iff (ks : Vector (Key n) n) (i j : Fin n) :
     (labels ks)[i] = (labels ks)[j] ↔ ks[i] = ks[j] := by
   obtain ⟨a,la,ka⟩ := indexed ks (List.finRange n) ks[i] ⟨i,List.mem_finRange _,rfl⟩
   obtain ⟨b,lb,kb⟩ := indexed ks (List.finRange n) ks[j] ⟨j,List.mem_finRange _,rfl⟩
-  simp only [labels,Fin.getElem_fin,Vector.getElem_ofFn] at *
+  simp only [labels_eq_labelsFast,labelsFast,Fin.getElem_fin,Vector.getElem_ofFn] at *
   constructor
   · intro e; rw [la,lb] at e
     have same : a = b := Fin.ext e
@@ -210,7 +210,7 @@ theorem run_labels_lt {rs : List (Row n)} {out} (returned : run rs = some out) (
   let ks := signatures ss
   obtain ⟨origin,found,_⟩ := indexed ks (List.finRange n) ks[i] ⟨i,List.mem_finRange _,rfl⟩
   change (labels ks)[i] < n
-  simp only [labels,Fin.getElem_fin,Vector.getElem_ofFn] at *
+  simp only [labels_eq_labelsFast,labelsFast,Fin.getElem_fin,Vector.getElem_ofFn] at *
   rw [found]
   exact origin.isLt
 
