@@ -102,7 +102,7 @@ theorem enumerate_eq_merge (r : Row n) (a b : Nat) :
       (fun l r => decide (List.ofFn l ≤ List.ofFn r)) := by
   unfold enumerate draw
   dsimp only
-  cases (plan n (side r)).draw singleton <;> simp
+  cases (plan n (side r)).draw singleton <;> simp [KernelList.merge_eq]
 
 theorem ordered (r : Row n) {a b} (u : Uniform r a b) :
     enumerate r a b = r.generators.filter (keep r a b) := by

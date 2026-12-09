@@ -1,4 +1,5 @@
 import TamarinAlgebra.Runtime.AC.Feasibility.ACPlane
+import TamarinAlgebra.Core.KernelList
 
 namespace TamarinAlgebra.ACBasis
 
@@ -28,6 +29,6 @@ def Row.sparseGenerators {n} (r : Row n) (cap : Nat) : List (Vec n) :=
   let active := r.sparseActive cap
   match r.sparseUnits cap with
   | [] => active
-  | u :: us => active.merge (u :: us) (fun a b => decide (List.ofFn a ≤ List.ofFn b))
+  | u :: us => KernelList.merge active (u :: us) (fun a b => decide (List.ofFn a ≤ List.ofFn b))
 
 end TamarinAlgebra.ACBasis
