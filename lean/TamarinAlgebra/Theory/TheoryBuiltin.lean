@@ -18,7 +18,7 @@ private def budgetFreePacket (P : Packet) : Bool :=
 private theorem run_of_budgetFree {P : Packet} (h : budgetFreePacket P) (fuel : UInt64) :
     CertifiedTableWire.run P.ds P.ns P.es fuel = .accepted := by
   unfold budgetFreePacket at h
-  unfold CertifiedTableWire.run
+  rw [CertifiedTableWire.run_eq]
   split at h
   · rename_i decoded
     rw [decoded]

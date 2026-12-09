@@ -14,7 +14,10 @@ private theorem certify_unfold (T : Theory) (budget : Nat) :
       match TableWire.input p.ds p.ns p.es #[] with
       | none => .rejected
       | some ⟨_, rs, _⟩ => CertifiedTable.verdict rs (clamp budget).toNat
-    else .rejected) := rfl
+    else .rejected) := by
+  unfold certify Executable.theoryCertify Executable.certifyTable
+  simp only [CertifiedTableWire.run_eq]
+  rfl
 
 /-- The report gives the verdict of `certify`: `.accepted` exactly when
 `certify` accepts, `.outOfBudget` exactly when `certify` is out of budget, and

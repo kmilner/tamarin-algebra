@@ -3,6 +3,7 @@ import TamarinAlgebra.Unify.Total.UnifyExists
 import TamarinAlgebra.Wire.WordEncoding
 import TamarinAlgebra.Runtime.Wire.Whole
 import TamarinAlgebra.Spec.Wire.Dictionary
+import TamarinAlgebra.Wire.KernelDecode
 
 /-! The ordinary-unification packet uses a per-query symbol dictionary
 (`Spec/Wire/Dictionary.lean` reads it). Here: writing answers back as words,
@@ -249,18 +250,19 @@ theorem family_subset {d : Dictionary} (p : Problem d.sig) :
   · exact fun _ h => h
 
 /-- The reply of the total unifier: the family of the decoded query, written
-back (`run_eq`). It lists `familySettled`, which is `family`, so that the
-kernel evaluates it in reasonable time. -/
+back (`run_eq`). It reads the query with `inputR` and lists `familySettled`,
+which are `input` and `family`, so that the kernel evaluates it in reasonable
+time. -/
 def run (decls : Array UInt64) (nodes : Array (Array UInt64)) (roots : Array UInt64) :
     Array (Array UInt64) :=
   (do
-    let ⟨_,p⟩ ← input decls nodes roots
+    let ⟨_,p⟩ ← inputR decls nodes roots
     pack p (familySettled p)).getD #[#[0]]
 
 theorem run_eq (decls : Array UInt64) (nodes : Array (Array UInt64)) (roots : Array UInt64) :
     run decls nodes roots = (do
       let ⟨_,p⟩ ← input decls nodes roots
       pack p (family p)).getD #[#[0]] := by
-  simp only [run, familySettled_eq]
+  simp only [run, familySettled_eq, inputR_eq]
 
 end TamarinAlgebra.TotalUnifyWire
