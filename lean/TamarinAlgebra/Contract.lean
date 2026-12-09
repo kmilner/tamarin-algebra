@@ -1677,6 +1677,44 @@ theorem variants_malformed (T : Theory) (ts : List Term) (fuel : Nat) :
     variants T ts fuel = .malformed ↔ (T.wellFormed && (ts.mapM T.denote).isSome) = false :=
   variants_malformed_iff T ts fuel
 
+/-! ### The stated equations
+
+`Theory.equations` are the denotations of `Theory.builtinRules`, a table of
+data in a fixed variable numbering and argument order, followed by the user
+rules. The rules marked in that table are AC extension rules: rewriting modulo
+B rewrites under every rearrangement of an AC product, so each is redundant
+over the unmarked ones (`redundant_rule`), and the stated equations
+(`Theory.statedRules`) have the reductions and normal forms of the rules of
+the theory. -/
+
+/-- A rule whose every instance reduces with `E` to the same instance of its
+right side, and whose left side `E` already rewrites, changes neither the
+reductions nor the normal forms of `E`. -/
+theorem redundant_rule {s : Signature} {E : Problem s} {r : Equation s}
+    (reach : ∀ σ : Substitution s, Reduces (ruleRoot E) (σ.apply r.lhs) (σ.apply r.rhs))
+    (reducible : ∀ σ : Substitution s, ∃ u, StepModulo (ruleRoot E) (σ.apply r.lhs) u) :
+    (∀ a b, Reduces (ruleRoot (r :: E)) a b ↔ Reduces (ruleRoot E) a b) ∧
+      ∀ t, Normal (ruleRoot (r :: E)) t ↔ Normal (ruleRoot E) t :=
+  StatedRules.redundant_rule_of reach reducible
+
+/-- The rules of a theory are the denotations of its builtin rules, as data,
+followed by the user rules. -/
+theorem equations_builtinRules (T : Theory) :
+    T.equations = (do
+      guard (T.rules.all fun e => !e.1.hasName && !e.2.hasName)
+      T.problem ((T.builtinRules.map fun r => (r.1, r.2.1)) ++ T.rules)) :=
+  equations_builtinRules_of T
+
+/-- The stated equations of a theory with rules denote a part `E` of its
+rules, and every table between `E` and the rules has the reductions and normal
+forms of the rules. -/
+theorem equations_stated {T : Theory} {R : Problem T.Sig} (h : T.equations = some R) :
+    ∃ E, T.problem T.statedRules = some E ∧ (∀ e ∈ E, e ∈ R) ∧
+      ∀ E' : Problem T.Sig, (∀ e ∈ E, e ∈ E') → (∀ e ∈ E', e ∈ R) →
+        (∀ a b, Reduces (ruleRoot E') a b ↔ Reduces (ruleRoot R) a b) ∧
+        (∀ t, Normal (ruleRoot E') t ↔ Normal (ruleRoot R) t) :=
+  equations_stated_of h
+
 end TamarinAlgebra.Api
 
 open Lean Meta in

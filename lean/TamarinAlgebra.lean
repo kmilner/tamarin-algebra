@@ -98,6 +98,7 @@ import TamarinAlgebra.Runtime
 -- the proofs of its statements in TamarinAlgebra/Contract.lean; and the
 -- unpinned theorems of its certification report.
 import TamarinAlgebra.Api.Facts
+import TamarinAlgebra.Api.Stated
 import TamarinAlgebra.Api.Report
 
 -- Unpinned proofs and library facts: needed by TamarinAlgebra/Proposers.lean

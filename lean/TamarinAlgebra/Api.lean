@@ -207,6 +207,87 @@ def Theory.equations (T : Theory) : Option (Problem T.Sig) := do
   let us ← T.problem T.rules
   return TableAmbient.liftRules bs ++ us
 
+/-! ## The builtin rules as data
+
+The rules `Theory.equations` puts before the user's, written as terms a user
+writes, in the order, variable numbering and argument order of the library
+(`Spec/Wire/Theory.lean`): `x1`, `x2`, `x3` are the variables `1`, `2`, `3` of
+sort msg. The numbering and order are part of the interface
+(`Api.equations_builtinRules`). -/
+
+namespace Builtin
+
+def x1 : Term := .var 1 .msg
+
+def x2 : Term := .var 2 .msg
+
+def x3 : Term := .var 3 .msg
+
+def exp (a b : Term) : Term := .app .exp [a, b]
+
+def inv (a : Term) : Term := .app .inv [a]
+
+def one : Term := .app .one []
+
+def dhNeutral : Term := .app .dhNeutral []
+
+def mult (a b : Term) : Term := .app .mult [a, b]
+
+def xor (a b : Term) : Term := .app .xor [a, b]
+
+def zero : Term := .app .zero []
+
+def pmult (a b : Term) : Term := .app .pmult [a, b]
+
+def em (a b : Term) : Term := .app .em [a, b]
+
+/-- Diffie–Hellman. Rules 6, 9 and 11 are marked: each is the AC extension
+`mult(l, mult(y, z)) → mult(r, z)` of rule `mult(l, y) → r` (rules 7, 10 and
+12), followed for rule 6 by `mult(z, one) → z`. -/
+def dh : List (Term × Term × Bool) := [
+  (exp x1 one, x1, false),
+  (exp dhNeutral x1, dhNeutral, false),
+  (exp (exp x1 x2) x3, exp x1 (mult x2 x3), false),
+  (inv (inv x1), x1, false),
+  (inv one, one, false),
+  (inv (mult (inv x1) x2), mult x1 (inv x2), false),
+  (mult x1 (mult (inv x1) x2), x2, true),
+  (mult x1 (inv x1), one, false),
+  (mult x1 one, x1, false),
+  (mult (inv (mult x1 x2)) (mult x2 x3), mult (inv x1) x3, true),
+  (mult (inv (mult x1 x2)) x2, inv x1, false),
+  (mult (inv x1) (mult (inv x2) x3), mult (inv (mult x1 x2)) x3, true),
+  (mult (inv x1) (inv x2), inv (mult x1 x2), false)]
+
+/-- Exclusive or. Rule 1 is marked: the AC extension of rule 0, followed by
+rule 2. -/
+def xorRules : List (Term × Term × Bool) := [
+  (xor x1 x1, zero, false),
+  (xor x1 (xor x1 x2), x2, true),
+  (xor x1 zero, x1, false)]
+
+/-- Bilinear pairing. No rule is marked (`pmult` is free, `em` commutative). -/
+def bp : List (Term × Term × Bool) := [
+  (pmult x3 (pmult x2 x1), pmult (mult x3 x2) x1, false),
+  (pmult one x1, x1, false),
+  (em x1 (pmult x2 x3), exp (em x1 x3) x2, false)]
+
+end Builtin
+
+/-- The rules of the enabled builtins, `(lhs, rhs, extension)`, in the order
+of `Theory.equations`. Multisets, natural numbers and user AC symbols add
+none. `extension` marks an AC extension rule: each instance of its left side
+rewrites, and reduces to the same instance of its right side, with the
+unmarked rules alone (`Api.equations_stated`). -/
+def Theory.builtinRules (T : Theory) : List (Term × Term × Bool) :=
+  (if T.signature.dh then Builtin.dh else []) ++ (if T.signature.xor then Builtin.xorRules else []) ++
+    (if T.signature.bp then Builtin.bp else [])
+
+/-- The stated equations of the theory: its unmarked builtin rules, then the
+user's rules. -/
+def Theory.statedRules (T : Theory) : List (Term × Term) :=
+  ((T.builtinRules.filter fun r => !r.2.2).map fun r => (r.1, r.2.1)) ++ T.rules
+
 /-- The term a variable is sent to. -/
 def Subst.image (a : Subst) (v : Variable) : Term :=
   (a.lookup v).getD (.var v.id v.sort)
