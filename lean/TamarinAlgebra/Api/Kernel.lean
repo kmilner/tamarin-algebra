@@ -12,7 +12,8 @@ computes the same reply (`variantsCheckK_eq`): it writes the rows to a list in
 reverse with a counter (`encodeK`, which is `encode`), moves them with a list
 map (`moveRowsK`, which is `Theory.moveRows`), reads the call once and takes
 the members from that reading; there the kernel reads the 48 members in about
-8 s and 1 GB. A proof of `variantsCheck T ts family fuel = .answer rows`
+8 s and 1 GB. Its closure test computes the root branches of each numbered
+site once (`VariantCertificateKernel.checkM`). A proof of `variantsCheck T ts family fuel = .answer rows`
 rewrites its goal with `← variantsCheckK_eq` and closes it by `decide +kernel`.
 
 Nothing here is part of the contract: the reply is that of `variantsCheck`,
@@ -108,6 +109,141 @@ theorem moveRowsK_eq (off : Nat) (rows : Array (Array UInt64)) :
   simp only [Nat.zero_add]
   congr 1
 
+/-! ## The closure test with the root branches of each numbered term computed once
+
+The narrower of the check (`TableNarrowing.checking`) finds the root branches
+of a site through the site with its variables numbered, which the members of a
+family share: the 128 sites of the 48 members of the family of `exp(x, y)` are
+16 numbered terms. The compiled code looks them up in a hash table
+(`VariantClosure.closureF`), whose hashes the kernel does not evaluate.
+`checkM` lists the numbered sites of the members first and looks each site up
+in that list, whose entries the kernel evaluates once. It is the check
+(`checkM_eq`). -/
+
+namespace VariantCertificateKernel
+open TamarinAlgebra.VariantCertificate Rewriting ReferenceVariantFrontier
+variable {s : Signature} {n : Nat}
+variable [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [DecidableEq s.Atom] [Interrupt]
+
+/-- The terms at which the narrower looks for root branches
+(`TableNarrowing.positions`). -/
+def rootSites : TamarinAlgebra.Term s → List (TamarinAlgebra.Term s)
+  | .var _ => []
+  | .atom a => [.atom a]
+  | .free f xs => .free f xs :: (List.finRange (s.arity f)).flatMap fun i => rootSites (xs i)
+  | .comm f a b => .comm f a b :: (rootSites a ++ rootSites b)
+  | .ac f a b => .ac f a b :: (rootSites a ++ rootSites b)
+
+/-- A site with its variables numbered, and its numbered variables. -/
+def siteKey (t : TamarinAlgebra.Term s) : TamarinAlgebra.Term s × List Variable :=
+  let vs := t.variables.eraseDups
+  (TableNarrowing.number vs t, vs.map (TableNarrowing.numbered vs))
+
+/-- Numbered sites with their root branches. -/
+def rootTable (rules : List (Equation s)) (bound : ReferenceReduction.Bound rules)
+    (keys : List (TamarinAlgebra.Term s × List Variable)) :
+    List ((TamarinAlgebra.Term s × List Variable) × List (RootNarrowing.Branch s)) :=
+  keys.map fun k => (k, TableNarrowing.numberedRoots rules bound k.1 k.2)
+
+/-- `TableNarrowing.canonicalRoots`, with the branches of the numbered term
+read from the table when it is listed (`tabledRoots_eq`). -/
+def tabledRoots (rules : List (Equation s)) (bound : ReferenceReduction.Bound rules)
+    (table : List ((TamarinAlgebra.Term s × List Variable) × List (RootNarrowing.Branch s)))
+    (anchors : List (TamarinAlgebra.Term s)) (t : TamarinAlgebra.Term s) : List (RootNarrowing.Branch s) :=
+  let vs := t.variables.eraseDups
+  let u := TableNarrowing.number vs t
+  let ws := vs.map (TableNarrowing.numbered vs)
+  let found := match table.find? (fun e => decide (e.1.1 = u) && decide (e.1.2 = ws)) with
+    | some e => e.2
+    | none => TableNarrowing.numberedRoots rules bound u ws
+  found.map (TableNarrowing.place (anchors.flatMap TamarinAlgebra.Term.variables) vs)
+
+theorem tabledRoots_eq (rules : List (Equation s)) (bound : ReferenceReduction.Bound rules)
+    (keys : List (TamarinAlgebra.Term s × List Variable)) (anchors : List (TamarinAlgebra.Term s)) :
+    tabledRoots rules bound (rootTable rules bound keys) anchors = TableNarrowing.canonicalRoots bound anchors := by
+  funext t
+  unfold tabledRoots TableNarrowing.canonicalRoots
+  dsimp only
+  split
+  · next e he =>
+    have hit := List.find?_some he
+    obtain ⟨k, _, rfl⟩ := List.mem_map.mp (List.mem_of_find?_eq_some he)
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hit
+    rw [hit.1, hit.2]
+  · rfl
+
+/-- The branches of the narrower of the check, read through the table. -/
+def tabledBranches (rules : List (Equation s)) (bound : ReferenceReduction.Bound rules)
+    (table : List ((TamarinAlgebra.Term s × List Variable) × List (RootNarrowing.Branch s)))
+    (query : Fin n → TamarinAlgebra.Term s) (p : Point s n) (i : Fin n) : List (RootNarrowing.Branch s) :=
+  TableNarrowing.positions (tabledRoots rules bound table (TableNarrowing.cells (keysOf query) p)) (p.value i)
+
+theorem tabledBranches_eq (rules : List (Equation s)) (bound : ReferenceReduction.Bound rules)
+    (vars : Normalized (ruleRoot rules) Substitution.identity)
+    (keys : List (TamarinAlgebra.Term s × List Variable)) (query : Fin n → TamarinAlgebra.Term s) :
+    tabledBranches rules bound (rootTable rules bound keys) query =
+      (TableNarrowing.checking bound vars query).branches := by
+  funext p i
+  unfold tabledBranches
+  rw [tabledRoots_eq]
+  rfl
+
+/-- The numbered sites of the slots of the members that are narrowed. -/
+def memberSites (query : Fin n → TamarinAlgebra.Term s) (members : List (Point s n)) :
+    List (TamarinAlgebra.Term s × List Variable) :=
+  (members.flatMap fun p => (List.finRange n).flatMap fun j =>
+    if idle (query j) then [] else rootSites (p.value j)).map siteKey
+
+/-- `saturated`, with the root branches read through the table of the numbered
+sites of the members (`saturatedM_eq`). -/
+def saturatedM (rules : List (Equation s)) (bound : ReferenceReduction.Bound rules)
+    (_vars : Normalized (ruleRoot rules) Substitution.identity) (query : Fin n → TamarinAlgebra.Term s)
+    (fuel work : Nat) (members : List (Point s n)) : Verdict :=
+  let keys := keysOf query
+  let table := rootTable rules bound (memberSites query members)
+  match settle rules fuel query with
+  | none => .exhausted
+  | some first =>
+    let rows := members.map (terms keys)
+    if covered rows (keys.map (Substitution.identity (sig := s)).image ++ first) then
+      closure rules query keys (tabledBranches rules bound table query) fuel work
+        (admitted work 0 (members.map (charge query))) rows members 0
+    else .rejected 2 0
+
+theorem saturatedM_eq : @saturatedM s n _ _ _ _ _ = @saturated s n _ _ _ _ _ := by
+  funext rules bound vars query fuel work members
+  unfold saturatedM saturated
+  dsimp only
+  rw [tabledBranches_eq rules bound vars]
+  cases settle rules fuel query <;> rfl
+
+/-- `VariantCertificate.check`, with `saturatedM` for `saturated` (`checkM_eq`). -/
+def checkM (rules : List (Equation s)) (q : List (TamarinAlgebra.Term s)) (family : List (Substitution s))
+    (fuel work : Nat) : Verdict :=
+  if hb : CheckedReduction.rangeBound rules then
+    if hv : rules.all (fun r => CheckedVariants.nonvar r.lhs) then
+      let bound := (CheckedReduction.rangeBound_iff rules).mp hb
+      let vars := CheckedVariants.varsNormal rules hv
+      let query := fun i : Fin q.length => q[i.val]
+      match family.mapM (member rules query fuel) with
+      | none => .exhausted
+      | some members =>
+        match members.findIdx? (fun p => !normalOn rules (keysOf query) p.assignment) with
+        | some index => .rejected 1 index
+        | none =>
+          if factored rules bound vars query fuel work members then .accepted
+          else saturatedM rules bound vars query fuel work members
+    else .rejected 4 0
+  else .rejected 4 0
+
+theorem checkM_eq : @checkM s _ _ _ _ _ = @check s _ _ _ _ _ := by
+  funext rules q family fuel work
+  unfold checkM check
+  rw [saturatedM_eq]
+  rfl
+
+end VariantCertificateKernel
+
 /-- `variantsCheck`, computed so that the kernel evaluates it in less time
 and memory (`variantsCheckK_eq`): the rows are written to lists, the call is
 read once (`SessionVariantCheckWire.inputR`, as the export reads it) and the
@@ -130,7 +266,7 @@ def variantsCheckK (T : Theory) (ts : List Term) (family : List Subst) (fuel : N
           ⟨rows.map (·.map (TamarinAlgebra.Theory.place p.ns.size n))⟩ with
       | none => .gaveUp
       | some ⟨_, rs, q, members⟩ =>
-        match VariantCertificate.check (TableAmbient.liftRules rs) q members (clamp fuel).toNat (0 : UInt64).toNat with
+        match VariantCertificateKernel.checkM (TableAmbient.liftRules rs) q members (clamp fuel).toNat (0 : UInt64).toNat with
         | .accepted =>
           let keys := (Term.varsArgs ts).eraseDups
           match (members.map fun σ => keys.map fun v => (v, readback (σ.image v))).mapM (values T ts fuel) with
@@ -174,7 +310,7 @@ private theorem map_mk {α β : Type} (f : α → β) (l : List α) : (⟨l.map 
 theorem variantsCheckK_eq (T : Theory) (ts : List Term) (family : List Subst) (fuel : Nat) :
     variantsCheckK T ts family fuel = variantsCheck T ts family fuel := by
   unfold variantsCheckK variantsCheck
-  simp only [encodeK_eq, moveRowsK_eq, map_mk]
+  simp only [encodeK_eq, moveRowsK_eq, map_mk, VariantCertificateKernel.checkM_eq]
   split
   · rfl
   next wf =>
