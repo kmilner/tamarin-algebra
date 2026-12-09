@@ -9,10 +9,11 @@ kernel to reduce the decision of the equation to `true`, with no compiled code
 and no `native_decide` axiom. Run with `lake env lean Tests/KernelEval.lean`
 after `lake build TamarinAlgebra.Api`.
 
-The last block runs the variant check of the exports
+The last blocks run the variant check of the exports
 (`Executable.theoryVariantCheck`) in the kernel on a family that the variant
-generator proposed: the generator itself (`Api.variants`) does not reduce in
-the kernel, so its reply is written out as data.
+generator proposed, on words and through `Api.variantsCheck`: the generator
+itself (`Api.variants`) does not reduce in the kernel, so its reply is written
+out as data.
 
 The kernel evaluates the same functions the compiled code does, in time that
 grows with the number of unifiers: the twenty-five of `x + y + z = u + v` take it
@@ -215,11 +216,74 @@ def check (family : Array (Array UInt64)) : Array (Array UInt64) :=
 example : check #[#[2, 3], #[4, 7]] = #[#[1]] := by decide +kernel
 example : check #[#[2, 3]] = #[#[2, 3, 0]] := by decide +kernel
 
+/-! ## Checking a family of typed variants
+
+`Api.variantsCheck` is how a proof uses variants without compiled code: the
+family is computed outside the kernel, here by `#eval Api.variants …` (each row's
+`subst`, pasted), and checked in the kernel. Its answer lists the members with
+their values; `Api.variantsCheck_correct` says what it means. -/
+
+/-- `2^63`, the first identifier of a variable a variant introduces. -/
+def r (i : Nat) : Api.Term := v (9223372036854775808 + i)
+
+/-- `#eval variants pairSenc [fst y] 1000`, the substitutions of its rows. -/
+def fstFamily : List Subst := [[(⟨1, .msg⟩, r 0)], [(⟨1, .msg⟩, pair (r 0) (r 1))]]
+
+example : variantsCheck pairSenc [fst y] fstFamily 1000 = .answer
+    [⟨[(⟨1, .msg⟩, r 0)], [fst (r 0)]⟩, ⟨[(⟨1, .msg⟩, pair (r 0) (r 1))], [r 0]⟩] := by
+  decide +kernel
+
+/-- The identity variant written as `[]`: its row reads `y ↦ y`. -/
+example : variantsCheck pairSenc [fst y] [[], [(⟨1, .msg⟩, pair x z)]] 1000 = .answer
+    [⟨[(⟨1, .msg⟩, y)], [fst y]⟩, ⟨[(⟨1, .msg⟩, pair x z)], [x]⟩] := by
+  decide +kernel
+
+/-- Without its second member the family is incomplete: the check rejects it. -/
+example : variantsCheck pairSenc [fst y] [[(⟨1, .msg⟩, r 0)]] 1000 = .gaveUp := by decide +kernel
+
+/-- A member that is not a variant: `⟨fst(⟨x, w⟩), z⟩` is not normal. -/
+example : variantsCheck pairSenc [fst y] [[], [(⟨1, .msg⟩, pair x z)], [(⟨1, .msg⟩, pair (fst (pair x w)) z)]] 1000 =
+    .gaveUp := by
+  decide +kernel
+
+/-- Diffie–Hellman: `#eval variants dhT [exp a x] 1000`. -/
+example : variantsCheck dhT [exp a x] [[(⟨0, .msg⟩, r 0)], [(⟨0, .msg⟩, .app .one [])]] 1000 = .answer
+    [⟨[(⟨0, .msg⟩, r 0)], [exp a (r 0)]⟩, ⟨[(⟨0, .msg⟩, .app .one [])], [a]⟩] := by
+  decide +kernel
+
+/-- Exclusive or: `#eval variants xorT [x ⊕ a] 1000`. -/
+example : variantsCheck xorT [xr x a]
+    [[(⟨0, .msg⟩, r 0)], [(⟨0, .msg⟩, a)], [(⟨0, .msg⟩, xr (r 0) a)], [(⟨0, .msg⟩, .app .zero [])]] 1000 =
+    .answer [⟨[(⟨0, .msg⟩, r 0)], [xr (r 0) a]⟩, ⟨[(⟨0, .msg⟩, a)], [.app .zero []]⟩,
+      ⟨[(⟨0, .msg⟩, xr (r 0) a)], [r 0]⟩, ⟨[(⟨0, .msg⟩, .app .zero [])], [a]⟩] := by
+  decide +kernel
+
+/-- The terms of a protocol rule that decrypts a message `m` with a key `k`
+and projects the plaintext, and sends a pair, with their six variants
+(`#eval variants pairSenc rule 1000`). The kernel takes about 15 s. -/
+def m := v 4
+def k := v 5
+def rule : List Api.Term := [sdec m k, fst (sdec m k), snd (sdec m k), pair x (fst y)]
+def ruleFamily : List Subst :=
+  [[(⟨4, .msg⟩, r 0), (⟨5, .msg⟩, r 1), (⟨0, .msg⟩, r 2), (⟨1, .msg⟩, r 3)],
+   [(⟨4, .msg⟩, senc (r 0) (r 1)), (⟨5, .msg⟩, r 1), (⟨0, .msg⟩, r 2), (⟨1, .msg⟩, r 3)],
+   [(⟨4, .msg⟩, r 2), (⟨5, .msg⟩, r 3), (⟨0, .msg⟩, r 4), (⟨1, .msg⟩, pair (r 0) (r 1))],
+   [(⟨4, .msg⟩, senc (pair (r 0) (r 1)) (r 4)), (⟨5, .msg⟩, r 4), (⟨0, .msg⟩, r 2), (⟨1, .msg⟩, r 3)],
+   [(⟨4, .msg⟩, senc (r 2) (r 4)), (⟨5, .msg⟩, r 4), (⟨0, .msg⟩, r 3), (⟨1, .msg⟩, pair (r 0) (r 1))],
+   [(⟨4, .msg⟩, senc (pair (r 2) (r 3)) (r 5)), (⟨5, .msg⟩, r 5), (⟨0, .msg⟩, r 4),
+    (⟨1, .msg⟩, pair (r 0) (r 1))]]
+
+example : (variantsCheck pairSenc rule ruleFamily 1000 matches .answer _) = true := by decide +kernel
+
+/-- An image that does not denote: `user 7` is not a symbol of `pairSenc`. -/
+example : variantsCheck pairSenc [fst y] [[(⟨1, .msg⟩, .app (.user 7) [])]] 1000 = .malformed := by
+  decide +kernel
+
 
 /-! ## What the kernel cannot unfold
 
 Every definition reachable from the values of `Api.unify`, `Api.matchTerms`,
-`Api.reduce`, `Api.certify` and the variant check, followed through the values
+`Api.reduce`, `Api.certify`, the variant check and `Api.variantsCheck`, followed through the values
 of definitions, is something the kernel can unfold: no opaque constant (a
 `partial` definition, `mixHash`, `System.Platform.getNumBits` behind the hash
 maps and sets of `Std`) and no well-founded recursion through `WellFounded.fix`,
@@ -234,7 +298,7 @@ open Lean in
 run_cmd do
   let env ← getEnv
   let roots := [``Api.unify, ``Api.matchTerms, ``Api.reduce, ``Api.certify,
-    ``Executable.theoryVariantCheck]
+    ``Executable.theoryVariantCheck, ``Api.variantsCheck]
   let unread := [``panicWithPosWithDecl, ``panicWithPos, ``mkPanicMessage,
     ``mkPanicMessageWithDecl, ``VariantCertificate.codes]
   let mut seen : NameSet := {}
