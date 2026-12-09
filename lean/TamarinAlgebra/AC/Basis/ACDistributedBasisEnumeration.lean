@@ -307,7 +307,7 @@ theorem expand_generators (rs : List (Row n)) (rep : Fin k → Fin n) (tag : Fin
 private theorem representatives_unique (rs : List (Row n)) :
     ((representatives rs).map (profile rs)).Nodup := by
   let key := profile rs
-  have loop (xs : List (Fin n)) (seen : Std.HashSet Profile) (stored : List (Fin n))
+  have loop (xs : List (Fin n)) (seen : List Profile) (stored : List (Fin n))
       (inv : ∀ s ∈ stored, key s ∈ seen) (nd : (stored.map key).Nodup) :
       ((collect key xs seen stored).map key).Nodup := by
     induction xs generalizing seen stored with
@@ -318,13 +318,13 @@ private theorem representatives_unique (rs : List (Row n)) :
       · apply ih
         · intro s m
           rcases List.mem_cons.mp m with rfl | m
-          · exact Std.HashSet.mem_insert_self
-          · exact Std.HashSet.mem_insert.mpr (.inr (inv _ m))
+          · exact List.mem_cons_self
+          · exact List.mem_cons_of_mem _ (inv _ m)
         · rw [List.map_cons,List.nodup_cons]; refine ⟨?_,nd⟩
           rintro hm
           obtain ⟨s,m,eq⟩ := List.mem_map.mp hm
-          exact h (Std.HashSet.contains_iff_mem.mpr (eq ▸ inv s m))
-  exact loop _ ∅ [] (by simp) (by simp)
+          exact h (List.contains_iff_mem.mpr (eq ▸ inv s m))
+  exact loop _ [] [] (by simp) (by simp)
 
 theorem layout (rs : List (Row n)) :
     ∃ cls, classify rs (representatives rs) = some cls ∧
