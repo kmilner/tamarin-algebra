@@ -137,7 +137,8 @@ theorem run_eq (decls : Array UInt64) (nodes : Array (Array UInt64)) (roots : Ar
     (rows : Array (Array UInt64)) :
     run decls nodes roots rows =
       UnifyFamilyCheck.run decls nodes roots rows #[] ++ TotalUnifyWire.run decls nodes roots := by
-  unfold run UnifyFamilyCheck.run TotalUnifyWire.run
+  rw [TotalUnifyWire.run_eq]
+  unfold run UnifyFamilyCheck.run
   cases h : input decls nodes roots with
   | none => rfl
   | some dp =>

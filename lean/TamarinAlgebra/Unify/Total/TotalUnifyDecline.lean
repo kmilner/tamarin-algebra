@@ -19,7 +19,7 @@ theorem fits_of_variables (width : ∀ f, d.sig.arity f < UInt64.size) (t : Term
     exact ⟨ia fun w hw => small w (.inl hw), ib fun w hw => small w (.inr hw)⟩
 
 theorem correct : Correct run where
-  malformed := fun ds ns es h => by simp [run,h]
+  malformed := fun ds ns es h => by simp [run_eq,h]
   valid := by
     intro ds ns es d p hi
     let answers := family p
@@ -27,10 +27,10 @@ theorem correct : Correct run where
     refine ⟨answers,solved,?_⟩
     cases hw : pack p answers with
     | some wire =>
-      have eq : run ds ns es = wire := by simp only [run,hi]; change (pack p answers).getD _ = _; rw [hw]; rfl
+      have eq : run ds ns es = wire := by simp only [run_eq,hi]; change (pack p answers).getD _ = _; rw [hw]; rfl
       exact .inl (eq ▸ pack_decodes _ _ _ hw)
     | none =>
-      have eq : run ds ns es = #[#[0]] := by simp only [run,hi]; change (pack p answers).getD _ = _; rw [hw]; rfl
+      have eq : run ds ns es = #[#[0]] := by simp only [run_eq,hi]; change (pack p answers).getD _ = _; rw [hw]; rfl
       refine .inr ⟨eq,?_⟩
       have inputs := input_fieldsFit hi
       have width : ∀ f, d.sig.arity f < UInt64.size := by

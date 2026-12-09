@@ -139,6 +139,60 @@ def spine {d : Dictionary} : Nat → Term d.sig → Nat
 /-- Operands of a product from which a query is examined before listing. -/
 def wideProduct : Nat := 8
 
+/-! ### Settled answers
+
+The derived `DecidableEq Variable` casts its positive answer along the equality
+of the identifiers (`h ▸`). The kernel reduces that cast by checking the two
+identifiers definitionally equal as they are written, before evaluating them.
+`DistinctAnswers.distinct` compares the images of different answers, whose
+variables are written by different closures, and that check unfolds both
+sides in step: the 25 answers of `x + y + z = u + v` took the kernel more than
+50 minutes. `settle` rewrites every variable of a term with the identifier and
+sort it evaluates to, so that equal variables are written alike (a numeral and
+a constructor). It is the identity (`settle_eq`). -/
+
+/-- A variable of the given sort, written with its evaluated identifier. -/
+private def settleId (k : SortId) : Nat → Variable
+  | 0 => ⟨0, k⟩
+  | n + 1 => ⟨n + 1, k⟩
+
+private def settleVariable (v : Variable) : Variable :=
+  match v.sort with
+  | .pub => settleId .pub v.id
+  | .fresh => settleId .fresh v.id
+  | .msg => settleId .msg v.id
+  | .node => settleId .node v.id
+  | .nat => settleId .nat v.id
+
+private def settle {s : Signature} : Term s → Term s
+  | .var v => .var (settleVariable v)
+  | .atom a => .atom a
+  | .free f xs => .free f fun i => settle (xs i)
+  | .comm f a b => .comm f (settle a) (settle b)
+  | .ac f a b => .ac f (settle a) (settle b)
+
+private theorem settle_eq {s : Signature} (t : Term s) : settle t = t := by
+  have var (v : Variable) : settleVariable v = v := by
+    obtain ⟨n, k⟩ := v
+    cases k <;> cases n <;> rfl
+  induction t with
+  | var v => simp only [settle, var]
+  | atom => rfl
+  | free f xs ih => simp only [settle]; exact congrArg _ (funext ih)
+  | comm f a b ia ib | ac f a b ia ib => simp only [settle, ia, ib]
+
+/-- The same substitution, its images settled. -/
+private def settled {s : Signature} (σ : Substitution s) : Substitution s where
+  image v := settle (σ.image v)
+  support := σ.support
+  outside v h := by rw [settle_eq]; exact σ.outside v h
+  sorted v := by rw [settle_eq]; exact σ.sorted v
+
+private theorem settled_eq {s : Signature} (σ : Substitution s) : settled σ = σ := by
+  obtain ⟨img, sup, out, srt⟩ := σ
+  simp only [settled, Substitution.mk.injEq, and_true]
+  exact funext fun v => settle_eq _
+
 variable [Interrupt]
 
 /-- The family of the unifier, or the empty family when the linear residuals
@@ -152,6 +206,28 @@ def family {d : Dictionary} (p : Problem d.sig) : List (Substitution d.sig) :=
       32 ≤ p.variables.length &&
       UnifyExists.fast UnifyExists.depth p == some false then []
   else (MixedUnification.verified (s := d.sig)).solve p trivial []
+
+/-- `family`, with `MixedUnification.verified` unfolded
+(`MixedUnification.verified_solve`) and the answers settled before repeated
+ones are removed: what the kernel evaluates for `run`. Compiled code runs
+`family` (`familySettled_eq_family`). -/
+noncomputable def familySettled {d : Dictionary} (p : Problem d.sig) : List (Substitution d.sig) :=
+  if (p.all fun e => sumLike e.lhs && sumLike e.rhs) &&
+      (p.any fun e => wideProduct ≤ spine wideProduct e.lhs || wideProduct ≤ spine wideProduct e.rhs) &&
+      32 ≤ p.variables.length &&
+      UnifyExists.fast UnifyExists.depth p == some false then []
+  else if p.any NarrowingClash.quick then []
+  else DistinctAnswers.distinct p
+    ((FreeFactoring.solve (MixedUnification.forcing (s := d.sig) MixedUnification.rounds) p []).map settled)
+
+theorem familySettled_eq {d : Dictionary} (p : Problem d.sig) : familySettled p = family p := by
+  have : (settled : Substitution d.sig → Substitution d.sig) = id := funext settled_eq
+  rw [familySettled, family, MixedUnification.verified_solve (s := d.sig), this, List.map_id]
+
+omit [Interrupt] in
+@[csimp] theorem familySettled_eq_family : @familySettled = @family := by
+  funext _ d p
+  exact familySettled_eq p
 
 theorem family_correct {d : Dictionary} (p : Problem d.sig) :
     (Outcome.complete (family p)).CorrectIn p [] := by
@@ -172,10 +248,19 @@ theorem family_subset {d : Dictionary} (p : Problem d.sig) :
   · intro σ h; cases h
   · exact fun _ h => h
 
+/-- The reply of the total unifier: the family of the decoded query, written
+back (`run_eq`). It lists `familySettled`, which is `family`, so that the
+kernel evaluates it in reasonable time. -/
 def run (decls : Array UInt64) (nodes : Array (Array UInt64)) (roots : Array UInt64) :
     Array (Array UInt64) :=
   (do
     let ⟨_,p⟩ ← input decls nodes roots
-    pack p (family p)).getD #[#[0]]
+    pack p (familySettled p)).getD #[#[0]]
+
+theorem run_eq (decls : Array UInt64) (nodes : Array (Array UInt64)) (roots : Array UInt64) :
+    run decls nodes roots = (do
+      let ⟨_,p⟩ ← input decls nodes roots
+      pack p (family p)).getD #[#[0]] := by
+  simp only [run, familySettled_eq]
 
 end TamarinAlgebra.TotalUnifyWire
