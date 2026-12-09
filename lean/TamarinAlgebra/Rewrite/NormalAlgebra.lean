@@ -57,7 +57,8 @@ structure Presentation (rs : Problem sig) : Prop where
   terminating : WellFounded fun b a => StepModulo (ruleRoot rs) a b
   sortPreserving : ∀ {a b}, StepModulo (ruleRoot rs) a b → ∀ k, HasSort a k → HasSort b k
 
-private theorem exists_normal {R : Root sig} (wf : WellFounded fun b a => StepModulo R a b)
+/-- A terminating rewrite relation gives every term a normal form it reduces to. -/
+theorem exists_normal {R : Root sig} (wf : WellFounded fun b a => StepModulo R a b)
     (t : Term sig) : ∃ u, Reduces R t u ∧ Normal R u := by
   induction t using wf.induction with
   | h t ih =>
@@ -80,6 +81,18 @@ private theorem sorted (tab : Presentation rs) {a b : Term sig} (path : Reduces 
   RootNarrowing.reduction_invariant (fun t => HasSort t k)
     (fun h eq => Term.checkSort_sound _ _ (SortClash.check_equiv eq k ▸ Term.checkSort_complete h))
     (fun h st => tab.sortPreserving st k h) path
+
+/-- On a canonical presentation every term has a normal form, unique modulo B:
+the existence of a reply of a reducer (`MaudeOperations.ReductionReply`). -/
+theorem canonical_reply (canonical : MaudeOperations.CanonicalPresentation R) (t : Term sig) :
+    ∃ u, MaudeOperations.ReductionReply R t u := by
+  obtain ⟨u, path, normal⟩ := exists_normal canonical.terminating t
+  refine ⟨u, ⟨path, normal, fun k typed => ?_⟩, fun other nf => ?_⟩
+  · exact RootNarrowing.reduction_invariant (fun t => HasSort t k)
+      (fun h eq => Term.checkSort_sound _ _ (SortClash.check_equiv eq k ▸ Term.checkSort_complete h))
+      (fun h st => canonical.sortPreserving st k h) path typed
+  · obtain ⟨_, left, right⟩ := canonical.confluent nf.1 path
+    exact (normal_reduces_equiv left nf.2.1).trans (normal_reduces_equiv right normal).symm
 
 /-- The free AC constructor descends directly to a product on normal classes. -/
 noncomputable def inertProduct (tab : Presentation rs) (f : sig.ACSym) (unused : Head.ac f ∉ ruleHeads rs) :
