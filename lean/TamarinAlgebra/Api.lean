@@ -531,6 +531,50 @@ def matchTerms (T : Theory) (eqs : List (Term × Term)) (bindable : List Variabl
         | some answers => .answer answers
         | none => .gaveUp
 
+mutual
+/-- The symbols of a term, in order, with repetitions. -/
+def Term.symbols : Term → List Symbol
+  | .var .. | .name .. => []
+  | .app f args => f :: Term.symbolsArgs args
+
+def Term.symbolsArgs : List Term → List Symbol
+  | [] => []
+  | t :: ts => t.symbols ++ Term.symbolsArgs ts
+end
+
+/-- `p` is an instance of `r` modulo the axioms: the matcher (`matchTerms`,
+patterns `r.1` and `r.2`, subjects `p.1` and `p.2`) finds one substitution of
+the variables of `r` that sends both sides of `r` to those of `p` modulo B. The
+variables of `p` stay as they are, also where one has the identifier of a
+variable of `r`. A substitution keeps sorts: a variable of `r` of sort msg may
+be sent to any term, one of sort pub only to a term of sort pub. `false` when
+the matcher finds no such substitution or gives up, or when a side does not
+denote. The matcher is called only when every symbol of each side of `r`
+occurs in that side of `p`, which holds of every instance modulo B and
+saves most calls on rules that differ. -/
+def Theory.instanceOf (T : Theory) (r p : Term × Term) : Bool :=
+  r.1.symbols.all (· ∈ p.1.symbols) && r.2.symbols.all (· ∈ p.2.symbols) &&
+    match matchTerms T [(r.1, p.1), (r.2, p.2)] (Term.varsArgs [r.1, r.2]) with
+    | .answer (_ :: _) => true
+    | _ => false
+
+/-- The rules `L` agree with the rules of the theory modulo the axioms: each
+rule of `L` is an instance (`Theory.instanceOf`) of one of the rules of
+`Theory.equations` (`Theory.builtinRules`, marked or not, then the user rules),
+and each stated equation (`Theory.statedRules`) is an instance of a rule of
+`L`. Then the table of `L` has the reductions, normal forms and replies of the
+rules of the theory (`Api.rulesAgree_canonical`), so a caller can read what
+`certify_sound`, `reduce_correct` and `variants_correct` say for its own list
+of rules: in its own variable numbering, argument order of C and AC symbols and
+association of AC products, with or without the AC extension rules, with
+duplicates and with instances of rules added. A rule of `L` that is redundant
+but not an instance of a rule of the theory (a consequence of the rules) is
+not accepted, nor is a list that states a rule only for a narrower sort or a
+more specific left side. -/
+def Theory.rulesAgree (T : Theory) (L : List (Term × Term)) : Bool :=
+  L.all (fun p => ((T.builtinRules.map fun r => (r.1, r.2.1)) ++ T.rules).any (T.instanceOf · p)) &&
+    T.statedRules.all fun e => L.any (T.instanceOf · e)
+
 /-- The certifier's verdict on the theory with the given budget
 (`tamarin_theory_certify`).
 
