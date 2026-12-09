@@ -267,7 +267,7 @@ example : variantsCheck xorT [xr x a]
 
 /-- The terms of a protocol rule that decrypts a message `m` with a key `k`
 and projects the plaintext, and sends a pair, with their six variants
-(`#eval variants pairSenc rule 1000`). The kernel takes about 12 s. -/
+(`#eval variants pairSenc rule 1000`). The kernel takes about 6 s. -/
 def m := v 4
 def k := v 5
 def rule : List Api.Term := [sdec m k, fst (sdec m k), snd (sdec m k), pair x (fst y)]

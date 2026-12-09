@@ -457,8 +457,8 @@ in order. No other constant may occur, so the statement cannot narrow the inputs
 route them through a helper. The export must already have a correctness statement. The statement
 itself is pinned in `ExportManifest.txt` like every other. Its reference closure, the
 definitions the reference depends on that are not specification constants (for the unifier the
-port of Maude's algorithm, 313 constants; for the variants the generator of Maude's listings on top
-of it, 1,428; 1,444 together), is not added to `SpecManifest.txt`, which stays what a
+port of Maude's algorithm, 305 constants; for the variants the generator of Maude's listings on top
+of it, 1,420; 1,436 together), is not added to `SpecManifest.txt`, which stays what a
 human reads as the specification. It is recorded in `BehaviourManifest.txt`, each constant with
 the fingerprint `SpecManifest.txt` would give it, and each behaviour statement with its reference
 and the size of its closure. A reference may not depend on an export or a type-only constant,
@@ -699,8 +699,21 @@ unchanged:
   the codes of their shapes (`allJoinedV02_eq`, in the same test), and `factored`, the only
   caller, builds such an index (`factoredV02_eq`).
 
-The closure sizes went from 309 and 1,425 to 313 and 1,428: the four `KernelList`
-constants were added to both, and `origins` left the second.
+- `Term.instDecidableEq`, the equality of terms that reference code branches on, is
+  `Term.syntaxEqK` where it was `Term.syntaxEq`: the same decision of `x = y` written without
+  a cast along an equality of data, which the kernel reduces slowly (`syntaxEqK` compares a
+  variable by its identifier and its sort, and the arguments of two free applications by
+  position). A `Decidable` of one proposition has one value, so every function of the instance
+  is unchanged, and `Term.syntaxEqK_eq` proves the two equal; the compiled code runs
+  `syntaxEq`, now a compiled replacement outside the closure. With `syntaxEq` and
+  `syntaxEq._f` left the ten eliminators of `Term` that only it used (`Term.var.elim`,
+  `atom.elim`, `free.elim`, `comm.elim`, `ac.elim`, `ctorElim`, `ctorElimType`,
+  `free.noConfusion`, `noConfusion`, `noConfusionType`); `syntaxEqK`, `syntaxEqK._f` and the
+  two lemmas its proofs of equivalence use (`Variable.mk.injEq`, `Term.free_iff`) entered.
+
+The closure sizes went from 309 and 1,425 to 305 and 1,420: the four `KernelList`
+constants were added to both, `origins` left the second, and the change of the equality of
+terms took eight from both.
 
 What the tightening gave up, relative to the previous contract:
 
