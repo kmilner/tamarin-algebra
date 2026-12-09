@@ -523,10 +523,14 @@ API" of the proof root, say what an answer means about the denotations of the in
   `Reduces` nor `Normal`, and `Api.equations_stated` that the stated equations
   (`Theory.statedRules`: the unmarked builtin rules, then the user rules) denote a part `E` of
   the rules `R` of the theory such that every table between `E` and `R` has the `Reduces` and
-  the `Normal` of `R`. `NormalForm`, `ReductionReply` and convertibility (the equivalence closure
-  of `Reduces`) are therefore the same for the stated equations as for `R`. `StepModulo` is not
-  (an extension rule is one step where the stated equations may take two), so `Within` and the
-  fuel of `reduce` are about `R`.
+  the `Normal` of `R`. `Api.equations_stated_canonical` draws the consequences for such a table
+  `E'`: `ReductionReply`, `VariantReply` and `FiniteVariantProperty` are the same for `E'` as for
+  `R` (they mention the root only through `Reduces` and `Normal`), and range restriction and
+  `CanonicalPresentation` carry over from `R` to `E'` (the steps of `E'` are steps of `R`), so
+  the conclusions of `certify_sound`, `reduce_correct` and `variants_correct` hold of the stated
+  equations. Convertibility (the equivalence closure of `Reduces`) is the same too. `StepModulo`
+  is not (an extension rule is one step where the stated equations may take two), so `Within`
+  and the fuel of `reduce` are about `R`.
 - **Restrictions.** A rule may not contain a name (write a constant as a nullary user symbol). The
   matcher receives the identifiers of the bindable variables, so two pattern variables with one
   identifier, one bindable and one not, make `matchTerms` give up.
@@ -577,7 +581,7 @@ API" of the proof root, say what an answer means about the denotations of the in
   `TamarinAlgebra/Api/Report.lean`, not in the proof root: pinning them would record the
   certifier's checks, and with them about 400 constants of implementation code that may change in
   place, in `SpecManifest.txt`.
-- **Audit.** The operations are no exports. The nineteen statements of "Typed API" mention none,
+- **Audit.** The operations are no exports. The twenty statements of "Typed API" mention none,
   so `ExportManifest.txt` lists them under `other`; everything they depend on, down to the exports
   they call (followed by type only), is recorded in `SpecManifest.txt` by value, the operations
   included. Changing a definition of `TamarinAlgebra/Api.lean` that a statement reaches fails the

@@ -14,6 +14,10 @@ import TamarinAlgebra.Api.Rows
 * `equations_stated_of`: the rules of the theory and its stated equations
   (`Theory.statedRules`, the builtin rules without the marked extension rules)
   have the same `Reduces` and `Normal`, and so has every table between them.
+* `equations_stated_canonical_of`: so they share range restriction and the
+  canonical presentation (from the rules to the stated equations), and the
+  finite variant property, reduction replies and variant replies
+  (`replies_congr`, `canonical_of_sub`).
 -/
 
 namespace TamarinAlgebra.StatedRules
@@ -182,6 +186,58 @@ theorem unit_extension {E : Problem s} {f : s.ACSym} {a i o : Term s} {v w : Var
   refine ⟨fun σ => .trans (.step (first σ)) (.step ?_), fun σ => ⟨_, first σ⟩⟩
   rw [o_fixed]
   exact unit_step unit ground (sort ▸ σ.sorted w)
+
+/-! ## What carries over -/
+
+section Transfer
+open MaudeOperations
+
+/-- Two roots with the same `Reduces` and `Normal` have the same normal
+forms, reduction replies, complete families and variant replies: those
+definitions mention the root through `Reduces` and `Normal` only. -/
+theorem replies_congr {R₁ R₂ : Root s} (hR : ∀ a b, Reduces R₁ a b ↔ Reduces R₂ a b)
+    (hN : ∀ t, Normal R₁ t ↔ Normal R₂ t) :
+    (∀ t u, ReductionReply R₁ t u ↔ ReductionReply R₂ t u) ∧
+      (FiniteVariantProperty R₁ ↔ FiniteVariantProperty R₂) ∧
+      ∀ q avoid rows, VariantReply R₁ q avoid rows ↔ VariantReply R₂ q avoid rows := by
+  have eR : Reduces R₁ = Reduces R₂ := funext fun a => funext fun b => propext (hR a b)
+  have eN : Normal R₁ = Normal R₂ := funext fun t => propext (hN t)
+  have eNF : NormalForm R₁ = NormalForm R₂ := by
+    funext i r
+    simp only [NormalForm, eR, eN]
+  have eNz : Normalized R₁ = Normalized R₂ := by
+    funext σ
+    simp only [Normalized, eN]
+  have eSound : Variant.Sound R₁ = Variant.Sound R₂ := by
+    funext q a
+    simp only [Variant.Sound, eNF, eNz]
+  have eRec : Variant.Reconstructible R₁ = Variant.Reconstructible R₂ := by
+    funext q a
+    simp only [Variant.Reconstructible, eNF]
+  have eCov : Variant.Covers R₁ = Variant.Covers R₂ := by
+    funext q ρ vs a
+    simp only [Variant.Covers, eNz]
+  have eCV : CompleteVariants R₁ = CompleteVariants R₂ := by
+    funext q rows
+    simp only [CompleteVariants, eSound, eNz, eNF, eCov]
+  refine ⟨fun t u => ⟨fun ⟨nf, un⟩ => ⟨?_, ?_⟩, fun ⟨nf, un⟩ => ⟨?_, ?_⟩⟩, ?_, fun q avoid rows =>
+    ⟨fun ⟨c, n, sf, r⟩ => ⟨?_, n, sf, ?_⟩, fun ⟨c, n, sf, r⟩ => ⟨?_, n, sf, ?_⟩⟩⟩
+  all_goals first
+    | rwa [← eNF] | rwa [eNF] | rwa [← eCV] | rwa [eCV] | rwa [← eRec] | rwa [eRec]
+    | simp only [FiniteVariantProperty, eCV]
+
+/-- A smaller root with the same `Reduces` is a canonical presentation when
+the larger one is: its steps are steps of the larger one. -/
+theorem canonical_of_sub {R₁ R₂ : Root s} (sub : ∀ a b, R₁ a b → R₂ a b)
+    (hR : ∀ a b, Reduces R₁ a b ↔ Reduces R₂ a b) (c : CanonicalPresentation R₂) :
+    CanonicalPresentation R₁ where
+  terminating := Subrelation.wf (fun h => stepModulo_mono sub h) c.terminating
+  confluent h₁ h₂ :=
+    let ⟨w, a, b⟩ := c.confluent ((hR _ _).1 h₁) ((hR _ _).1 h₂)
+    ⟨w, (hR _ _).2 a, (hR _ _).2 b⟩
+  sortPreserving st k hs := c.sortPreserving (stepModulo_mono sub st) k hs
+
+end Transfer
 
 end TamarinAlgebra.StatedRules
 
@@ -632,5 +688,23 @@ theorem equations_stated_of {T : Theory} {R : Problem T.Sig} (h : T.equations = 
     (red r hr).imp (sub₁ r) (redundant_mono sub₁)
   obtain ⟨hred, hnorm⟩ := redundant_rules_of sub₂ red'
   exact ⟨fun a b => (hred a b).symm, fun t => (hnorm t).symm⟩
+
+/-- What `certify_sound`, `reduce_correct` and `variants_correct` say of the
+rules of a theory holds of its stated equations, and of every table between
+them and the rules. -/
+theorem equations_stated_canonical_of {T : Theory} {R : Problem T.Sig} (h : T.equations = some R) :
+    ∃ E, T.problem T.statedRules = some E ∧ (∀ e ∈ E, e ∈ R) ∧
+      ∀ E' : Problem T.Sig, (∀ e ∈ E, e ∈ E') → (∀ e ∈ E', e ∈ R) →
+        (ReferenceReduction.Bound R → ReferenceReduction.Bound E') ∧
+        (MaudeOperations.CanonicalPresentation (ruleRoot R) → MaudeOperations.CanonicalPresentation (ruleRoot E')) ∧
+        (MaudeOperations.FiniteVariantProperty (ruleRoot E') ↔ MaudeOperations.FiniteVariantProperty (ruleRoot R)) ∧
+        (∀ t u, MaudeOperations.ReductionReply (ruleRoot E') t u ↔ MaudeOperations.ReductionReply (ruleRoot R) t u) ∧
+        (∀ q avoid rows, MaudeOperations.VariantReply (ruleRoot E') q avoid rows ↔
+          MaudeOperations.VariantReply (ruleRoot R) q avoid rows) := by
+  obtain ⟨E, hE, sub, same⟩ := equations_stated_of h
+  refine ⟨E, hE, sub, fun E' sub₁ sub₂ => ?_⟩
+  obtain ⟨hR, hN⟩ := same E' sub₁ sub₂
+  obtain ⟨reply, fvp, variant⟩ := replies_congr hR hN
+  exact ⟨fun b r hr => b r (sub₂ r hr), canonical_of_sub (ruleRoot_mono sub₂) hR, fvp, reply, variant⟩
 
 end TamarinAlgebra.Api
