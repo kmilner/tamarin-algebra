@@ -36,10 +36,6 @@ def signatures (steps : List (Step n)) : Vector (Key n) n :=
   Vector.ofFn fun i =>
     if i ∈ pivots then sparse (project steps (unit i)) else [(i,common)]
 
-/-- The label of a coordinate: the first coordinate with the same key. -/
-def labels (ks : Vector (Key n) n) : Vector Nat n :=
-  Vector.ofFn fun i => ((List.finRange n).find? fun j => ks[j] == ks[i]).elim n Fin.val
-
 /-- The first coordinate with each key among `is`. -/
 def origins (ks : Vector (Key n) n) (is : List (Fin n)) : Std.HashMap (Key n) (Fin n) :=
   is.foldr (fun i tab => tab.insert ks[i] i) ∅
@@ -48,6 +44,10 @@ def origins (ks : Vector (Key n) n) (is : List (Fin n)) : Std.HashMap (Key n) (F
 def labelsFast (ks : Vector (Key n) n) : Vector Nat n :=
   let idx := origins ks (List.finRange n)
   Vector.ofFn fun i => (idx[ks[i]]?).elim n Fin.val
+
+/-- The label of a coordinate: the first coordinate with the same key. -/
+def labels (ks : Vector (Key n) n) : Vector Nat n :=
+  Vector.ofFn fun i => ((List.finRange n).find? fun j => ks[j] == ks[i]).elim n Fin.val
 
 theorem origins_getElem? (ks : Vector (Key n) n) (key : Key n) :
     ∀ is : List (Fin n), (origins ks is)[key]? = is.find? fun j => ks[j] == key
