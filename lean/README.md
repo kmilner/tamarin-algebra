@@ -561,6 +561,23 @@ API" of the proof root, say what an answer means about the denotations of the in
   and that an edited statement or definition of the typed API is rejected.
 - **Not part of the runtime.** The modules of the typed API are imported by the proof root and the
   catalogue, not by `TamarinAlgebra.Runtime`, so the library Rust links does not contain them.
+- **In the kernel.** `unify`, `matchTerms`, `reduce` and `certify` evaluate in the kernel: an
+  equation such as `unify T eqs = .answer [...]` or `certify T 100 = .accepted` is proved by
+  `decide +kernel`, without compiled code or `native_decide` (`Tests/KernelEval.lean`, which also
+  checks that nothing reachable from them is opaque to the kernel). `Term`, `Variant` and `Reply`
+  have a structural, lawful `BEq` and `DecidableEq` for that. The code they reach uses no hash map
+  or set, `List.merge`/`List.mergeSort` or well-founded recursion on a measure other than one
+  natural number in its logic; where the compiled code does, it is a `@[csimp]` replacement proved
+  equal (`ForcedCoordinates.labels_eq_labelsFast`,
+  `ColumnQuotient.representatives_eq_representativesFast`, `KernelList.merge_eq_mergeTR`,
+  `KernelList.mergeSort_eq_mergeSortTR₂`). The variant check of the exports
+  (`Executable.theoryVariantCheck`) evaluates too, on a family written as data; the generator
+  behind `variants` does not (its memo tables are hash maps, and it sorts with `Array.qsort`).
+  `decide +kernel` is the supported route; `cbv` stops at dependent matches on proof-carrying data.
+  The kernel is slow on larger AC problems: the examples of `Tests/KernelEval.lean` take 0.1 to 3 s
+  each and `x + y + z = u + a` (6 unifiers) about 2 s, but `x + y + z = u + v` (25 unifiers) runs
+  out of the default `maxHeartbeats` after about 200 s and had not finished after 50 minutes
+  without a limit.
 
 ### Optimising a pinned export
 
