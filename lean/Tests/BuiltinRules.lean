@@ -5,7 +5,7 @@ import TamarinAlgebra.Api
 `Api.Theory.builtinRules` lists the rules `Api.Theory.equations` puts before
 the user's (`Api.equations_builtinRules`), in the library's variable numbering
 and argument order; the flag marks an AC extension rule, which
-`Api.Theory.statedRules` leaves out (`Api.equations_stated`). The tables are
+`Api.Theory.statedRules` leaves out (`Api.equations_stated_canonical`). The tables are
 printed below, and compared literally under `decide +kernel`, without compiled
 code. Run with `lake env lean Tests/BuiltinRules.lean` after
 `lake build TamarinAlgebra.Api`. -/
@@ -113,6 +113,111 @@ the kernel. -/
 example : ((theory true true true false (free := #[2, 1]) (rules := pairFst)).equations.map
       fun R => R.map fun e => (readback e.lhs, readback e.rhs)) =
     some (((theory true true true false).builtinRules.map fun r => (r.1, r.2.1)) ++ pairFst) := by
+  decide +kernel
+
+/-! ## A caller's own rules
+
+`Api.Theory.rulesAgree` compares a list of rules with the theory's modulo B
+(`Api.rulesAgree_canonical`), in the kernel. Below: lists in other variable
+numberings, argument orders and associations, which it accepts, and lists it
+rejects. -/
+
+set_option maxRecDepth 100000
+
+def v (i : Nat) : Api.Term := .var i .msg
+
+def xorT : Api.Theory := theory false true false false
+
+def dhT : Api.Theory := theory true false false false
+
+open Builtin in
+/-- The rules of exclusive or, renamed, with the extension rule reassociated
+and its arguments swapped, and one rule twice. -/
+def xorL : List (Api.Term × Api.Term) :=
+  [(xor (v 7) zero, v 7), (xor (v 5) (v 5), zero), (xor (xor (v 4) (v 9)) (v 4), v 9), (xor (v 0) zero, v 0)]
+
+example : xorT.rulesAgree xorL = true := by decide +kernel
+
+example : xorT.rulesAgree xorT.statedRules = true := by decide +kernel
+
+example : xorT.rulesAgree (xorT.builtinRules.map fun r => (r.1, r.2.1)) = true := by decide +kernel
+
+open Builtin in
+/-- An instance of a rule may be added, also one with names; it does not
+replace the rule it is an instance of. -/
+example : xorT.rulesAgree (xorL ++ [(xor (xor (v 0) (v 1)) (xor (v 0) (v 1)), zero),
+    (xor (.name 0 .fresh) (.name 0 .fresh), zero)]) = true := by decide +kernel
+
+open Builtin in
+example : xorT.rulesAgree [(xor (xor (v 0) (v 1)) (xor (v 0) (v 1)), zero), (xor (v 0) zero, v 0)] = false := by
+  decide +kernel
+
+open Builtin in
+/-- A rule stated for a narrower sort does not cover the stated equation. -/
+example : xorT.rulesAgree [(xor (.var 0 .pub) (.var 0 .pub), zero), (xor (v 0) zero, v 0)] = false := by
+  decide +kernel
+
+open Builtin in
+/-- Rejected: a missing rule, a wrong rule, the empty list. -/
+example : xorT.rulesAgree [(xor (v 0) (v 0), zero)] = false := by decide +kernel
+
+open Builtin in
+example : xorT.rulesAgree [(xor (v 0) (v 0), zero), (xor (v 0) zero, zero)] = false := by decide +kernel
+
+example : xorT.rulesAgree [] = false := by decide +kernel
+
+
+open Builtin in
+/-- The rules of Diffie–Hellman in a caller's numbering from `x0` and its
+order, with the extension rules. -/
+def dhL : List (Api.Term × Api.Term) :=
+  [(exp (exp (v 0) (v 1)) (v 2), exp (v 0) (mult (v 1) (v 2))),
+   (exp (v 0) one, v 0), (mult (v 0) one, v 0), (mult (v 0) (inv (v 0)), one),
+   (exp dhNeutral (v 0), dhNeutral), (inv (inv (v 0)), v 0), (inv one, one),
+   (mult (inv (v 0)) (inv (v 1)), inv (mult (v 0) (v 1))),
+   (mult (inv (mult (v 0) (v 1))) (v 1), inv (v 0)),
+   (inv (mult (inv (v 0)) (v 1)), mult (v 0) (inv (v 1))),
+   (mult (v 0) (mult (inv (v 0)) (v 1)), v 1),
+   (mult (inv (v 0)) (mult (inv (v 1)) (v 2)), mult (inv (mult (v 0) (v 1))) (v 2)),
+   (mult (inv (mult (v 0) (v 1))) (mult (v 1) (v 2)), mult (inv (v 0)) (v 2))]
+
+example : dhT.rulesAgree dhL = true := by decide +kernel
+
+example : dhT.rulesAgree dhT.statedRules = true := by decide +kernel
+
+/-- Without `inv(one) → one`. -/
+example : dhT.rulesAgree (dhL.eraseIdx 6) = false := by decide +kernel
+
+open Builtin in
+/-- Rejected: a consequence of the rules that is an instance of none,
+`exp(exp(x0, x1), inv(x1)) → x0`. (`xor(x0, xor(x1, xor(x0, x1))) → zero`, a
+consequence of the rules of exclusive or, is an instance of `xor(x1, x1) →
+zero` modulo AC.) -/
+example : dhT.rulesAgree ((exp (exp (v 0) (v 1)) (inv (v 1)), v 0) :: dhL) = false := by decide +kernel
+
+open Builtin in
+/-- The rules of bilinear pairing in a caller's numbering and order, with the
+arguments of `em` swapped. -/
+def bpL : List (Api.Term × Api.Term) :=
+  [(pmult one (v 3), v 3),
+   (pmult (v 0) (pmult (v 1) (v 3)), pmult (mult (v 0) (v 1)) (v 3)),
+   (em (pmult (v 0) (v 3)) (v 4), exp (em (v 3) (v 4)) (v 0))]
+
+example : bp.rulesAgree (dhL ++ bpL) = true := by decide +kernel
+
+/-- A user AC symbol `f` with a unit `e` (a constant), its unit rule written
+on either side, and the caller's on the other. -/
+def unitT (left : Bool) : Api.Theory :=
+  theory false false false false (ac := 1) (free := #[0])
+    (rules := [(.app (.userAC 0) (if left then [.app (.user 0) [], v 1] else [v 1, .app (.user 0) []]), v 1)])
+
+example : (unitT false).rulesAgree [(.app (.userAC 0) [.app (.user 0) [], v 0], v 0)] = true := by
+  decide +kernel
+
+example : (unitT true).rulesAgree [(.app (.userAC 0) [v 0, .app (.user 0) []], v 0)] = true := by
+  decide +kernel
+
+example : (unitT true).rulesAgree [(.app (.userAC 0) [v 0, .app (.user 0) []], .app (.user 0) [])] = false := by
   decide +kernel
 
 end BuiltinRulesTest
