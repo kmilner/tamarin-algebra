@@ -175,17 +175,34 @@ choice. -/
 abbrev Index (s : Signature) (n : Nat) := List (UInt64 × List (List (Term s)) × Point s n)
 
 /-- For every choice of one representative per group, the member listed for
-the shapes of the choice joins the chosen representatives. -/
+the shapes of the choice joins the chosen representatives. The member is found
+by its shapes alone; the compiled code compares the codes of the shapes first
+(`allJoinedS`), which finds the same member (`allJoinedS_eq`). -/
 def allJoined (index : Index s n) : List (Group s n) → List (Group s n × Point s n) → Bool
   | [], acc =>
     -- The caller is asked before every choice.
     Interrupt.guard false fun _ =>
       let wanted := acc.map fun e => shape e.1 e.2
-      let number := codes wanted
-      match index.find? fun e => e.1 == number && e.2.1 == wanted with
+      match index.find? fun e => e.2.1 == wanted with
       | some e => joins e.2.2 acc [] []
       | none => false
   | g :: gs, acc => g.reps.all fun rep => allJoined index gs ((g,rep) :: acc)
+
+omit [Interrupt] in
+/-- In an index whose entries carry the codes of their shapes, comparing the
+codes before the shapes finds the same entry. -/
+theorem find?_codes {index : Index s n} (coded : ∀ e ∈ index, e.1 = codes e.2.1)
+    (wanted : List (List (Term s))) :
+    index.find? (fun e => e.1 == codes wanted && e.2.1 == wanted) =
+      index.find? fun e => e.2.1 == wanted := by
+  induction index with
+  | nil => rfl
+  | cons e rest ih =>
+    have tail := ih fun e' he' => coded e' (List.mem_cons_of_mem _ he')
+    rw [List.find?_cons, List.find?_cons, tail, coded e List.mem_cons_self]
+    cases same : (e.2.1 == wanted)
+    · simp
+    · rw [beq_iff_eq.mp same]; simp
 
 theorem allJoined_spec {members : List (Point s n)} {index : Index s n}
     (inside : ∀ e ∈ index, e.2.2 ∈ members) (R : Group s n → Point s n → Prop)
@@ -370,17 +387,20 @@ private theorem zip_map_self {α β : Type} (xs : List α) (f : α → β) :
   | nil => rfl
   | cons x xs ih => simp [ih]
 
-theorem allJoinedS_eq (index : Index s n) :
+theorem allJoinedS_eq (index : Index s n) (coded : ∀ e ∈ index, e.1 = codes e.2.1) :
     ∀ (gs : List (Group s n)) (acc : List (Group s n × Point s n)),
       (∀ g ∈ gs, g.shapes = g.reps.map (shape g)) →
       allJoinedS index gs acc (acc.map fun e => shape e.1 e.2) = allJoined index gs acc
-  | [], acc, _ => rfl
+  | [], acc, _ => by
+    unfold allJoinedS allJoined
+    dsimp only
+    rw [find?_codes coded]
   | g :: gs, acc, own => by
     unfold allJoinedS allJoined
     rw [own g List.mem_cons_self,zip_map_self,List.all_map]
     apply List.all_congr rfl
     intro rep
-    exact allJoinedS_eq index gs ((g,rep) :: acc) fun g' hg' => own g' (List.mem_cons_of_mem _ hg')
+    exact allJoinedS_eq index coded gs ((g,rep) :: acc) fun g' hg' => own g' (List.mem_cons_of_mem _ hg')
 
 /-- `factored` with the shapes of the representatives computed once. -/
 def factoredS (rules : List (Equation s)) (bound : ReferenceReduction.Bound rules)
@@ -408,7 +428,8 @@ omit [Interrupt] in
   funext s n _ _ _ _ _ rules bound vars query fuel work members
   unfold factored factoredS
   dsimp only
-  rw [← allJoinedS_eq _ _ [] fun g hg => resolve_shapes hg,List.map_nil]
+  rw [← allJoinedS_eq _ (fun e he => by obtain ⟨m,_,rfl⟩ := List.mem_map.mp he; rfl) _ []
+    fun g hg => resolve_shapes hg,List.map_nil]
 
 /-- `factoredS` for settled members: the groups are tested by `saturatedK`. -/
 def factoredK (rules : List (Equation s)) (bound : ReferenceReduction.Bound rules)
