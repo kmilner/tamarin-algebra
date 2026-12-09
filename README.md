@@ -153,7 +153,7 @@ cargo --config 'patch."https://github.com/kmilner/tamarin-algebra.git".tamarin-a
 
 [`lean/TamarinAlgebra/Api.lean`](lean/TamarinAlgebra/Api.lean) calls the same exports on terms written as Lean values instead of machine words: `unify`, `matchTerms`, `certify`, `reduce`, `variants` and `variantsCheck`. Each has a theorem in the contract that says what its answer means, with the definitions of the specification, about the denotations of its inputs and outputs (`Theory.denote`). A reply is `.answer`, `.gaveUp`, which claims nothing, or `.malformed`, the reply to an input that does not denote; `certify` replies `.accepted`, `.rejected` or `.outOfBudget` (`CertifyVerdict`).
 
-Require the `lean/` directory of this repository from a Lake package on the same Lean toolchain (`lean/lean-toolchain`):
+Require the `lean/` directory of this repository from a Lake package on the same Lean toolchain (`lean/lean-toolchain`, Lean 4.36.0; on 4.37.0-rc1 the package builds and its tests pass, but for the export audit, whose manifests are defined on 4.36):
 
 ```toml
 [[require]]
@@ -239,7 +239,7 @@ theorem variants_correct {T : Theory} {budget : Nat} {ts : List Term} {fuel : Na
       VariantReply (ruleRoot R) q [] rows' :=
 ```
 
-Some row of that answer covers the identity, its substitution a renaming of the query's variables (`variants_identity`), and on a certified theory every term has a normal form (`CanonicalPresentation.exists_reply`). `variantsCheck T ts family fuel` checks a family given as data with the variant check of the exports and answers it with its values; unlike `variants`, it evaluates in the kernel, so a proof can compute the family outside (with the compiled `variants`), paste it and close `variantsCheck T ts family fuel = .answer rows` by `decide +kernel`. Its answer means what that of `variants` means ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
+Some row of that answer covers the identity, its substitution a renaming of the query's variables (`variants_identity`), and on a certified theory every term has a normal form (`CanonicalPresentation.exists_reply`). `variantsCheck T ts family fuel` checks a family given as data with the variant check of the exports and answers it with its values; unlike `variants`, it evaluates in the kernel, so a proof can compute the family outside (with the compiled `variants`), paste it and close `variantsCheck T ts family fuel = .answer rows` by `rw [← variantsCheckK_eq]` and `decide +kernel`. The kernel checks families of a few members; for the larger families of Diffie–Hellman and bilinear-pairing rules a proof uses `native_decide`, which adds an axiom ([`lean/README.md`](lean/README.md#the-typed-api), "Discharging a family"). Its answer means what that of `variants` means ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
 
 ```lean
 theorem variantsCheck_correct {T : Theory} {budget : Nat} {ts : List Term} {family : List Subst} {fuel : Nat}

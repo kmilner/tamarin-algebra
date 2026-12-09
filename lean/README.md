@@ -481,7 +481,10 @@ as Lean values, for a Lean user rather than for Rust: `unify` (`tamarin_theory_u
 arguments as the rows of `Spec/Wire/Theory.lean`, calls the export with a `poll` that never says
 stop and decodes the reply with the decoders of `Spec/Wire/`. `variants` passes Maude's ranks of
 the theory's module as tamarin-rs computes them (`maudeRanks`): the search folds variants only
-when the ranks order terms totally. Its statements, in the section "Typed
+when the ranks order terms totally. Fuel 100 suffices for the protocol rules of
+`Tests/ApiRuleVariants.lean`, Diffie–Hellman and bilinear pairing included (Joux's rule, 160
+variants, in about 1 s compiled); tamarin-rs passes 1024; with fuel 12 the search gives up on
+`[exp(x, y)]`. Its statements, in the section "Typed
 API" of the proof root, say what an answer means about the denotations of the inputs and outputs;
 `Tests/ApiExample.lean` runs them, and `Tests/ApiRuleVariants.lean` (`lake exe api-rule-variants`) runs `variants`
 compiled on the terms of protocol rules, with a time bound for each.
@@ -508,15 +511,55 @@ compiled on the terms of protocol rules, with a time bound for each.
   one block of rows (`familyTerms`), the query first, so the check reads the query at the roots of
   its own rows (`checkInput_query`); its answer is read like that of `variants`, and
   `Api.variantsCheck_correct` has the conclusion of `Api.variants_correct`.
-- **Checking a family in the kernel.** `variantsCheck T ts family fuel` is the entry point for a
-  proof that must not run compiled code: compute the family by any untrusted means, for instance
-  with the compiled `variants` (`#eval`, then keep the `subst` of each row), write it into the
-  proof as a literal `List Subst`, and prove `variantsCheck T ts family fuel = .answer rows` by
-  `decide +kernel`. A substitution sends a variable without a binding to itself, so `[]` is the
-  identity; a binding of a variable outside `ts` is checked but plays no part, and each row of the
-  answer lists the bindings of the variables of `ts` (once each, in order of first occurrence) and
-  the values. `.gaveUp` when the check rejects the family (not complete, a member that is not a
-  variant, an image of the wrong sort) or does not decide it within `fuel`: no claim either way.
+- **Checking a family.** `variantsCheck T ts family fuel` is the entry point for a proof that
+  must not trust the generator: compute the family by any untrusted means, for instance with the
+  compiled `variants` (`#eval`, then keep the `subst` of each row), write it into the proof as a
+  literal `List Subst`, and prove `variantsCheck T ts family fuel = .answer rows`, or only
+  `(variantsCheck T ts family fuel matches .answer _) = true`. A substitution sends a variable
+  without a binding to itself, so `[]` is the identity; a binding of a variable outside `ts` is
+  checked but plays no part, and each row of the answer lists the bindings of the variables of
+  `ts` (once each, in order of first occurrence) and the values. `.gaveUp` when the check rejects
+  the family (not complete, a member that is not a variant, an image of the wrong sort) or does
+  not decide it within `fuel`: no claim either way.
+- **Discharging a family.** There are two routes; a client that imports
+  `TamarinAlgebra.Contract` only has both, `Api.variantsCheckK` and `Api.variantsCheckK_eq`
+  included (`TamarinAlgebra/Api/Kernel.lean`, outside the contract).
+
+  ```lean
+  -- In the kernel: pairing, encryption, small xor rules.
+  example : variantsCheck T ts family 100 = .answer rows := by
+    rw [← variantsCheckK_eq]
+    decide +kernel
+
+  -- Compiled: Diffie–Hellman and bilinear-pairing families.
+  example : variantsCheck T ts family 100 = .answer rows := by
+    native_decide
+  ```
+
+  `variantsCheckK` computes the reply of `variantsCheck` in less time and memory in the kernel;
+  the proof depends on `propext`, `Classical.choice` and `Quot.sound` only. `native_decide`
+  evaluates the call with Lean's interpreter (the library's code is not compiled into `lean`;
+  `precompileModules` on a client library that imports `TamarinAlgebra.Contract` does not build
+  on Lean 4.36 or 4.37.0-rc1: Lake reports a cycle between the shared libraries of `TamarinAlgebra` and
+  `TamarinAlgebra.Runtime`), and the proof depends in addition on an axiom it adds for that
+  theorem, `<theorem>._native.native_decide.ax_1_1`, which states the decided proposition: it
+  trusts Lean's compiler and interpreter. `Tests/ApiNativeDecide.lean` checks the family of
+  `[exp(x, y)]` that way and pins its axioms; the library itself has no `native_decide`, and its
+  audit loads the library's modules, not the tests. Measured for a whole file that imports
+  `TamarinAlgebra.Contract` and states the family, with fuel 100, on Lean 4.36 / 4.37.0-rc1 (the
+  import alone takes 1.4 s and 1.9 GB / 0.9 s and 1.6 GB):
+
+  | Query (members) | `decide +kernel` after the rewrite | `native_decide`, `matches .answer _` | `native_decide`, `= .answer rows` |
+  | --- | --- | --- | --- |
+  | `[x, y, x ⊕ y]` (7) | 12 s, 3.0 GB / 9 s, 2.8 GB; without the rewrite 19 s, 3.8 GB / 15 s, 3.6 GB | 1.5 s, 1.9 GB / 1.1 s, 1.6 GB | 1.6 s, 1.9 GB / 1.1 s, 1.6 GB |
+  | `[exp(x, ~k)]` (7) | 30 s, 5.1 GB / 23 s, 4.8 GB | 1.5 s, 1.9 GB / 1.1 s, 1.6 GB | 1.6 s, 1.9 GB / 1.2 s, 1.6 GB |
+  | `[exp(x, y)]` (48) | out of 12 GB after 97 s / 71 s | 4.3 s, 1.9 GB / 3.2 s, 1.6 GB | 4.6 s, 1.9 GB / 3.6 s, 1.7 GB |
+  | NAXOS `Init_2` (105) | not tried | 7.1 s, 1.9 GB / 5.2 s, 1.7 GB | 9.6 s, 2.0 GB / 7.3 s, 1.8 GB |
+  | Joux (160) | not tried | 22 s, 2.0 GB / 18 s, 1.7 GB | 25 s, 2.1 GB / 20 s, 1.8 GB |
+
+  The kernel route does not reach Diffie–Hellman or bilinear-pairing families of tens of
+  members; making it faster is open. The compiled `variantsCheck` takes 0.17 s, 0.27 s and 1.2 s
+  on the last three (`lake exe api-rule-variants`): the interpreter is about 15 times slower.
 - **The identity variant.** `variants` renames every variable of a family, the identity variant's
   too (`⟨[(x, .var (2^63) .msg)], …⟩`). `Api.variants_identity` says that on a certified theory
   some row covers the identity: its substitution sends the variables of the query to distinct
@@ -618,6 +661,10 @@ compiled on the terms of protocol rules, with a time bound for each.
   leaves out the typed API, which imports the compiled runtime; it checks instead that the
   definitions of the typed API are recorded, that the code behind the exports they call is not,
   and that an edited statement or definition of the typed API is rejected.
+- **Lean versions.** The package pins Lean 4.36.0 (`lean-toolchain`). On Lean 4.37.0-rc1 it
+  builds and every step of the CI job passes but the export audit (`Tests/ExportAudit.lean` and
+  `Tests/check_audit.py`): the manifests are generated on, and define the audit for, Lean 4.36
+  only.
 - **Not part of the runtime.** The modules of the typed API are imported by the proof root and the
   catalogue, not by `TamarinAlgebra.Runtime`, so the library Rust links does not contain them.
 - **In the kernel.** `unify`, `matchTerms`, `reduce` and `certify` evaluate in the kernel: an
@@ -632,8 +679,9 @@ compiled on the terms of protocol rules, with a time bound for each.
   `ColumnQuotient.representatives_eq_representativesFast`, `KernelList.merge_eq_mergeTR`,
   `KernelList.mergeSort_eq_mergeSortTR₂`). The variant check of the exports
   (`Executable.theoryVariantCheck`) evaluates too, on a family written as data, and so does
-  `variantsCheck`, which calls it; the generator behind `variants` does not (its memo tables are
-  hash maps, and it sorts with `Array.qsort`).
+  `variantsCheck`, which calls it, within the limits of "Discharging a family" above (seven
+  members in 12 to 30 s; not a family of 48); the generator behind `variants` does not (its memo
+  tables are hash maps, and it sorts with `Array.qsort`).
   `decide +kernel` is the supported route; `cbv` stops at dependent matches on proof-carrying data.
   The kernel's time grows with the number of unifiers: the examples of `Tests/KernelEval.lean`
   take 0.1 to 6 s each under the default `maxHeartbeats`, the largest being `x + y + z = u + v`
