@@ -177,7 +177,11 @@ abbrev Index (s : Signature) (n : Nat) := List (UInt64 × List (List (Term s)) �
 /-- For every choice of one representative per group, the member listed for
 the shapes of the choice joins the chosen representatives. The member is found
 by its shapes alone; the compiled code compares the codes of the shapes first
-(`allJoinedS`), which finds the same member (`allJoinedS_eq`). -/
+(`allJoinedS`), which finds the same member (`allJoinedS_eq`). Both rest on an
+index whose entries carry the codes of their shapes (`find?_codes`), as the
+index of `factored` does. On such an index this is also the `allJoined` of
+v0.2, which compared the codes as well (`Tests/ReferenceTermination.lean`); on
+another index the two can differ. -/
 def allJoined (index : Index s n) : List (Group s n) → List (Group s n × Point s n) → Bool
   | [], acc =>
     -- The caller is asked before every choice.
