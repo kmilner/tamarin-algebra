@@ -822,4 +822,65 @@ def variantsCheck (T : Theory) (ts : List Term) (family : List Subst) (fuel : Na
       | none => .gaveUp
     else .gaveUp
 
+/-! ## The symbols and names of a theory
+
+`Theory.Sig T` has three kinds of symbols, free (`FreeSym`), commutative
+(`CSym`) and AC (`ACSym`), and its atoms are the names. `Theory.freeSym`,
+`Theory.cSym` and `Theory.acSym` say which `Symbol` writes each symbol, and
+`Theory.freeSymbols`, `Theory.cSymbols` and `Theory.acSymbols` list the
+symbols of each kind as `Symbol`s, as data a client can iterate over in a
+Boolean check; `Theory.name` and `Theory.nameOf` go between names and their
+identifier and sort. What they mean is stated in `TamarinAlgebra/Contract.lean`
+(`Api.sig_symbols`, `Api.sig_injective`, `Api.sig_sorts`, `Api.sig_names`). -/
+
+/-- The symbol that writes a free symbol of the theory. -/
+def Theory.freeSym (T : Theory) : T.Sig.FreeSym → Symbol
+  | .inl f => Symbol.ofCode 2 f.val
+  | .inr f => nomatch f
+
+/-- The symbol that writes a commutative symbol of the theory. -/
+def Theory.cSym (T : Theory) : T.Sig.CSym → Symbol
+  | .inl f => Symbol.ofCode 3 f.val
+  | .inr f => nomatch f
+
+/-- The symbol that writes an AC symbol of the theory. -/
+def Theory.acSym (T : Theory) : T.Sig.ACSym → Symbol
+  | .inl f => Symbol.ofCode 4 f.val
+  | .inr f => nomatch f
+
+/-- The free symbols of the theory, each with its number of arguments: the
+declared symbols of kind free (`TamarinAlgebra.Theory.Signature.symbols`), in
+their order. -/
+def Theory.freeSymbols (T : Theory) : List (Symbol × Nat) :=
+  T.signature.symbols.filterMap fun d =>
+    if d.kind == 2 then some (Symbol.ofCode 2 d.id, d.inputs.length) else none
+
+/-- The commutative symbols of the theory, each binary. -/
+def Theory.cSymbols (T : Theory) : List Symbol :=
+  T.signature.symbols.filterMap fun d => if d.kind == 3 then some (Symbol.ofCode 3 d.id) else none
+
+/-- The AC symbols of the theory, each binary. -/
+def Theory.acSymbols (T : Theory) : List Symbol :=
+  T.signature.symbols.filterMap fun d => if d.kind == 4 then some (Symbol.ofCode 4 d.id) else none
+
+/-- The name with identifier `id` and sort `s`, the atom `.name id s` denotes. -/
+def Theory.name (T : Theory) (id : Nat) (s : SortId) : T.Sig.Atom := .inr (id, s)
+
+/-- The identifier and the sort of a name. -/
+def Theory.nameOf (T : Theory) : T.Sig.Atom → Nat × SortId
+  | .inl a => absurd a.property List.not_mem_nil
+  | .inr a => a
+
+/-! ## Equality modulo the axioms -/
+
+/-- Whether two terms denote terms equal modulo the axioms of the theory's
+symbols (`EquivB`): the matcher finds a match of `x` on `y` that binds no
+variable. Its rules play no part. `false` also when `matchTerms` does not
+answer: when the signature is not valid, a term does not denote or the rows of
+the two terms do not fit in words (`Api.equalModB_iff`). -/
+def Theory.equalModB (T : Theory) (x y : Term) : Bool :=
+  match matchTerms T [(x, y)] [] with
+  | .answer (_ :: _) => true
+  | _ => false
+
 end TamarinAlgebra.Api

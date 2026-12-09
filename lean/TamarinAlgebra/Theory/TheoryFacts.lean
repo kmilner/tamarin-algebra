@@ -202,6 +202,43 @@ theorem declarations_decode {sig : Signature} (valid : sig.valid) :
   simp only [Signature.declarations, List.toList_toArray]
   exact decode_encode sig.symbols (symbols_good sig) (symbols_nodup valid)
 
+private theorem eq_of_key : ∀ {ds : List Decl}, (ds.map key).Nodup →
+    ∀ {d d' : Decl}, d ∈ ds → d' ∈ ds → key d = key d' → d = d'
+  | [], _, _, _, hd, _, _ => (List.not_mem_nil hd).elim
+  | e :: ds, nodup, d, d', hd, hd', k => by
+    have fresh := (List.nodup_cons.mp nodup).1
+    rcases List.mem_cons.mp hd with h1 | h1 <;> rcases List.mem_cons.mp hd' with h2 | h2
+    · exact h1.trans h2.symm
+    · subst h1; exact (fresh (List.mem_map.mpr ⟨d', h2, k.symm⟩)).elim
+    · subst h2; exact (fresh (List.mem_map.mpr ⟨d, h1, k⟩)).elim
+    · exact eq_of_key (List.nodup_cons.mp nodup).2 h1 h2 k
+
+/-- On a valid signature, a declared symbol is determined by its kind and its id. -/
+theorem symbols_unique {sig : Signature} (valid : sig.valid) {d d' : Decl} (hd : d ∈ sig.symbols)
+    (hd' : d' ∈ sig.symbols) (kind : d.kind = d'.kind) (id : d.id = d'.id) : d = d' :=
+  eq_of_key (symbols_nodup valid) hd hd' (by simp [key, kind, id])
+
+private theorem builtin_msg (dh xor bp mset : Bool) :
+    (builtinOf dh xor bp mset false).all (fun d => d.output == msgSort && d.inputs.all (· == msgSort)) := by
+  cases dh <;> cases xor <;> cases bp <;> cases mset <;> decide
+
+/-- Without natural numbers, every declared symbol has sort msg and arguments of sort msg. -/
+theorem symbols_msg {sig : Signature} (nat : sig.nat = false) {d : Decl} (hd : d ∈ sig.symbols) :
+    d.output = msgSort ∧ ∀ x ∈ d.inputs, x = msgSort := by
+  rw [symbols_split] at hd
+  rcases List.mem_append.mp hd with hd | hd
+  · rcases List.mem_append.mp hd with hd | hd
+    · rw [nat] at hd
+      have := List.all_eq_true.mp (builtin_msg ..) d hd
+      simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at this
+      exact this
+    · simp only [userFree, List.mem_mapIdx] at hd
+      obtain ⟨i, _, rfl⟩ := hd
+      exact ⟨rfl, fun x hx => List.eq_of_mem_replicate hx⟩
+  · simp only [userAC, List.mem_map] at hd
+    obtain ⟨j, _, rfl⟩ := hd
+    exact ⟨rfl, by simp⟩
+
 /-! ## Decoded dictionaries -/
 
 private theorem graph_decls {decls ns} {d : TotalUnifyWire.Dictionary} {ts}

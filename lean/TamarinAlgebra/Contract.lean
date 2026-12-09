@@ -102,7 +102,10 @@ reply has.
   `Api.certify_mono`, `Api.certify_rejected`, `Api.certify_rejected_mono`;
   `Api.reduce_correct`, `Api.reduce_complete`; `Api.variants_correct`,
   `Api.variants_identity`; `Api.variantsCheck_correct`; and `_malformed` of
-  `unify`, `matchTerms`, `reduce`, `variants` and `variantsCheck`.
+  `unify`, `matchTerms`, `reduce`, `variants` and `variantsCheck`. The
+  signature, the names and equality modulo B: `Api.certify_valid`,
+  `Api.sig_symbols`, `Api.sig_injective`, `Api.sig_sorts`, `Api.sig_names`,
+  `Api.matchTerms_equivB`, `Api.equalModB_iff`.
 
 The public theorems that do not take the theory of a file
 (`exportedUnpackConjunction_correct`, `exportedNameUnifiers_correct`,
@@ -1782,6 +1785,121 @@ theorem equations_stated_canonical {T : Theory} {R : Problem T.Sig} (h : T.equat
         (∀ t u, ReductionReply (ruleRoot E') t u ↔ ReductionReply (ruleRoot R) t u) ∧
         (∀ q avoid rows, VariantReply (ruleRoot E') q avoid rows ↔ VariantReply (ruleRoot R) q avoid rows) :=
   equations_stated_canonical_of h
+
+/-! ### The signature, the names and equality modulo B
+
+What a client needs to read the terms of `Theory.Sig T` without the layout of
+that signature. Its free, commutative and AC symbols are written by the
+symbols `Theory.freeSym`, `Theory.cSym` and `Theory.acSym`; on a valid
+signature (a certified theory has one, `certify_valid`) those are exactly the
+symbols that `Theory.freeSymbols`, `Theory.cSymbols` and `Theory.acSymbols`
+list, with the arities (`sig_symbols`), and no two symbols are written alike
+(`sig_injective`). Without natural numbers every symbol and every argument has
+sort msg (`sig_sorts`). The names are the atoms (`sig_names`). The matcher
+decides equality modulo B (`matchTerms_equivB`, `Theory.equalModB`,
+`equalModB_iff`). -/
+
+/-- A certified theory has a valid signature. -/
+theorem certify_valid {T : Theory} {budget : Nat} (h : certify T budget = .accepted) :
+    T.signature.valid = true :=
+  certify_valid_of h
+
+/-- On a valid signature, the symbols that write the free, commutative and AC
+symbols of the theory are those that `Theory.freeSymbols` (with the number of
+arguments), `Theory.cSymbols` and `Theory.acSymbols` list. -/
+theorem sig_symbols {T : Theory} (valid : T.signature.valid = true) :
+    (∀ f, (T.freeSym f, T.Sig.arity f) ∈ T.freeSymbols) ∧
+    (∀ f, T.cSym f ∈ T.cSymbols) ∧ (∀ f, T.acSym f ∈ T.acSymbols) ∧
+    (∀ g n, (g, n) ∈ T.freeSymbols → ∃ f, T.freeSym f = g ∧ T.Sig.arity f = n) ∧
+    (∀ g ∈ T.cSymbols, ∃ f, T.cSym f = g) ∧ (∀ g ∈ T.acSymbols, ∃ f, T.acSym f = g) :=
+  sig_symbols_of valid
+
+/-- On a valid signature, different symbols of the theory, of one kind or of
+two, are written by different symbols. -/
+theorem sig_injective {T : Theory} (valid : T.signature.valid = true) :
+    (∀ f f', T.freeSym f = T.freeSym f' → f = f') ∧ (∀ f f', T.cSym f = T.cSym f' → f = f') ∧
+    (∀ f f', T.acSym f = T.acSym f' → f = f') ∧ (∀ f f', T.freeSym f ≠ T.cSym f') ∧
+    (∀ f f', T.freeSym f ≠ T.acSym f') ∧ (∀ f f', T.cSym f ≠ T.acSym f') :=
+  sig_injective_of valid
+
+/-- Without natural numbers, every symbol of the theory has sort msg and
+arguments of sort msg. -/
+theorem sig_sorts {T : Theory} (nat : T.signature.nat = false) :
+    (∀ f, T.Sig.outputSort f = .msg ∧ ∀ i, T.Sig.inputSort f i = .msg) ∧
+    (∀ f, T.Sig.cSort f = .msg) ∧ (∀ f, T.Sig.acSort f = .msg) :=
+  sig_sorts_of nat
+
+/-- The atoms of the theory are the names, one for each identifier and sort,
+of that sort; `.name id s` denotes the name `T.name id s`. -/
+theorem sig_names (T : Theory) :
+    (∀ a : T.Sig.Atom, T.name (T.nameOf a).1 (T.nameOf a).2 = a) ∧
+    (∀ i s, T.nameOf (T.name i s) = (i, s)) ∧
+    (∀ i s, T.Sig.atomSort (T.name i s) = s) ∧
+    (∀ i s, T.denote (.name i s) = some (.atom (T.name i s))) :=
+  sig_names_of T
+
+/-- Matching `x` on `y` with no variable bindable answers a nonempty list
+exactly when the denotations of `x` and `y` are equal modulo B. -/
+theorem matchTerms_equivB {T : Theory} {x y : Term} {a b : TamarinAlgebra.Term T.Sig} {answers : List Subst}
+    (hx : T.denote x = some a) (hy : T.denote y = some b) (h : matchTerms T [(x, y)] [] = .answer answers) :
+    answers ≠ [] ↔ EquivB a b := by
+  obtain ⟨p, σs, hp, al, c⟩ := matchTerms_correct h
+  have hp' : p = [⟨a, b⟩] := by
+    simp [Theory.problem, hx, hy] at hp
+    exact hp.symm
+  subst hp'
+  have len := al.length
+  constructor
+  · intro ne
+    cases σs with
+    | nil => cases answers with
+      | nil => exact absurd rfl ne
+      | cons => simp at len
+    | cons σ _ =>
+      obtain ⟨m, sc⟩ := c.sound σ List.mem_cons_self
+      have idσ : σ.apply a = a := by
+        have : σ.image = TamarinAlgebra.Term.var := funext fun v => sc v (fun h => by simpa using h.2)
+        simp [Substitution.apply, this]
+      simpa [idσ] using m ⟨a, b⟩ List.mem_cons_self
+  · intro e
+    obtain ⟨σ, hσ, -⟩ := c.covers Substitution.identity
+      (fun q hq => by simp at hq; subst hq; simpa using e) (fun _ _ => rfl)
+    intro hnil
+    subst hnil
+    cases σs with
+    | nil => exact List.not_mem_nil hσ
+    | cons => simp at len
+
+/-- `Theory.equalModB` is `true` exactly when the signature is valid, the rows
+of the two terms fit in words (`encodable`), and their denotations are equal
+modulo B. -/
+theorem equalModB_iff {T : Theory} {x y : Term} {a b : TamarinAlgebra.Term T.Sig}
+    (hx : T.denote x = some a) (hy : T.denote y = some b) :
+    T.equalModB x y = true ↔ T.signature.valid = true ∧ encodable T.signature [x, y] = true ∧ EquivB a b := by
+  have hp : T.problem [(x, y)] = some [⟨a, b⟩] := by simp [Theory.problem, hx, hy]
+  constructor
+  · intro h
+    cases e : matchTerms T [(x, y)] [] with
+    | answer answers =>
+      have ne : answers ≠ [] := by
+        rintro rfl
+        simp [Theory.equalModB, e] at h
+      have v : (T.signature.valid && (T.problem [(x, y)]).isSome) = true := by
+        cases c : (T.signature.valid && (T.problem [(x, y)]).isSome)
+        · have := (matchTerms_malformed T [(x, y)] []).2 c
+          rw [e] at this
+          cases this
+        · rfl
+      simp only [Bool.and_eq_true] at v
+      exact ⟨v.1, matchTerms_encodable e, (matchTerms_equivB hx hy e).1 ne⟩
+    | gaveUp | malformed => simp [Theory.equalModB, e] at h
+  · rintro ⟨valid, enc, eq⟩
+    obtain ⟨ids, hids⟩ := bindableIds_nil [(x, y)]
+    obtain ⟨answers, e⟩ := matchTerms_answers valid hp enc hids
+    have ne := (matchTerms_equivB hx hy e).2 eq
+    cases answers with
+    | nil => exact absurd rfl ne
+    | cons => simp [Theory.equalModB, e]
 
 end TamarinAlgebra.Api
 

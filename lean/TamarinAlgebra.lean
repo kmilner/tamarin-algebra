@@ -98,6 +98,7 @@ import TamarinAlgebra.Runtime
 -- the proofs of its statements in TamarinAlgebra/Contract.lean; and the
 -- unpinned theorems of its certification report.
 import TamarinAlgebra.Api.Facts
+import TamarinAlgebra.Api.Signature
 import TamarinAlgebra.Api.Stated
 import TamarinAlgebra.Api.Report
 -- `Api.variantsCheck` computed for the kernel (`Api.variantsCheckK_eq`): not contract.
