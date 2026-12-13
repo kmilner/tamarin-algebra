@@ -339,17 +339,6 @@ fn sha256(data: &[u8]) -> [u8; 32] {
     out
 }
 
-/// The files whose content identifies the Lean source when there is no Git
-/// data: the three manifests, which pin every contract statement, the
-/// behaviour statements' references and the exports, and the two roots.
-const IDENTITY_FILES: [&str; 5] = [
-    "ExportManifest.txt",
-    "SpecManifest.txt",
-    "BehaviourManifest.txt",
-    "TamarinAlgebra/Contract.lean",
-    "TamarinAlgebra/Runtime.lean",
-];
-
 /// The entries of `lean/` the build links into Lake's private directory:
 /// the only part of `lean/` Lake and the export audit see.
 const LEAN_ENTRIES: [&str; 9] = [
@@ -364,6 +353,57 @@ const LEAN_ENTRIES: [&str; 9] = [
     "BehaviourManifest.txt",
 ];
 
+/// Hash every build input in a source distribution. Frame both paths and
+/// contents to distinguish file boundaries and renames. Walk only the Lake
+/// inputs linked below, never its output directory or Cargo's target tree.
+fn source_digest(root: &std::path::Path) -> String {
+    use std::path::{Path, PathBuf};
+    fn collect(path: PathBuf, files: &mut Vec<PathBuf>, ancestors: &mut Vec<PathBuf>) {
+        if path.is_dir() {
+            let dir = path.canonicalize().unwrap();
+            assert!(
+                !ancestors.contains(&dir),
+                "directory cycle at {}",
+                path.display()
+            );
+            ancestors.push(dir);
+            for entry in std::fs::read_dir(&path).unwrap() {
+                collect(entry.unwrap().path(), files, ancestors);
+            }
+            ancestors.pop();
+        } else {
+            files.push(path);
+        }
+    }
+    let mut files = Vec::new();
+    for entry in LEAN_ENTRIES {
+        collect(root.join("lean").join(entry), &mut files, &mut Vec::new());
+    }
+    for entry in ["native", "src", "Cargo.toml", "build.rs"] {
+        collect(root.join(entry), &mut files, &mut Vec::new());
+    }
+    let lock = root.join("Cargo.lock");
+    if lock.exists() {
+        files.push(lock);
+    }
+    files.sort_by(|a, b| a.as_os_str().cmp(b.as_os_str()));
+    let mut data = Vec::new();
+    for path in files {
+        let name: &Path = path.strip_prefix(root).unwrap();
+        let bytes = std::fs::read(&path)
+            .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+        for field in [name.as_os_str().as_encoded_bytes(), bytes.as_slice()] {
+            data.extend_from_slice(&(field.len() as u64).to_le_bytes());
+            data.extend_from_slice(field);
+        }
+    }
+    let hex: String = sha256(&data)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("sha256:{hex}")
+}
+
 /// The identity of the Lean source this build compiles, from the crate
 /// directory `crate_dir`:
 ///
@@ -377,9 +417,7 @@ const LEAN_ENTRIES: [&str; 9] = [
 ///   a Git dependency, and the build reads nothing else outside those
 ///   places that Git does not track. Ignored files (Lake's `.lake/`, Cargo's
 ///   `target/`) are not untracked files;
-/// * otherwise `sha256:<hex>`, the SHA-256 of the concatenation of
-///   [`IDENTITY_FILES`] in `lean/`, in that order
-///   (`cat … | sha256sum`).
+/// * otherwise the build input digest from [`source_digest`].
 ///
 /// It also prints the `rerun-if-changed` lines that keep it current: every
 /// tracked file, and the directories untracked files are looked for in.
@@ -452,19 +490,10 @@ fn source_identity(crate_dir: &std::path::Path) -> String {
             return format!("git:{commit}{dirty}");
         }
     }
-    let mut content = Vec::new();
-    for name in IDENTITY_FILES {
-        let path = crate_dir.join("lean").join(name);
-        content.extend(
-            std::fs::read(&path)
-                .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display())),
-        );
+    for input in ["native", "src", "Cargo.toml", "Cargo.lock", "build.rs"] {
+        println!("cargo:rerun-if-changed={}", crate_dir.join(input).display());
     }
-    let hex: String = sha256(&content)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    format!("sha256:{hex}")
+    source_digest(crate_dir)
 }
 
 /// What the identity of the source adds about the toolchain that built it:
@@ -477,6 +506,7 @@ fn source_identity(crate_dir: &std::path::Path) -> String {
 fn toolchain_identity(
     crate_dir: &std::path::Path,
     prefix: &std::path::Path,
+    elan_home: Option<&std::path::Path>,
     lake: Option<&std::ffi::OsStr>,
 ) -> String {
     let pinned = std::fs::read_to_string(crate_dir.join("lean/lean-toolchain"))
@@ -487,7 +517,15 @@ fn toolchain_identity(
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
     let mut identity = String::new();
-    if pinned.is_empty() || used != pinned {
+    let matches = elan_home.is_some_and(|home| {
+        let expected = home.join("toolchains").join(&pinned);
+        !expected.is_symlink()
+            && matches!(
+                (expected.canonicalize(), prefix.canonicalize()),
+                (Ok(a), Ok(b)) if a == b
+            )
+    });
+    if pinned.is_empty() || !matches {
         identity.push_str(&format!("+toolchain:{}", one_word(&used)));
     }
     if let Some(lake) = lake {
@@ -500,7 +538,13 @@ fn toolchain_identity(
 /// is one word of the line a binary prints, and `+` separates its parts.
 fn one_word(text: &str) -> String {
     text.chars()
-        .map(|c| if c.is_whitespace() || c == '+' { '_' } else { c })
+        .map(|c| {
+            if c.is_whitespace() || c == '+' {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect()
 }
 
@@ -530,7 +574,7 @@ fn main() {
     let elan_home = std::env::var_os("ELAN_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".elan")));
-    if let Some(settings) = elan_home.map(|home| home.join("settings.toml"))
+    if let Some(settings) = elan_home.as_ref().map(|home| home.join("settings.toml"))
         && settings.exists()
     {
         println!("cargo:rerun-if-changed={}", settings.display());
@@ -581,7 +625,12 @@ fn main() {
     ]));
     let prefix = PathBuf::from(String::from_utf8(prefix_output.stdout).unwrap().trim());
     let identity = source_identity(&crate_dir)
-        + &toolchain_identity(&crate_dir, &prefix, lake_override.as_deref());
+        + &toolchain_identity(
+            &crate_dir,
+            &prefix,
+            elan_home.as_deref(),
+            lake_override.as_deref(),
+        );
     println!("cargo::metadata=proofs_checked={}", !skip_proofs);
     println!("cargo::metadata=source={identity}");
     std::fs::write(
@@ -593,8 +642,8 @@ fn main() {
              pub const PROOFS_CHECKED: bool = {};\n\
              /// The Lean source this build compiled: `git:<commit>`, with `-dirty`\n\
              /// when a tracked file differs from that commit or an untracked file\n\
-             /// lies where the build sees it, or `sha256:<hex>` of the manifests and\n\
-             /// roots where there is no Git data; then `+toolchain:<name>` where the\n\
+             /// lies where the build sees it, or `sha256:<hex>` of the build inputs\n\
+             /// where there is no Git data; then `+toolchain:<name>` where the\n\
              /// Lean toolchain was not the one `lean/lean-toolchain` names, and\n\
              /// `+lake:<path>` where `TAMARIN_LAKE` chose Lake.\n\
              pub const LEAN_SOURCE: &str = {identity:?};\n",

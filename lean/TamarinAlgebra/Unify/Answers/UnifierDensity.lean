@@ -198,9 +198,9 @@ omit [DecidableEq s.FreeSym] [DecidableEq s.CSym] [DecidableEq s.ACSym] [Decidab
 whose identifier is at least `limit`: more than `limit - bound` of them. -/
 theorem Dense.count {p : Problem s} {bound : Nat} {σ : Substitution s} (dense : Dense p bound σ)
     {limit : Nat} {w : Variable} (fresh : Fresh p σ w) (large : limit ≤ w.id) :
-    ∃ ws : List Variable, ws.Nodup ∧ limit - bound < ws.length ∧ ∀ x ∈ ws, Fresh p σ x := by
+    ∃ ws : List Variable, ws.Nodup ∧ limit - bound < ws.length ∧ w ∈ ws ∧ ∀ x ∈ ws, Fresh p σ x := by
   obtain ⟨ws, ids, members⟩ := dense
-  refine ⟨ws, ?_, ?_, fun x hx => (members x).mpr hx⟩
+  refine ⟨ws, ?_, ?_, (members w).mp fresh, fun x hx => (members x).mpr hx⟩
   · apply List.pairwise_iff_getElem.mpr
     intro i j hi hj lt eq
     have a := ids i hi

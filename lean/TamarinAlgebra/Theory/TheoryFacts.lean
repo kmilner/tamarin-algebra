@@ -336,12 +336,30 @@ theorem wire_table (T : Table) :
 
 theorem wire_path (T : Table) (extra : Array (Array UInt64)) (root : UInt64) :
     let p := wirePacket T.flags T.free T.ac T.nodes T.rules
-    TableWire.input p.ds (p.ns ++ moveRows p.ns.size extra) p.es #[place p.ns.size extra.size root] =
+    let ds := if T.rules.all (fun i => i.toNat < T.nodes.size) then p.ds else undecodable
+    TableWire.input ds (p.ns ++ moveRows p.ns.size extra) p.es #[place p.ns.size extra.size root] =
       T.pathInput extra root := by
   unfold Table.pathInput
   rw [wirePacket_table]
-  cases T.valid
-  · exact table_undecodable _ _ _
+  cases T.valid <;> cases T.rules.all (fun i => i.toNat < T.nodes.size) <;>
+    first | rfl | exact table_undecodable _ _ _
+
+theorem wire_path_none {flags free ac nodes rules} (foreign : Signature.ofWire flags free ac = none)
+    (extra : Array (Array UInt64)) (root : UInt64) :
+    let p := wirePacket flags free ac nodes rules
+    let ds := if rules.all (fun i => i.toNat < nodes.size) then p.ds else undecodable
+    TableWire.input ds (p.ns ++ moveRows p.ns.size extra) p.es #[place p.ns.size extra.size root] = none := by
+  rw [wirePacket_none foreign]
+  cases rules.all (fun i => i.toNat < nodes.size) <;> exact table_undecodable _ _ _
+
+/-- Query rows cannot supply either side of a user rule. -/
+theorem pathInput_out_of_bounds {T : Table} {i : UInt64} (mem : i ∈ T.rules) (bad : T.nodes.size ≤ i.toNat)
+    (extra : Array (Array UInt64)) (root : UInt64) : T.pathInput extra root = none := by
+  unfold Table.pathInput
+  split
+  · next h =>
+      simp only [Bool.and_eq_true, Array.all_eq_true', decide_eq_true_eq] at h
+      exact False.elim (Nat.not_lt_of_ge bad (h.2 i mem))
   · rfl
 
 theorem wire_reduce (T : Table) (extra : Array (Array UInt64)) (root : UInt64) :

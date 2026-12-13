@@ -1,4 +1,5 @@
 import TamarinAlgebra.Spec.Models
+import TamarinAlgebra.Spec.Rewriting
 import TamarinAlgebra.Spec.Wire.Packets
 
 /-!
@@ -302,6 +303,15 @@ its indices. -/
 abbrev Kernel := Array UInt64 → Array UInt64 → Array (Array UInt64) → Array (Array UInt64) → Bool →
   Bool → Array (Array UInt64)
 
+/-- One sort-preserving injection renames all variables in the observed
+images of this member. Identity bindings are observed too. -/
+def RangeRenaming (p : Problem d.sig) (σ τ : Substitution d.sig) : Prop :=
+  let sources := p.variables.flatMap fun v => (σ.image v).variables
+  ∃ rename : Variable → Variable,
+    (∀ w ∈ sources, (rename w).sort = w.sort) ∧
+    (∀ u ∈ sources, ∀ v ∈ sources, rename u = rename v → u = v) ∧
+    ∀ v ∈ p.variables, τ.image v = (σ.image v).subst (fun w => .var (rename w))
+
 /-- What a reading through the tables of the procedure means, for a reply
 that decodes to a family of answers of a request of the unifier. The
 procedure does not see the reply, and nothing is assumed about what it is
@@ -313,6 +323,7 @@ structure Correct (kernel : Kernel) : Prop where
     ∃ answers, Decodes p named answers ∧
       (answers ≠ [] → Labelled names p) ∧
       OutputRefinement ⟨p, []⟩ (kept nat p raw) answers ∧
+      Rewriting.Aligned (RangeRenaming p) (kept nat p raw) answers ∧
       (∀ σ ∈ answers, Fresh names p σ) ∧
       (proposal = #[] → ∀ σ ∈ answers, Unused names p σ) ∧
       (proposal = #[] → low = false → ∀ σ ∈ answers, Above names p σ)

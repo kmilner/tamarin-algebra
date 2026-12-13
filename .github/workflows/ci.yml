@@ -101,11 +101,18 @@ jobs:
           lake env lean Tests/KernelEval.lean
           lake env lean Tests/ReferenceTermination.lean
           lake env lean Tests/BuiltinRules.lean
+          lake env lean ../audit/Checks.lean
+          lake env lean ../audit/Coverage.lean
           python3 Tests/check_audit.py
           python3 Tests/check_readme_spec.py
       - run: rustup update stable --no-self-update && rustup default stable
       - name: Build and link the Cargo package
-        run: cargo test --locked
+        run: |
+          cargo test --locked
+          cargo build --locked
+          rustc --edition 2024 --test audit/provenance.rs -o target/provenance-test
+          target/provenance-test
+          rustc --edition 2024 audit/bridge.rs --extern tamarin_algebra_sys=target/debug/libtamarin_algebra_sys.rlib -o target/audit-bridge
       - name: Install Maude oracle
         run: |
           curl -sSL -o /tmp/maude.zip https://github.com/maude-lang/Maude/releases/download/Maude3.5.1/Maude-3.5.1-linux-x86_64.zip
@@ -113,7 +120,9 @@ jobs:
           sudo unzip -q /tmp/maude.zip -d /opt/maude
           sudo chmod +x /opt/maude/maude
       - name: Check the algebra specification examples against Maude
-        run: python3 lean/Tests/check_maude_operations.py /opt/maude/maude
+        run: |
+          python3 lean/Tests/check_maude_operations.py /opt/maude/maude
+          PATH="/opt/maude:$PATH" python3 audit/compare.py target/audit-bridge
 
   # The next Lean release, which is not an audited target: the manifests and
   # audits above are generated and checked on the toolchain that

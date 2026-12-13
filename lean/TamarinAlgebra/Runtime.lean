@@ -244,7 +244,8 @@ def theoryPathReduce (poll : Unit → Bool) (flags : UInt64) (free : Array UInt6
     (nodes : Array (Array UInt64)) (rules : Array UInt64) (extra : Array (Array UInt64))
     (root fuel : UInt64) : Array (Array UInt64) :=
   let p := Theory.wirePacket flags free ac nodes rules
-  pathReduce poll p.ds (p.ns ++ Theory.moveRows p.ns.size extra) p.es
+  let ds := if rules.all (fun i => i.toNat < nodes.size) then p.ds else Theory.undecodable
+  pathReduce poll ds (p.ns ++ Theory.moveRows p.ns.size extra) p.es
     (Theory.place p.ns.size extra.size root) fuel
 
 @[export tamarin_theory_reduce]

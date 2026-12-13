@@ -448,6 +448,8 @@ theorem variants_correct_of
   rename_i c1
   split at h
   · cases h
+  split at h
+  · cases h
   rename_i c2
   simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, Option.isSome_iff_exists] at c1 c2
   obtain ⟨_, ys, hys⟩ := c1
@@ -509,6 +511,8 @@ theorem variantsCheck_correct_of
   split at h
   · cases h
   rename_i c1
+  split at h
+  · cases h
   split at h
   · cases h
   rename_i c2

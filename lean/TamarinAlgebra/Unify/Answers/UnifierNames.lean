@@ -1381,6 +1381,14 @@ theorem arm_named {p : Problem d.sig} {names : Array UInt64} {q : Query}
 abbrev Renaming (p : Problem d.sig) (σ τ : Substitution d.sig) : Prop :=
   ∃ a : CallerFreshening.Allocation (CallerFreshening.sources p σ), CallerFreshening.Represents p σ τ a
 
+theorem related_renaming (p : Problem d.sig) (xs ys : List (Substitution d.sig))
+    (h : Related (Renaming p) xs ys) : Rewriting.Aligned (RangeRenaming p) xs ys := by
+  induction h with
+  | nil => trivial
+  | cons rep _ ih =>
+    obtain ⟨a, renamed⟩ := rep
+    exact ⟨⟨a.assign, a.sorted, a.injective, fun v hv => (renamed v).trans (ite_eq_left hv)⟩, ih⟩
+
 theorem related_refinement (p : Problem d.sig) (xs ys : List (Substitution d.sig))
     (h : Related (Renaming p) xs ys) : OutputRefinement ⟨p, []⟩ xs ys := by
   induction h with
@@ -1625,7 +1633,7 @@ theorem correct : Correct run := by
         | nil =>
           simp only [hts, List.zipIdx_nil, select, Option.some.injEq] at hs
           subst hs
-          exact ⟨[], ⟨[], by simp, .nil⟩, fun ne => (ne rfl).elim, related_refinement p _ _ .nil,
+          exact ⟨[], ⟨[], by simp, .nil⟩, fun ne => (ne rfl).elim, related_refinement p _ _ .nil, trivial,
             fun σ hσ => (nomatch hσ), fun _ σ hσ => (nomatch hσ), fun _ _ σ hσ => (nomatch hσ)⟩
       | @cons arm σ arms raw armOf rest =>
         have first : (arm.flatMap fun r => [r.key, r.sort]) = heads.toList := by
@@ -1640,7 +1648,7 @@ theorem correct : Correct run := by
             (fun u hu => tablesOk u hu) hs
         refine ⟨answers, ⟨out.flatten, by simp, payload⟩,
           fun _ => ⟨fun v hv => ?_, fun u v hu hv sort lab => ?_⟩,
-          related_refinement p _ _ related, fresh, fun empty σ hσ => ?_,
+          related_refinement p _ _ related, related_renaming p _ _ related, fresh, fun empty σ hσ => ?_,
           fun empty off => high (strict empty off)⟩
         · have vin : v ∈ qs.map Prod.fst := by
             rw [hq.vars, List.mem_eraseDups, Problem.mem_variables]; exact hv

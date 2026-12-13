@@ -456,7 +456,7 @@ def never : Unit → Bool := fun _ => false
 /-- The unifiers of a conjunction of equations modulo the axioms of the
 theory's symbols (`tamarin_theory_unify`), a complete set (`Api.unify_correct`).
 Its rules play no part. `.gaveUp` when the rows of the equations do not fit in
-words (`encodable`), or when a member of the complete family adds at least
+words (`encodable`), or when a member of the complete family adds more than
 `2^64 - bound` variables to the equations, `bound` the least identifier above
 theirs (`TotalUnifyWire.Packet.Overflows`); never on equations without a
 solution that fit (`Api.unify_unsatisfiable`). `.malformed` exactly when the
@@ -548,7 +548,8 @@ patterns `r.1` and `r.2`, subjects `p.1` and `p.2`) finds one substitution of
 the variables of `r` that sends both sides of `r` to those of `p` modulo B. The
 variables of `p` stay as they are, also where one has the identifier of a
 variable of `r`. A substitution keeps sorts: a variable of `r` of sort msg may
-be sent to any term, one of sort pub only to a term of sort pub. `false` when
+be sent only to a term of sort msg or a subsort (pub, fresh, nat). A variable
+of sort pub requires a term of sort pub. `false` when
 the matcher finds no such substitution or gives up, or when a side does not
 denote. The matcher is called only when every symbol of each side of `r`
 occurs in that side of `p`, which holds of every instance modulo B and
@@ -787,8 +788,8 @@ Maude's ranks `maudeRanks`, whose family is
 then reduced with `reduce`), searched with fuel `fuel`. Fuel 100 suffices for
 the protocol rules of `Tests/ApiRuleVariants.lean`, Diffie–Hellman and bilinear
 pairing included; tamarin-rs passes 1024; with fuel 12 the search gives up on
-`[exp(x, y)]`. The answer is complete
-once `certify` accepted the theory (`Api.variants_correct`). A variable a
+`[exp(x, y)]`. The call first requires `certify T fuel` to accept the theory, otherwise it
+returns `.gaveUp` on well-formed inputs (`Api.variants_certified`). A variable a
 variant introduces has an identifier from `2^63`. `.gaveUp` when the rows do
 not fit, when the export gives up (its fuel or work runs out, the rules are not
 AC-coherent, a structural check fails: no statement limits it), when its family
@@ -798,6 +799,7 @@ exactly when the theory is not well formed or a term does not denote
 def variants (T : Theory) (ts : List Term) (fuel : Nat) : Reply (List Variant) :=
   let S := T.signature
   if !(T.wellFormed && (ts.mapM T.denote).isSome) then .malformed
+  else if certify T fuel ≠ .accepted then .gaveUp
   else if !T.callFits ts then .gaveUp
   else
     let e := encode S ts
@@ -829,6 +831,8 @@ def familyRows (roots : List UInt64) : List Subst → List (Array UInt64)
 /-- Checks that `family` is a complete family of variants of the terms `ts`
 under the rules of the theory, and answers it with the values of each member
 (`Api.variantsCheck_correct`, the conclusion of `Api.variants_correct`). It
+requires `certify T fuel` to accept before invoking the wire checker. A
+well-formed input without that certificate gives `.gaveUp`. It then
 runs the variant check of the exports (`tamarin_theory_variant_check`) on the
 family, at depth `fuel` and without a work limit, and reduces the query under
 each member with `reduce`, as `variants` does.
@@ -860,6 +864,7 @@ def variantsCheck (T : Theory) (ts : List Term) (family : List Subst) (fuel : Na
   let S := T.signature
   if !(T.wellFormed && (ts.mapM T.denote).isSome && ((familyTerms family).mapM T.denote).isSome) then
     .malformed
+  else if certify T fuel ≠ .accepted then .gaveUp
   else if !T.callFits (ts ++ familyTerms family) then .gaveUp
   else
     let e := encode S (ts ++ familyTerms family)
@@ -926,6 +931,14 @@ def Theory.nameOf (T : Theory) : T.Sig.Atom → Nat × SortId
   | .inr a => a
 
 /-! ## Equality modulo the axioms -/
+
+/-- Equality with explicit handling of invalid terms and word limits. Only
+`.answer false` establishes disequality of the denotations. -/
+def Theory.equalModBChecked (T : Theory) (x y : Term) : Reply Bool :=
+  match matchTerms T [(x, y)] [] with
+  | .answer xs => .answer (!xs.isEmpty)
+  | .gaveUp => .gaveUp
+  | .malformed => .malformed
 
 /-- Whether two terms denote terms equal modulo the axioms of the theory's
 symbols (`EquivB`): the matcher finds a match of `x` on `y` that binds no

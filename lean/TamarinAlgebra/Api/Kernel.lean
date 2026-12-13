@@ -252,6 +252,7 @@ def variantsCheckK (T : Theory) (ts : List Term) (family : List Subst) (fuel : N
   let S := T.signature
   if !(T.wellFormed && (ts.mapM T.denote).isSome && ((familyTerms family).mapM T.denote).isSome) then
     .malformed
+  else if certify T fuel ≠ .accepted then .gaveUp
   else
     let e := encodeK S (ts ++ familyTerms family)
     let p := T.table.packet
@@ -317,6 +318,8 @@ theorem variantsCheckK_eq (T : Theory) (ts : List Term) (family : List Subst) (f
     have valid : T.table.valid = true := by
       simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, Theory.wellFormed] at wf
       exact wf.1.1.1
+    split
+    · rfl
     simp only [Theory.callFits, Api.encodable]
     split
     next h => simp only [h, ↓reduceIte]
