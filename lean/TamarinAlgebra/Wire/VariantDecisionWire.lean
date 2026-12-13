@@ -5,8 +5,8 @@ import TamarinAlgebra.Spec.Wire.VariantDecision
 /-! The exported variant checkers reply only as `VariantCheckWire.Decision`
 (`Spec/Wire/VariantDecision.lean`) allows. On a range-restricted canonical
 presentation the terms the check normalizes have bounded rewrite paths, so
-there is a depth from which a call without a work limit never replies with
-status 3 and accepts every closed family. -/
+any wire depth that covers those paths suffices without a work limit.
+The mathematical bound from `VariantCertificate.decides` may exceed UInt64. -/
 namespace TamarinAlgebra.VariantCheckWire
 open Rewriting MaudeOperations VariantCertificate
 variable [Interrupt]
@@ -34,13 +34,25 @@ theorem decision {s : Signature} [DecidableEq s.FreeSym] [DecidableEq s.CSym] [D
     Decision rules q family fun fuel work => reply (check rules q family fuel.toNat work.toNat) where
   closed := fun _ _ canonical ok => accepted_closed canonical (reply_accepted ok)
   accepts := by
-    intro bound canonical
-    obtain ⟨k,enough⟩ := decides bound canonical q family
-    refine ⟨k,fun fuel large => ⟨fun out => (enough fuel.toNat large).1 (reply_exhausted out),
-      fun closed => ?_⟩⟩
-    change reply (check rules q family fuel.toNat 0) = _
-    rw [(enough fuel.toNat large).2.mpr closed]
-    rfl
+    intro bound canonical fuel deep
+    change reply (check rules q family fuel.toNat 0) ≠ _ ∧
+      (_ → reply (check rules q family fuel.toNat 0) = _)
+    have done : check rules q family fuel.toNat 0 ≠ .exhausted := by
+      intro out
+      rcases exhausted_cases canonical out with ⟨t,needed,long⟩ | ⟨limited,_⟩
+      · exact long (deep t needed)
+      · exact limited rfl
+    refine ⟨fun out => done (reply_exhausted out), fun closed => ?_⟩
+    cases h : check rules q family fuel.toNat 0 with
+    | accepted => rfl
+    | exhausted => exact (done h).elim
+    | rejected reason i =>
+      exfalso
+      rcases rejected_cases canonical h with ⟨_,σ,at_i,bad⟩ | ⟨_,bad⟩ | ⟨_,σ,at_i,bad⟩ | ⟨_,bad⟩
+      · exact bad (closed.normal σ (List.mem_of_getElem? at_i))
+      · exact bad closed.start
+      · exact bad (closed.step σ (List.mem_of_getElem? at_i))
+      · exact bad ⟨bound,(nonvar_iff _).mp (nonvar_canonical canonical)⟩
   exhausts := by
     intro fuel work canonical out
     rcases exhausted_cases canonical (reply_exhausted out) with long | ⟨limited,short⟩

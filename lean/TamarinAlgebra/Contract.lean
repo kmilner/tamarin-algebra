@@ -58,6 +58,7 @@ reply has.
   `theoryCheckInput_table`.
 * Unify, `tamarin_theory_unify`: `theoryUnify_correct`; `theoryUnify_ambient`,
   `theoryUnify_unsatisfiable` (never declines on a query without solutions),
+  `theoryUnify_variable_self` (never declines on x = x),
   `_foreign`, `_malformed`, `_interrupted`.
   Existence, `tamarin_theory_unify_exists`: `theoryUnifyExists_correct`;
   `_ambient`, `_foreign`, `_malformed`, `_interrupted`.
@@ -79,7 +80,7 @@ reply has.
   `theoryReduce_complete` (on a certified table); `theoryReduce_correct`,
   `_foreign`, `_malformed`, `_interrupted`. On any table,
   `tamarin_theory_path_reduce`: `theoryPathReduce_correct`; `_foreign`,
-  `_malformed`, `_interrupted`.
+  `_malformed`, `_ruleRoot`, `_interrupted`.
 * Variants, `tamarin_theory_variant_check`: `theoryVariantCheck_correct`,
   `theoryVariantCheck_certified`; `theoryVariantCheck_decides`,
   `theoryVariantCheck_complete` and `variantDemand_bounded` (where status 3 is
@@ -214,8 +215,8 @@ private theorem sessionVariantCheck_quiet {poll : Unit → Bool} (quiet : poll (
   exact Interrupt.run_quiet quiet _ _
 
 /-- Every arity-correct query has a complete family on its declared signature,
-and the reply is that family fully decoded unless one of its answers adds at
-least `2^64 - bound` distinct variables to the query, `bound` being the least
+and the reply is that family fully decoded unless one of its answers uses an
+out-of-range identifier and adds more than `2^64 - bound` distinct variables to the query, `bound` being the least
 identifier above the variables of the query. Malformed input has the same
 decline status. -/
 private theorem exportedTotalUnify_correct {poll : Unit → Bool} (quiet : poll () = false) :
@@ -661,7 +662,7 @@ private theorem exportedNameUnifiers_total {poll : Unit → Bool} (quiet : poll 
       (proposal = #[] → ∀ σ ∈ answers, UnifierNames.Unused names p σ) ∧
       (proposal = #[] → low = false → ∀ σ ∈ answers, UnifierNames.Above names p σ) := by
   obtain ⟨raw,ok,hp | ⟨declined,_⟩⟩ := (exportedTotalUnify_correct quiet).valid _ _ _ _ _ decoded
-  · obtain ⟨answers,packet,labelled,refines,fresh,unused,above⟩ :=
+  · obtain ⟨answers,packet,labelled,refines,_,fresh,unused,above⟩ :=
       exportedNameUnifiers_correct.valid _ _ _ names heads ranges proposal true low _ _ _ raw named
         decoded hp read
     exact ⟨answers,packet,refines.preserves_correct ok.mathematical,labelled,fresh,unused,above⟩
@@ -686,7 +687,7 @@ private theorem exportedNameUnifiers_natFree {poll : Unit → Bool} (quiet : pol
       (proposal = #[] → ∀ σ ∈ answers, UnifierNames.Unused names p σ) ∧
       (proposal = #[] → low = false → ∀ σ ∈ answers, UnifierNames.Above names p σ) := by
   obtain ⟨raw,ok,hp | ⟨declined,_⟩⟩ := (exportedTotalUnify_correct quiet).valid _ _ _ _ _ decoded
-  · obtain ⟨answers,packet,labelled,refines,fresh,unused,above⟩ :=
+  · obtain ⟨answers,packet,labelled,refines,_,fresh,unused,above⟩ :=
       exportedNameUnifiers_correct.valid _ _ _ names heads ranges proposal false low _ _ _ raw named
         decoded hp read
     refine ⟨answers,packet,refines.domain,fun ρ clean => ?_,labelled,fresh,unused,above⟩
@@ -762,6 +763,40 @@ theorem theoryUnify_correct {poll : Unit → Bool} (quiet : poll () = false) {si
         (Executable.theoryUnify poll sig.flags sig.free sig.ac ns es = #[#[0]] ∧
           ∃ σ ∈ answers, TotalUnifyWire.Packet.Overflows p σ)) :=
   (exportedTotalUnify_correct quiet).valid _ _ _ _ _ ((Theory.wire_query sig ns es).trans decoded)
+
+open TotalUnifyWire FreeFactoring in
+private theorem variable_self {ds ns es} {d : Dictionary} {v : Variable}
+    (decoded : input ds ns es = some ⟨d,[⟨.var v,.var v⟩]⟩) :
+    run ds ns es ≠ #[#[0]] := by
+  let p : Problem d.sig := [⟨.var v,.var v⟩]
+  have fit : v.id < UInt64.size := (input_fieldsFit decoded _ List.mem_cons_self).1
+  have quick : p.any NarrowingClash.quick = false := by
+    simp [p, NarrowingClash.quick, NarrowingClash.heads, NarrowingClash.shallow,
+      NarrowingClash.rootPossible, Subsort.check]
+  have factored : (factor p).todo = [] ∧ (factor p).kept = [] ∧ (factor p).θ = .identity := by
+    simp [factor, p, fuel, weight, spread, FreeFactoring.split, restart, go]
+  obtain ⟨σ, same, img⟩ := TotalUnifyFast.family_solved p (by rfl) quick factored.1 factored.2.1
+  intro declined
+  have failed : pack p (family p) = none := (Packet.declined_iff_pack_none decoded).mp declined
+  rw [same, factored.2.2] at failed
+  have fits : Packet.Representable p [σ.compose .identity] := by
+    intro τ hτ w hw
+    obtain rfl := List.mem_singleton.mp hτ
+    have eq : w = v := by simpa [p, Problem.variables, Term.variables] using hw
+    subst w
+    exact ⟨fit, show Packet.FieldsFit (σ.image v) from by rw [img]; exact fit⟩
+  obtain ⟨wire, packed⟩ := Packet.pack_exists _ _ fits
+  rw [packed] at failed
+  cases failed
+
+/-- A single equation x = x needs no fresh identifier. Even at the largest
+word-sized identifier, a decoded query of this form must receive an answer. -/
+theorem theoryUnify_variable_self {poll : Unit → Bool} (quiet : poll () = false)
+    {sig : Theory.Signature} {ns es d v}
+    (decoded : sig.query ns es = some ⟨d,[⟨.var v,.var v⟩]⟩) :
+    Executable.theoryUnify poll sig.flags sig.free sig.ac ns es ≠ #[#[0]] := by
+  rw [Executable.theoryUnify, totalUnify_quiet quiet]
+  exact variable_self ((Theory.wire_query sig ns es).trans decoded)
 
 theorem theoryUnify_ambient {poll : Unit → Bool} (quiet : poll () = false) {sig : Theory.Signature}
     {ns es d p} (decoded : sig.query ns es = some ⟨d,p⟩)
@@ -971,7 +1006,7 @@ theorem theoryNameFactoredUnifiers_total {poll : Unit → Bool} (quiet : poll ()
   rcases theoryFactoredUnify_correct quiet decoded ranks fuel with gave | ⟨raw,ok,hp⟩
   · rw [gave, apply_gaveUp] at read
     cases read
-  · obtain ⟨answers,packet,labelled,refines,fresh,unused,above⟩ :=
+  · obtain ⟨answers,packet,labelled,refines,_,fresh,unused,above⟩ :=
       exportedNameUnifiers_correct.valid _ _ _ names heads ranges proposal true low _ _ _ raw named
         input hp read
     exact ⟨answers,packet,refines.preserves_correct ok.mathematical,labelled,fresh,unused,above⟩
@@ -995,7 +1030,7 @@ theorem theoryNameFactoredUnifiers_natFree {poll : Unit → Bool} (quiet : poll 
   rcases theoryFactoredUnify_correct quiet decoded ranks fuel with gave | ⟨raw,ok,hp⟩
   · rw [gave, apply_gaveUp] at read
     cases read
-  · obtain ⟨answers,packet,labelled,refines,fresh,unused,above⟩ :=
+  · obtain ⟨answers,packet,labelled,refines,_,fresh,unused,above⟩ :=
       exportedNameUnifiers_correct.valid _ _ _ names heads ranges proposal false low _ _ _ raw named
         input hp read
     refine ⟨answers,packet,refines.domain,fun ρ clean => ?_,labelled,fresh,unused,above⟩
@@ -1364,12 +1399,19 @@ theorem theoryPathReduce_foreign {poll : Unit → Bool} (quiet : poll () = false
     (foreign : Theory.Signature.ofWire flags free ac = none) (nodes rules extra root n) :
     Executable.theoryPathReduce poll flags free ac nodes rules extra root n = #[#[0]] :=
   (exportedPathReduce_correct quiet).malformed _ _ _ _ _
-    ((Theory.wire_none (nodes := nodes) (rules := rules) foreign).2.1 _ _)
+    (Theory.wire_path_none (nodes := nodes) (rules := rules) foreign extra root)
 
 theorem theoryPathReduce_malformed {poll : Unit → Bool} (quiet : poll () = false)
     {T : Theory.Table} {extra root} (malformed : T.pathInput extra root = none) (n) :
     Executable.theoryPathReduce poll T.flags T.free T.ac T.nodes T.rules extra root n = #[#[0]] :=
   (exportedPathReduce_correct quiet).malformed _ _ _ _ _ ((Theory.wire_path T extra root).trans malformed)
+
+/-- A user rule root outside the table's own rows is rejected for every query. -/
+theorem theoryPathReduce_ruleRoot {poll : Unit → Bool} (quiet : poll () = false)
+    {T : Theory.Table} {i : UInt64} (mem : i ∈ T.rules) (bad : T.nodes.size ≤ i.toNat)
+    (extra root n) :
+    Executable.theoryPathReduce poll T.flags T.free T.ac T.nodes T.rules extra root n = #[#[0]] :=
+  theoryPathReduce_malformed quiet (Theory.pathInput_out_of_bounds mem bad extra root) n
 
 theorem theoryPathReduce_interrupted (poll : Unit → Bool) (flags free ac nodes rules extra root n) :
     Executable.theoryPathReduce poll flags free ac nodes rules extra root n = #[#[4]] ↔
@@ -1674,6 +1716,17 @@ theorem reduce_malformed (T : Theory) (t : Term) (fuel : Nat) :
 
 /-! ### Variants -/
 
+/-- A typed answer includes successful certification of the same theory
+at the supplied fuel. -/
+theorem variants_certified {T : Theory} {ts : List Term} {fuel : Nat} {rows : List Variant}
+    (h : variants T ts fuel = .answer rows) : certify T fuel = .accepted := by
+  unfold variants at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  exact Classical.byContradiction (by assumption)
+
 /-- On a certified theory, the answer denotes a complete family of variants
 of the terms, each with values that are normal forms of its instance. -/
 theorem variants_correct {T : Theory} {budget : Nat} {ts : List Term} {fuel : Nat} {rows : List Variant}
@@ -1692,6 +1745,17 @@ theorem variants_malformed (T : Theory) (ts : List Term) (fuel : Nat) :
   variants_malformed_iff T ts fuel
 
 /-! ### Checking a family of variants -/
+
+/-- A typed answer includes successful certification of the same theory
+at the supplied fuel. -/
+theorem variantsCheck_certified {T : Theory} {ts : List Term} {family : List Subst} {fuel : Nat} {rows : List Variant}
+    (h : variantsCheck T ts family fuel = .answer rows) : certify T fuel = .accepted := by
+  unfold variantsCheck at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  exact Classical.byContradiction (by assumption)
 
 /-- On a certified theory, an answer of the check denotes a complete family
 of variants of the terms, each with values that are normal forms of its
@@ -1880,6 +1944,25 @@ theorem equalModB_iff {T : Theory} {x y : Term} {a b : TamarinAlgebra.Term T.Sig
     cases answers with
     | nil => exact absurd rfl ne
     | cons => simp [Theory.equalModB, e]
+
+/-- Both Boolean answers of the checked comparator decide equality modulo B. -/
+theorem equalModBChecked_correct {T : Theory} {x y : Term} {result : Bool}
+    (h : T.equalModBChecked x y = .answer result) :
+    ∃ a b, T.denote x = some a ∧ T.denote y = some b ∧ (result = true ↔ EquivB a b) := by
+  unfold Theory.equalModBChecked at h
+  cases e : matchTerms T [(x, y)] [] with
+  | malformed | gaveUp => simp [e] at h
+  | answer answers =>
+    obtain ⟨p, _, hp, _, _⟩ := matchTerms_correct e
+    cases hx : T.denote x with
+    | none => simp [Theory.problem, hx] at hp
+    | some a =>
+      cases hy : T.denote y with
+      | none => simp [Theory.problem, hx, hy] at hp
+      | some b =>
+        refine ⟨a,b,rfl,rfl,?_⟩
+        rw [← matchTerms_equivB hx hy e]
+        cases answers <;> simp [e] at h ⊢ <;> simp [← h]
 
 end TamarinAlgebra.Api
 

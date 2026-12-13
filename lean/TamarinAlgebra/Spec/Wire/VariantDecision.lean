@@ -12,9 +12,9 @@ reason: 1 the member at `index` is not normal, 2 no member subsumes the
 normalized query, 3 the member at `index` does not fold, 4 the table is not
 range restricted or a left side is a variable. Status 3 only when a term of
 `Demand` has a rewrite path at least as long as the depth
-(`CheckedReduction.Within`) or a nonzero work limit is below `Charge`. And, on a
-range-restricted table, a depth from which a call without a work limit never
-replies 3 and accepts every closed family.
+(`CheckedReduction.Within`) or a nonzero work limit is below `Charge`. On a range-restricted table, every representable
+depth covering all demanded paths suffices without a work limit. A finite
+mathematical bound need not fit in a word.
 -/
 
 namespace TamarinAlgebra.VariantCheckWire
@@ -27,7 +27,8 @@ structure Decision {s : Signature} (rules : List (Equation s)) (q : List (Term s
   closed : ∀ fuel work, CanonicalPresentation (ruleRoot rules) → reply fuel work = #[#[1]] →
     Closed (ruleRoot rules) q family
   accepts : ReferenceReduction.Bound rules → CanonicalPresentation (ruleRoot rules) →
-    ∃ k : Nat, ∀ fuel : UInt64, k ≤ fuel.toNat → reply fuel 0 ≠ #[#[3]] ∧
+    ∀ fuel : UInt64, (∀ t, Demand (ruleRoot rules) q family t →
+      CheckedReduction.Within rules fuel.toNat t) → reply fuel 0 ≠ #[#[3]] ∧
       (Closed (ruleRoot rules) q family → reply fuel 0 = #[#[1]])
   exhausts : ∀ fuel work, CanonicalPresentation (ruleRoot rules) → reply fuel work = #[#[3]] →
     (∃ t, Demand (ruleRoot rules) q family t ∧ ¬CheckedReduction.Within rules fuel.toNat t) ∨

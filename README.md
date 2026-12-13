@@ -133,9 +133,11 @@ Every build records what it checked, so a consumer can tell a verified build fro
 
 - **`git:<commit>`** when the crate directory is the top of a Git work tree. That is the case for a Cargo Git checkout and for a patched checkout or work tree.
 - **`-dirty`** is appended when a tracked file differs from that commit, or an untracked file lies where the build sees it: in the entries of `lean/` that the build links for Lake, in `native/` or in `src/`. Untracked files elsewhere are ignored, including the `.cargo-ok` that Cargo writes into every Git checkout.
-- **`sha256:<hex>`** replaces both when there is no Git data. It is the SHA-256 of `ExportManifest.txt`, `SpecManifest.txt`, `BehaviourManifest.txt`, `TamarinAlgebra/Contract.lean` and `TamarinAlgebra/Runtime.lean` of `lean/`, concatenated in that order.
-- **`+toolchain:<name>`** is appended when the Lean toolchain that built it (the directory `lean --print-prefix` names) is not the elan toolchain that `lean/lean-toolchain` pins. An elan override, `ELAN_TOOLCHAIN`, a linked toolchain or a system toolchain causes this.
+- **`sha256:<hex>`** replaces both when Git data is unavailable. The digest includes every file in the linked Lake inputs (`LEAN_ENTRIES` in `build.rs`), `native/`, `src/`, `build.rs`, `Cargo.toml` and the lockfile when present. In bytewise path order, hash each crate-relative path and its contents, each prefixed by its own little-endian 64-bit byte length.
+- **`+toolchain:<name>`** is appended unless the resolved Lean prefix matches the pinned installation under elan's toolchain directory. A linked toolchain is marked as an override even if its name matches.
 - **`+lake:<path>`** is appended when `TAMARIN_LAKE` chose the Lake binary.
+
+These fields describe the source and build settings. For a reproducible release, retain the source tree and record the toolchain and final binary digests separately.
 
 tamarin-rs prints both values on the last line of `--version`. It treats anything after the commit as a source other than the pinned revision, and its backend gate refuses a build without checked proofs or from another source.
 
@@ -221,7 +223,7 @@ theorem certify_rejected {T : Theory} {budget : Nat} (h : certify T budget = .re
 
 `.outOfBudget` claims nothing: the work the budget gives ran out before the certifier accepted, and a larger budget may accept the theory, reject it or run out again. `certifyReport T budget` says why `certify` replies as it does, with the same verdict (`certifyReport_verdict`): `.accepted`, `.malformed` or `.tooLarge`, `.outOfBudget check rule hint` when the work counter the budget gives the row check ran out, or `.rejected check rule`, with the check that failed and the index of the user rule it failed on. On an out-of-budget report, `hint` is what the refuter of `tamarin_theory_refute`, run with the same budget, finds when it finds something: a rule whose left side has two normal forms, which shows that no budget will certify the theory. The hint is a diagnosis only and not part of the contract; the verdict stays `.outOfBudget`. Those properties are proved in [`lean/TamarinAlgebra/Api/Report.lean`](lean/TamarinAlgebra/Api/Report.lean), outside the contract; the check and the rule are advice.
 
-On such a theory the answer of `reduce` is the unique normal form ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
+On a certified theory the answer of `reduce` is the unique normal form ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
 
 ```lean
 theorem reduce_correct {T : Theory} {budget : Nat} {t : Term} {fuel : Nat} {u : Term}
@@ -230,7 +232,9 @@ theorem reduce_correct {T : Theory} {budget : Nat} {t : Term} {fuel : Nat} {u : 
       ReductionReply (ruleRoot R) t' u' :=
 ```
 
-and the answer of `variants` a complete family of variants, each with the normal forms of its instance as values ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
+Both `variants` and `variantsCheck` first require `certify T fuel = .accepted` on well-formed inputs. They return `.gaveUp` if certification fails or runs out of budget. Theorems `variants_certified` and `variantsCheck_certified` recover the certificate from an answer. The same fuel value sets the certification budget and the search depth independently. The low-level wire checker still requires separate evidence of canonicality for the same table.
+
+The answer of `variants` is a complete family of variants, each with the normal forms of its instance as values ([`Contract.lean`](lean/TamarinAlgebra/Contract.lean)):
 
 ```lean
 theorem variants_correct {T : Theory} {budget : Nat} {ts : List Term} {fuel : Nat} {rows : List Variant}
@@ -265,9 +269,11 @@ theorem rulesAgree_canonical {T : Theory} {L : List (Term × Term)} {R : Problem
 
 A rule of `L` that is a consequence of the rules but not an instance of one is rejected, and the fuel of `reduce` stays about the rules of the theory.
 
-A client reads the terms of `Theory.Sig T` without the layout of that signature: the lists `Theory.freeSymbols`, `Theory.cSymbols` and `Theory.acSymbols` and the names `Theory.name` say what its symbols and atoms are (`sig_symbols`, `sig_injective`, `sig_sorts`, `sig_names`), and `Theory.equalModB` decides equality modulo the axioms in the kernel (`equalModB_iff`). [`lean/README.md`](lean/README.md#what-a-client-may-rely-on) lists what a client may rely on; the rest of `TamarinAlgebra` is implementation.
+A client reads the terms of `Theory.Sig T` without the layout of that signature: the lists `Theory.freeSymbols`, `Theory.cSymbols` and `Theory.acSymbols` and the names `Theory.name` say what its symbols and atoms are (`sig_symbols`, `sig_injective`, `sig_sorts`, `sig_names`), and `Theory.equalModB` decides equality modulo the axioms for denoting terms that fit the wire format in a valid signature (`equalModB_iff`). For other inputs its `false` can mean failure. Use `Theory.equalModBChecked` to distinguish `.answer false` from `.gaveUp` and `.malformed` (`equalModBChecked_correct`). [`lean/README.md`](lean/README.md#what-a-client-may-rely-on) lists what a client may rely on; the rest of `TamarinAlgebra` is implementation.
 
 [`lean/README.md`](lean/README.md#the-typed-api) says when each operation gives up and how the audit pins the interface.
+
+When applying a variant in a larger context, freshen its auxiliary variables against all live variables, using one renaming for the entire substitution and value tuple. The contract uses an empty avoidance list. A generated identifier starting at `2^63` may already be in use by the caller.
 
 ## Continuous integration
 

@@ -4,7 +4,7 @@ import TamarinAlgebra.Unify.Answers.UnifierDensity
 /-! The listing entry point declines a decoded query only when an answer of
 its family leaves the 64-bit identifiers. The unifier names the variables it
 adds by consecutive identifiers from the fresh bound of the query, so such an
-answer adds at least `2^64 - bound` distinct variables. -/
+answer adds more than `2^64 - bound` distinct variables. -/
 namespace TamarinAlgebra.TotalUnifyWire.Packet
 variable {d : Dictionary}
 
@@ -17,6 +17,25 @@ theorem fits_of_variables (width : ∀ f, d.sig.arity f < UInt64.size) (t : Term
   | free f xs ih => exact ⟨width f, fun i => ih i fun w hw => small w ⟨i, hw⟩⟩
   | comm f a b ia ib | ac f a b ia ib =>
     exact ⟨ia fun w hw => small w (.inl hw), ib fun w hw => small w (.inr hw)⟩
+
+/-- For the selected family, the decline word is equivalent to packing failure.
+The family here is the one the implementation computes, including any redundant
+answers. Other complete families may be representable. -/
+theorem declined_iff_pack_none {ds ns es} {p : Problem d.sig}
+    (decoded : input ds ns es = some ⟨d,p⟩) :
+    run ds ns es = #[#[0]] ↔ pack p (family p) = none := by
+  rw [run_eq, decoded]
+  change (pack p (family p)).getD _ = _ ↔ _
+  cases h : pack p (family p) with
+  | none => exact iff_of_true rfl rfl
+  | some wire =>
+    obtain ⟨rows, shape, _⟩ := pack_decodes _ _ _ h
+    constructor
+    · intro e
+      change wire = _ at e
+      rw [e] at shape
+      cases shape
+    · intro e; cases e
 
 theorem correct : Correct run where
   malformed := fun ds ns es h => by simp [run_eq,h]
@@ -60,7 +79,7 @@ theorem correct : Correct run where
         ⟨fun old => by have := query w old; omega,v,live,occ⟩
       have dense := UnifierDensity.verified_dense p [] σ (family_subset p σ hσ)
       rw [List.append_nil] at dense
-      obtain ⟨ws,distinct,many,each⟩ := dense.count fresh big
-      exact ⟨σ,hσ,ws,distinct,by omega,each⟩
+      obtain ⟨ws,distinct,many,member,each⟩ := dense.count fresh big
+      exact ⟨σ,hσ,ws,distinct,many,⟨w, member, big⟩,each⟩
 
 end TamarinAlgebra.TotalUnifyWire.Packet

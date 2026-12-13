@@ -33,6 +33,48 @@ private def four : Array (Array UInt64) := #[#[0,0,2],#[0,1,2],#[0,2,2],#[0,3,2]
 #guard arms (kernel #[] #[#[0,0,2],#[0,1,2]] #[0,1]) == 1
 #guard arms (kernel #[3,9,2,2,2,2] (four ++ #[#[3,9,0,1],#[3,9,2,3]]) #[4,5]) == 2
 #guard arms (kernel #[4,7,2,2,2,2] (four ++ #[#[4,7,0,1],#[4,7,2,3]]) #[4,5]) == 7
+
+-- A reflexive equation needs no fresh variable, even at the last word.
+private def lastId := (UInt64.size - 1).toUInt64
+#guard kernel #[] #[#[0,lastId,2]] #[0,0] == #[#[1],#[],#[lastId,2,0,lastId,2]]
+
+-- The specification itself rules out identity as an overflow witness,
+-- and requires strictly more fresh variables than the available capacity.
+example {d : TotalUnifyWire.Dictionary} (p : Problem d.sig) :
+    ¬ TotalUnifyWire.Packet.Overflows p Substitution.identity := by
+  rintro ⟨_, _, _, ⟨w, hw, _⟩, each⟩
+  obtain ⟨fresh, v, live, occ⟩ := each w hw
+  exact fresh ((show w = v from occ).symm ▸ live)
+
+-- One fresh variable is within budget when exactly one identifier remains.
+example {d : TotalUnifyWire.Dictionary} {p : Problem d.sig} {σ : Substitution d.sig}
+    (room : UInt64.size - VariablePermutation.freshBound p.variables = 1)
+    (w : Variable)
+    (only : ∀ v, p.Occurs v → ∀ u, (σ.image v).Occurs u → ¬ p.Occurs u → u = w) :
+    ¬ TotalUnifyWire.Packet.Overflows p σ := by
+  rintro ⟨ws, distinct, many, _, each⟩
+  rw [room] at many
+  have same (u : Variable) (hu : u ∈ ws) : u = w := by
+    obtain ⟨fresh, v, live, occ⟩ := each u hu
+    exact only v live u occ fresh
+  cases ws with
+  | nil => cases many
+  | cons a rest =>
+    cases rest with
+    | nil => exact Nat.lt_irrefl _ many
+    | cons b bs =>
+      have eq := (same a List.mem_cons_self).trans (same b (by simp)).symm
+      exact (List.nodup_cons.mp distinct).1 (by simp [eq])
+
+-- The largest arm of x+y = z+w introduces four distinct variables.
+-- Exactly four identifiers remain above the query in the first call.
+private def nearLimit (capacity : Nat) :=
+  kernel #[4,7,2,2,2,2] #[#[0,0,2],#[0,1,2],#[0,2,2],
+    #[0,(UInt64.size - 1 - capacity).toUInt64,2],#[4,7,0,1],#[4,7,2,3]] #[4,5]
+#guard arms (nearLimit 4) == 7
+#guard (nearLimit 4).any (·.contains lastId)
+#guard nearLimit 3 == #[#[0]]
+
 -- Fresh and Msg meet at Fresh. Pub and Fresh have no common instance.
 #guard kernel #[] #[#[0,0,1],#[0,1,2]] #[0,1] == #[#[1],#[],#[0,1,0,0,1],#[1,2,0,0,1]]
 #guard kernel #[] #[#[0,0,0],#[0,1,1]] #[0,1] == #[#[1]]

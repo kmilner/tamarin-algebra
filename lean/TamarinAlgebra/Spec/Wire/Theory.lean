@@ -259,9 +259,11 @@ def Signature.query (sig : Signature) (nodes : Array (Array UInt64)) (roots : Ar
 def Table.input (T : Table) :=
   if T.valid then TableWire.input T.packet.ds T.packet.ns T.packet.es #[] else none
 
-/-- A single-path reduction call: the rules and the term at `root` of `extra`. -/
+/-- A single-path reduction call: the rules and the term at `root` of `extra`.
+Check rule roots in the user block before appending the query. Otherwise
+`place` maps an invalid root to the first query row. -/
 def Table.pathInput (T : Table) (extra : Array (Array UInt64)) (root : UInt64) :=
-  if T.valid then
+  if T.valid && T.rules.all (fun i => i.toNat < T.nodes.size) then
     TableWire.input T.packet.ds (T.packet.ns ++ T.further extra) T.packet.es #[T.term extra root]
   else none
 

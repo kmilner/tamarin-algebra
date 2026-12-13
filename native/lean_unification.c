@@ -4,7 +4,7 @@
 
 /* Two classes of Lean export are wrapped here (lean/ExportManifest.txt). The reply of a contract
  * export is specified by theorems and may be used as the answer: unpack_conjunction,
- * name_unifiers and the twelve theory_* exports over the theory of a Tamarin file. The two others
+ * name_unifiers and the fourteen theory_* exports over the theory of a Tamarin file. The two others
  * are proposers with no contract: propose_unifier_names, whose output is only a proposal that
  * name_unifiers tests (tamarin_lean_self_name_unifiers), and apply_names, the specified reading
  * of a reply through the naming tables, which only tests call. */
@@ -38,7 +38,9 @@ static lean_object *atom_array(const uint64_t *atoms, size_t length) {
 }
 
 /* Readers of the opaque replies below: an array of arms, each an array of rows of words.
- * The Rust guard owns such a reply until every requested row is copied. */
+ * The Rust guard owns such a reply until every requested row is copied. Empty rows are valid
+ * separators. Copying one succeeds with length 0, even with a NULL output and capacity 0.
+ * Invalid indices or insufficient capacity give 255 and length 0. */
 size_t tamarin_lean_match_count(const void *result) {
     return lean_array_size((lean_object *)result);
 }
@@ -56,7 +58,7 @@ uint8_t tamarin_lean_match_row(const void *result, size_t answer, size_t variabl
     if (variable >= lean_array_size(rows)) return 255;
     lean_object *row = lean_array_get_core(rows, variable);
     size_t size = lean_array_size(row);
-    if (size == 0 || size > capacity) return 255;
+    if (size > capacity) return 255;
     for (size_t i = 0; i < size; ++i)
         out[i] = lean_unbox_uint64(lean_array_get_core(row, i));
     *length = size;
@@ -88,10 +90,10 @@ static void *wrap_rows(lean_object *rows) {
 /* Interruption of a long search (lean/TamarinAlgebra/Core/Interrupt.lean).
 
    The exports wrapped with an interrupt_watch take a function `poll : Unit -> Bool` and ask it
-   before each step of their searches. Their theorems are about a `poll` that is a function, so one
+   at checkpoints in their searches. Their theorems are about a `poll` that is a function, so one
    whose first reply is false replies false every time, and the export then returns the specified
-   answer. The closure built here is not a function: it replies true from the moment the caller's
-   flag is set or the budget of questions is spent, and from then on every time. The compiled search
+   answer. The closure built here is not a function: it replies true when it first observes the
+   caller's flag or exceeds the budget of questions, and from then on every time. The compiled search
    then abandons its loops and returns something unspecified.
 
    What is trusted here: a reply is handed to the caller only if the closure replied false to every
@@ -99,7 +101,9 @@ static void *wrap_rows(lean_object *rows) {
    constant function, so its result is the one the theorems describe. Every other reply is released
    unread and the call returns NULL (or status 4), with the reason in `stopped`.
 
-   cancel may be NULL. It is read, never written, and may be set by another thread at any time.
+   The caller owns the watch exclusively throughout the call. cancel may be NULL or point to a
+   live byte. Concurrent writers must use one-byte atomic stores (Rust AtomicU8). The byte only
+   signals cancellation, so a relaxed load suffices. Keep it nonzero until the call returns.
    budget 0 means no limit. asked and stopped are outputs and are reset by every call. */
 typedef struct {
     const uint8_t *cancel;
@@ -117,7 +121,8 @@ static lean_object *watch_poll(lean_object *state, lean_object *unit) {
     (void)unit;
     if (!watch->stopped) {
         watch->asked += 1;
-        if (watch->cancel && *(const volatile uint8_t *)watch->cancel) watch->stopped = WATCH_CANCELLED;
+        if (watch->cancel && __atomic_load_n(watch->cancel, __ATOMIC_RELAXED))
+            watch->stopped = WATCH_CANCELLED;
         else if (watch->budget && watch->asked > watch->budget) watch->stopped = WATCH_SPENT;
     }
     return lean_box(watch->stopped != 0);
@@ -239,7 +244,9 @@ extern lean_object *tamarin_theory_unify(lean_object *, uint64_t, lean_object *,
                                          lean_object *, lean_object *);
 
 /* The complete family of unifiers of the equations between the roots of rows: {1} and then, for
-   each unifier, an empty row and one binding row per query variable; {0} for a malformed packet.
+   each unifier, an empty row and one binding row per query variable. {1} alone means no unifier.
+   {0} means a malformed packet or insufficient identifiers for the fresh variables of an answer
+   (TotalUnifyWire.Packet.Overflows).
    NULL when the call was interrupted: see interrupt_watch. */
 void *tamarin_lean_theory_unify(uint64_t flags, whole_word_slice free, uint64_t ac,
                                 const whole_word_slice *rows, size_t count,
@@ -475,9 +482,9 @@ extern lean_object *tamarin_theory_maude_variants(lean_object *, uint64_t, lean_
    tamarin_lean_theory_maude_unify (module), where a row {5, children...} stands for the
    arguments of a fact, with the left and right side of each equation in module order (sides). {1, n}, then n rows that extend extra, then one family row per variant
    in Maude's order, as the family of tamarin_lean_theory_variant_check; a variant's variable k
-   has the identifier 2^63 + k. {3} when the search gave up or a check of it failed; {0} for
-   arguments that are no signature or observations that do not decode. NULL when the call was
-   interrupted: see interrupt_watch. */
+   has the identifier 2^63 + k. {3, reason} when the search gave up or a check of it failed
+   (the reason is advisory); {0} for arguments that are no signature or observations that do
+   not decode. NULL when the call was interrupted: see interrupt_watch. */
 void *tamarin_lean_theory_maude_variants(uint64_t flags, whole_word_slice free, uint64_t ac,
                                          const whole_word_slice *rows, size_t count,
                                          whole_word_slice rules, const whole_word_slice *extra,

@@ -180,7 +180,7 @@ abbrev Kernel := Array UInt64 → Array (Array UInt64) → Array UInt64 → Arra
 
 /-- The contract names no search. A decodable query has a complete family,
 and the reply either decodes to that family or is the decline word because
-one answer of that family adds at least `2^64 - bound` distinct variables to
+one answer uses an out-of-range identifier and adds more than `2^64 - bound` distinct variables to
 the query. -/
 structure Correct (kernel : Kernel) : Prop where
   malformed : ∀ ds ns es, input ds ns es = none → kernel ds ns es = #[#[0]]

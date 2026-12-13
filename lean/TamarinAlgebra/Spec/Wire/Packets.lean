@@ -54,11 +54,13 @@ inductive Payload (d : Dictionary) (vs : List Variable) :
 def Decodes (p : Problem d.sig) (wire : Array (Array UInt64)) (answers : List (Substitution d.sig)) :=
   ∃ rows, wire.toList = #[1] :: rows ∧ Payload d p.variables.eraseDups rows answers
 
-/-- The answer adds at least `2^64 - bound` distinct variables to the query,
+/-- The answer uses an out-of-range identifier and adds more than
+`2^64 - bound` distinct variables to the query,
 where `bound` is the least identifier above every variable of the query. -/
 def Overflows (p : Problem d.sig) (σ : Substitution d.sig) : Prop :=
   ∃ ws : List Variable, ws.Nodup ∧
-    UInt64.size - VariablePermutation.freshBound p.variables ≤ ws.length ∧
+    UInt64.size - VariablePermutation.freshBound p.variables < ws.length ∧
+    (∃ w ∈ ws, UInt64.size ≤ w.id) ∧
     ∀ w ∈ ws, ¬ p.Occurs w ∧ ∃ v, p.Occurs v ∧ (σ.image v).Occurs w
 
 end TamarinAlgebra.TotalUnifyWire.Packet

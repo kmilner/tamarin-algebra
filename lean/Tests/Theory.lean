@@ -120,6 +120,25 @@ private def pairTable : Table := ⟨⟨false, false, false, false, false, pairFr
 #guard Executable.theoryCertify 0 pairFree 0 pairRows #[3,0,4,5] 0 == .rejected
 #guard Executable.theoryCertify 4 pairFree 0 pairRows pairRules 0 == .rejected
 
+-- The table contains only A. Neither side of a rule may name the first
+-- query row, even when the observation itself is a different row.
+private def pathRows (first : UInt64) : Array (Array UInt64) := #[#[2,first], #[2,16]]
+private def badPathTable : Table :=
+  ⟨⟨false, false, false, false, false, #[0,0,0], 0⟩, #[#[2,16]], #[0,1]⟩
+example : badPathTable.input.isNone ∧ (badPathTable.pathInput (pathRows 17) 1).isNone := by
+  decide +kernel
+#guard [17,18].all fun first =>
+  [#[0,1], #[1,0], #[0, 0xffffffffffffffff]].all fun rules =>
+    Executable.theoryPathReduce quiet 0 #[0,0,0] 0 #[#[2,16]] rules (pathRows first) 1 8 == #[#[0]]
+-- Builtin rows precede the user block. Its root indices remain local.
+#guard Executable.theoryPathReduce quiet 2 #[0,0] 0 #[#[2,16]] #[0,1] (pathRows 17) 1 8 == #[#[0]]
+#guard Executable.theoryPathReduce (fun _ => true) 0 #[0,0] 0 #[#[2,16]] #[0,1]
+    (pathRows 17) 1 8 == #[#[4]]
+-- A valid rule A → B is independent of the unused query row.
+#guard [17,18].all fun first =>
+  Executable.theoryPathReduce quiet 0 #[0,0,0] 0 #[#[2,16],#[2,17]] #[0,1]
+    (pathRows first) 1 8 == #[#[1], #[2,17,0]]
+
 -- The variant check on fst(z), z with the family z ↦ z, z ↦ pair(x', y').
 private def pairExtra : Array (Array UInt64) :=
   #[#[0,2,2], #[2,17,0], #[0,3,2], #[0,4,2], #[2,16,2,3]]
